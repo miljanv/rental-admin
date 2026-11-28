@@ -53,6 +53,49 @@ const assertReferencesExist = async (
   await assertDriversExist(input.driverIds);
 };
 
+type AssignmentFields = Pick<
+  GenerateTripSeriesRequest,
+  | 'departureTime'
+  | 'pickupLocation'
+  | 'pickupStreet'
+  | 'pickupStreetNumber'
+  | 'pickupCity'
+  | 'organizerName'
+  | 'organizerPhone'
+  | 'itinerary'
+>;
+
+/** Pickup time and place, organizer and program: the same on every day of the series. */
+const assignmentFields = (input: AssignmentFields): AssignmentFields => ({
+  departureTime: input.departureTime,
+  pickupLocation: input.pickupLocation,
+  pickupStreet: input.pickupStreet,
+  pickupStreetNumber: input.pickupStreetNumber,
+  pickupCity: input.pickupCity,
+  organizerName: input.organizerName,
+  organizerPhone: input.organizerPhone,
+  itinerary: input.itinerary,
+});
+
+/**
+ * A driver confirmed the route, pickup, program and vehicles of a day; when the series edit
+ * changes any of them, that driver confirms the day again. The organizer is only contact info.
+ */
+export const seriesDayNeedsReconfirm = (
+  trip: Pick<GenerateTripSeriesRequest, 'origin' | 'destination'> &
+    Omit<AssignmentFields, 'organizerName' | 'organizerPhone'> & { vehicleIds: string[] },
+  input: Pick<EditTripSeriesRequest, 'origin' | 'destination' | 'vehicleIds'> & AssignmentFields,
+): boolean =>
+  trip.origin !== input.origin ||
+  trip.destination !== input.destination ||
+  trip.departureTime !== input.departureTime ||
+  trip.pickupLocation !== input.pickupLocation ||
+  trip.pickupStreet !== input.pickupStreet ||
+  trip.pickupStreetNumber !== input.pickupStreetNumber ||
+  trip.pickupCity !== input.pickupCity ||
+  trip.itinerary !== input.itinerary ||
+  !sameIds(trip.vehicleIds, input.vehicleIds);
+
 const seriesVehicleIds = async (seriesId: string): Promise<string[]> => {
   const rows = await prisma.tripVehicle.findMany({
     where: { trip: { seriesId } },
@@ -117,6 +160,7 @@ export const generateTripSeries = async (
           partnerId: input.partnerId,
           clientName: input.clientName,
           notes: input.notes,
+          ...assignmentFields(input),
           price: input.price,
           paymentMethod: input.paymentMethod,
           status: input.status,
@@ -410,6 +454,14 @@ export const editTripSeries = async (
       invoiceGroupId: true,
       travelTimeline: true,
       perDiemDocumentNumber: true,
+      origin: true,
+      destination: true,
+      departureTime: true,
+      pickupLocation: true,
+      pickupStreet: true,
+      pickupStreetNumber: true,
+      pickupCity: true,
+      itinerary: true,
       vehicles: { select: { vehicleId: true } },
       drivers: { select: { driverId: true } },
     },
@@ -490,9 +542,31 @@ export const editTripSeries = async (
           partnerId: input.partnerId,
           clientName: input.clientName,
           notes: input.notes,
+          ...assignmentFields(input),
           vehicleCount: input.vehicleCount,
         },
       });
+
+      const today = isoDate(new Date());
+      const reconfirmTripIds = trips
+        .filter(
+          (trip) =>
+            isoDate(trip.departureDate) >= today &&
+            // Moved dates are a change the driver has to see as well.
+            (shifts.length > 0 ||
+              seriesDayNeedsReconfirm(
+                { ...trip, vehicleIds: trip.vehicles.map((row) => row.vehicleId) },
+                input,
+              )),
+        )
+        .map((trip) => trip.id);
+
+      if (reconfirmTripIds.length > 0) {
+        await tx.tripDriver.updateMany({
+          where: { tripId: { in: reconfirmTripIds }, confirmedAt: { not: null } },
+          data: { confirmedAt: null },
+        });
+      }
 
       if (priceUpdateIds.length > 0) {
         await tx.trip.updateMany({

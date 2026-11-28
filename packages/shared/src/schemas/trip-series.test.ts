@@ -229,3 +229,52 @@ describe('series client requirement', () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe('series pickup and organizer', () => {
+  it('carries pickup time, address and organizer to every day', () => {
+    const result = generateTripSeriesSchema.safeParse({
+      ...validSeries,
+      departureTime: '07:15',
+      pickupStreet: 'Glavna',
+      pickupStreetNumber: '12',
+      pickupCity: 'Čoka',
+      organizerName: 'Saška Petrović',
+      organizerPhone: '063 115 5023',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.departureTime).toBe('07:15');
+      expect(result.data.pickupCity).toBe('Čoka');
+      expect(result.data.itinerary).toBeNull();
+    }
+  });
+
+  it('asks for the whole address once part of it is given', () => {
+    const result = generateTripSeriesSchema.safeParse({ ...validSeries, pickupStreet: 'Glavna' });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.path[0])).toEqual(
+        expect.arrayContaining(['pickupStreetNumber', 'pickupCity']),
+      );
+    }
+  });
+
+  it('checks the same address and phone on a series edit', () => {
+    const result = editTripSeriesSchema.safeParse({
+      partnerId: 'partner_1',
+      origin: 'Čoka',
+      destination: 'OŠ Čoka',
+      pickupLocation: 'ispred škole',
+      organizerPhone: 'zovi me',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((issue) => issue.path[0])).toEqual(
+        expect.arrayContaining(['pickupStreet', 'pickupCity', 'organizerPhone']),
+      );
+    }
+  });
+});

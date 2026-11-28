@@ -43,6 +43,7 @@ import {
   sortPartnersForPicker,
 } from '@/features/partners/lib/partner';
 import { usePartners } from '@/features/partners/hooks/use-partners';
+import { TripAssignmentFields } from '@/features/trips/components/trip-assignment-fields';
 import { useGenerateTripSeries } from '@/features/trips/hooks/use-generate-trip-series';
 import {
   EMPTY_TRIP_SERIES_FORM,
@@ -632,6 +633,18 @@ export function TripSeriesForm() {
                 <Textarea id="notes" rows={3} disabled={isPending} {...form.register('notes')} />
               </Field>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Postavka i program</CardTitle>
+            <CardDescription>
+              Isto za svaki dan serije. Vozač ovo vidi u portalu i potvrđuje vožnju.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <TripAssignmentFields form={form} disabled={isPending} />
           </CardContent>
         </Card>
 

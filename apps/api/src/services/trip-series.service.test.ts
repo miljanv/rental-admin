@@ -4,7 +4,11 @@ vi.mock('../config/prisma', () => ({ prisma: {} }));
 vi.mock('./transaction.service', () => ({ deleteOperationalTransaction: vi.fn() }));
 vi.mock('./file-attachment.service', () => ({ deleteAttachedFile: vi.fn() }));
 
-import { planSeriesShift, type ShiftableSeriesTrip } from './trip-series.service';
+import {
+  planSeriesShift,
+  seriesDayNeedsReconfirm,
+  type ShiftableSeriesTrip,
+} from './trip-series.service';
 
 const day = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
 
@@ -84,5 +88,30 @@ describe('planSeriesShift', () => {
     expect(() =>
       planSeriesShift('s1', 'DAILY', [seriesDay('2026-11-16', { travelTimeline: {} })], 1),
     ).toThrow('dnevnica');
+  });
+});
+
+describe('seriesDayNeedsReconfirm', () => {
+  const confirmed = {
+    origin: 'Čoka',
+    destination: 'OŠ Čoka',
+    departureTime: '07:15',
+    pickupLocation: null,
+    pickupStreet: 'Glavna',
+    pickupStreetNumber: '12',
+    pickupCity: 'Čoka',
+    itinerary: null,
+    vehicleIds: ['v1'],
+  };
+  const edit = { ...confirmed, organizerName: null, organizerPhone: null };
+
+  it('keeps the confirmation when nothing the driver confirmed changed', () => {
+    expect(seriesDayNeedsReconfirm(confirmed, { ...edit, organizerName: 'Saška' })).toBe(false);
+  });
+
+  it('asks again when the pickup time, address or vehicles change', () => {
+    expect(seriesDayNeedsReconfirm(confirmed, { ...edit, departureTime: '07:30' })).toBe(true);
+    expect(seriesDayNeedsReconfirm(confirmed, { ...edit, pickupStreetNumber: '14' })).toBe(true);
+    expect(seriesDayNeedsReconfirm(confirmed, { ...edit, vehicleIds: ['v2'] })).toBe(true);
   });
 });

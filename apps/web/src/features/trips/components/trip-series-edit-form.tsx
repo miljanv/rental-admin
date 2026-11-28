@@ -39,6 +39,7 @@ import {
   sortPartnersForPicker,
 } from '@/features/partners/lib/partner';
 import { usePartners } from '@/features/partners/hooks/use-partners';
+import { TripAssignmentFields } from '@/features/trips/components/trip-assignment-fields';
 import { useEditTripSeries } from '@/features/trips/hooks/use-edit-trip-series';
 import { revealTripFormErrors } from '@/features/trips/lib/trip-form-errors';
 import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
@@ -87,6 +88,14 @@ const formValues = (series: TripSeriesDto, trip: TripDto): EditTripSeriesInput =
   partnerId: trip.partnerId ?? '',
   clientName: trip.clientName ?? '',
   notes: trip.notes ?? '',
+  departureTime: trip.departureTime ?? '',
+  pickupLocation: trip.pickupLocation ?? '',
+  pickupStreet: trip.pickupStreet ?? '',
+  pickupStreetNumber: trip.pickupStreetNumber ?? '',
+  pickupCity: trip.pickupCity ?? '',
+  organizerName: trip.organizerName ?? '',
+  organizerPhone: trip.organizerPhone ?? '',
+  itinerary: trip.itinerary ?? '',
   price: trip.price ?? '',
   paymentMethod: trip.paymentMethod ?? '',
   driverPay: sharedDriverPay(trip),
@@ -476,6 +485,17 @@ export function TripSeriesEditForm({
           >
             <Textarea id="series-notes" rows={3} disabled={isPending} {...form.register('notes')} />
           </Field>
+
+          <div className="space-y-3 border-t pt-4">
+            <div>
+              <p className="text-sm font-medium">Postavka i program</p>
+              <p className="text-muted-foreground text-xs">
+                Vozači koji su već potvrdili buduće dane potvrđuju ih ponovo ako promenite vreme,
+                mesto ili program.
+              </p>
+            </div>
+            <TripAssignmentFields form={form} disabled={isPending} idPrefix="series-" />
+          </div>
 
           <div className="flex justify-end">
             <Button type="submit" disabled={isPending}>

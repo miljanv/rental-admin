@@ -9,7 +9,9 @@ import {
   optionalPositiveInt,
   optionalText,
   refineClientRequired,
+  refinePickupAddress,
   requiredText,
+  tripAssignmentShape,
   tripStatusSchema,
 } from './trip';
 import { vehicleIdSchema } from './vehicle';
@@ -54,6 +56,7 @@ export const generateTripSeriesSchema = z
     partnerId: optionalId,
     clientName: optionalText(200),
     notes: optionalText(2000),
+    ...tripAssignmentShape,
     price: optionalNonNegative('Cena', 100_000_000_000),
     paymentMethod: optionalPaymentMethodSchema,
     status: tripStatusSchema.default('PLANNED'),
@@ -83,6 +86,7 @@ export const generateTripSeriesSchema = z
   })
   .superRefine((value, ctx) => {
     refineClientRequired(value, ctx);
+    refinePickupAddress(value, ctx);
 
     if (value.endDate < value.startDate) {
       ctx.addIssue({
@@ -193,6 +197,7 @@ export const editTripSeriesSchema = z
     partnerId: optionalId,
     clientName: optionalText(200),
     notes: optionalText(2000),
+    ...tripAssignmentShape,
     price: optionalNonNegative('Cena', 100_000_000_000),
     paymentMethod: optionalPaymentMethodSchema,
     /** Same cash amount for each assigned driver, on every day. Null leaves existing amounts. */
@@ -217,7 +222,10 @@ export const editTripSeriesSchema = z
       .max(MAX_TRIP_DRIVERS, `Najviše ${MAX_TRIP_DRIVERS} vozača po vožnji.`)
       .default([]),
   })
-  .superRefine(refineClientRequired)
+  .superRefine((value, ctx) => {
+    refineClientRequired(value, ctx);
+    refinePickupAddress(value, ctx);
+  })
   .transform((value) => ({
     ...value,
     vehicleCount: Math.max(value.vehicleCount, value.vehicleIds.length, 1),

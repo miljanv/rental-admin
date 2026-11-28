@@ -168,6 +168,21 @@ export const optionalTimeOfDay = z
   .optional()
   .transform((value) => (value ? value : null));
 
+/**
+ * What the driver sees and confirms before the trip: time and place of pickup, the organizer to
+ * call, and the program. Shared by a single trip and a trip series.
+ */
+export const tripAssignmentShape = {
+  departureTime: optionalTimeOfDay,
+  pickupLocation: optionalText(200),
+  pickupStreet: optionalText(150),
+  pickupStreetNumber: optionalText(20),
+  pickupCity: optionalText(100),
+  organizerName: optionalText(120),
+  organizerPhone: optionalPhone,
+  itinerary: optionalText(5000),
+};
+
 export const tripWriteSchema = z
   .object({
     // Assigned once invoicing happens — not a condition for creating a trip.
@@ -181,14 +196,7 @@ export const tripWriteSchema = z
     partnerId: optionalId,
     clientName: optionalText(200),
     notes: optionalText(2000),
-    departureTime: optionalTimeOfDay,
-    pickupLocation: optionalText(200),
-    pickupStreet: optionalText(150),
-    pickupStreetNumber: optionalText(20),
-    pickupCity: optionalText(100),
-    organizerName: optionalText(120),
-    organizerPhone: optionalPhone,
-    itinerary: optionalText(5000),
+    ...tripAssignmentShape,
     price: optionalNonNegative('Cena', 100_000_000_000_000),
     paymentMethod: optionalPaymentMethodSchema,
     status: tripStatusSchema,
