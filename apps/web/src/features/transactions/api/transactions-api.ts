@@ -25,8 +25,9 @@ import type {
 import { apiClient, unwrap } from '@/lib/api-client';
 import type { TransactionListQueryParams } from '@/lib/query-keys';
 
-// A statement processes multiple rows and can outlast the default API timeout.
-const BANK_STATEMENT_TIMEOUT_MS = 120_000;
+// A statement processes multiple rows and can outlast the default API timeout. Each row may take
+// up to two minutes on the server, so wait long enough for a normal statement to finish.
+const BANK_STATEMENT_TIMEOUT_MS = 300_000;
 
 export interface TransactionListPage {
   transactions: TransactionDto[];

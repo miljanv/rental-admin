@@ -1,10 +1,24 @@
 import { prisma, type TransactionClient } from '../config/prisma';
 
-/** Retry concurrent imports/allocations against a fresh, serializable snapshot. */
-export const financeWrite = async <T>(work: (tx: TransactionClient) => Promise<T>): Promise<T> => {
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * Retry concurrent imports/allocations against a fresh, serializable snapshot.
+ * `timeout` is per transaction. Statement import raises it: one payment can close many invoices,
+ * and each allocation is several round trips, which adds up on a slow database link.
+ */
+export const financeWrite = async <T>(
+  work: (tx: TransactionClient) => Promise<T>,
+  options: { timeout?: number } = {},
+): Promise<T> => {
+  const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await prisma.$transaction(work, { isolationLevel: 'Serializable', timeout: 30_000 });
+      return await prisma.$transaction(work, {
+        isolationLevel: 'Serializable',
+        timeout,
+        maxWait: 10_000,
+      });
     } catch (error) {
       if (
         attempt >= 3 ||

@@ -3,18 +3,18 @@
  * attestations. This is company data, not a driver's personal record.
  */
 export const COMPANY = {
-  legalName: 'RENTAL TRAVEL DOO',
-  streetAddress: 'Mornarska 57/1/5',
-  streetAddressShort: 'Mornarska 57',
+  legalName: 'PANONIJA PREVOZ DOO',
+  streetAddress: 'Bulevar oslobođenja 100',
+  streetAddressShort: 'Bulevar oslobođenja 100',
   postalCode: '21000',
   city: 'Novi Sad',
   country: 'Republika Srbija',
   countryEn: 'Republic of Serbia',
-  pib: '114113688',
-  registrationNumber: '21973181',
-  phoneIntl: '00381 69 20 84 860',
-  email: 'rentaltraveldoo@gmail.com',
-  directorName: 'Stefan Duraković',
+  pib: '100000001',
+  registrationNumber: '20000001',
+  phoneIntl: '00381 21 000 000',
+  email: 'kontakt@panonijaprevoz.rs',
+  directorName: 'Petar Petrović',
   directorTitle: 'direktor',
   activity: 'Prevoz putnika',
 } as const;

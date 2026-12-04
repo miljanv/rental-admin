@@ -731,6 +731,9 @@ export const createBankStatementEntry = async (
   return toTransactionDto(record);
 };
 
+/** One statement row may settle many invoices; see financeWrite. */
+const STATEMENT_ROW_WRITE_OPTIONS = { timeout: 120_000 };
+
 export const importBankStatementXml = async (
   input: BankStatementXmlImportRequest,
 ): Promise<BankStatementImportResult> => {
@@ -915,7 +918,7 @@ export const importBankStatementXml = async (
           include: transactionInclude,
         }),
       };
-    });
+    }, STATEMENT_ROW_WRITE_OPTIONS);
     const dto = toTransactionDto(outcome.record);
     if (dto.allocatedAmount > MONEY_EPSILON) allocated += 1;
     if (dto.unallocatedAmount > MONEY_EPSILON) unallocated += 1;

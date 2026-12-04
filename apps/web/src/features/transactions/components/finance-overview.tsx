@@ -40,6 +40,8 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
   const [to, setTo] = useState(defaults.to);
   const query = useFinanceReport(from, to, 'ACCOUNT');
   const report = query.data;
+  // The rest of the overview is account-only; this card compares both, so it needs the unfiltered report.
+  const methodsQuery = useFinanceReport(from, to);
 
   return (
     <div className="space-y-6">
@@ -130,15 +132,19 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
               <CardHeader>
                 <CardTitle>Račun vs. keš</CardTitle>
                 <CardDescription>
-                  Ovaj pregled je filtriran na račun. Keš se vodi posebno da ne ulazi u bankarski
-                  promet.
+                  Ostatak pregleda prikazuje samo račun. Ovde se za isti period vidi i keš, koji se
+                  detaljno vodi u tabu Keš vožnje.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {query.isPending ? (
+                {methodsQuery.isError ? (
+                  <p className="text-destructive text-sm">Podela račun / keš nije učitana.</p>
+                ) : methodsQuery.isPending ? (
                   <p className="text-muted-foreground text-sm">Učitavanje…</p>
                 ) : (
-                  <PaymentMethodBreakdown byPaymentMethod={report?.byPaymentMethod ?? []} />
+                  <PaymentMethodBreakdown
+                    byPaymentMethod={methodsQuery.data?.byPaymentMethod ?? []}
+                  />
                 )}
               </CardContent>
             </Card>
