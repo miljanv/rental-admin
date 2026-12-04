@@ -32,6 +32,13 @@ export function WorkshopBackLink({ href, children }: { href: string; children: R
 }
 
 /** Top of a workshop screen: back link, small caption, title and an optional status. */
+/**
+ * Body of a workshop detail screen. Cards run edge to edge, as wide as the header above them,
+ * instead of sitting inset with rounded corners.
+ */
+export const WORKSHOP_MAIN_CLASS =
+  'flex flex-col gap-3 py-3 [&_[data-slot=portal-card]]:rounded-none [&_[data-slot=portal-card]]:border-x-0';
+
 export function WorkshopHeader({
   back,
   caption,

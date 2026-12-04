@@ -440,7 +440,8 @@ export function WorkOrderForm(props: WorkOrderFormProps) {
         type="submit"
         disabled={isPending || uploading}
         className={cn(
-          'h-[52px] rounded-xl text-[15px] font-semibold disabled:opacity-60',
+          // Inset from the screen edge; the cards above run edge to edge.
+          'mx-4 h-[52px] rounded-xl text-[15px] font-semibold disabled:opacity-60',
           done ? 'bg-primary text-primary-foreground' : 'bg-foreground text-background',
         )}
       >

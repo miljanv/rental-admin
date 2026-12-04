@@ -21,6 +21,7 @@ import {
   FaultReportCard,
   FaultStatusChip,
   WorkshopBackLink,
+  WORKSHOP_MAIN_CLASS,
   WorkshopHeader,
 } from '@/features/workshop-portal/components/workshop-ui';
 import {
@@ -226,7 +227,7 @@ export function WorkshopFaultScreen({ token, faultId }: { token: string; faultId
         subtitle={`${fault.vehicle.make} ${fault.vehicle.model}`}
         status={<FaultStatusChip status={fault.status} />}
       />
-      <main className="flex flex-col gap-4 px-4 py-4">
+      <main className={WORKSHOP_MAIN_CLASS}>
         <FaultReportCard token={token} fault={fault} driverPhone={detail.driverPhone} />
 
         {closedWithoutOrder ? (

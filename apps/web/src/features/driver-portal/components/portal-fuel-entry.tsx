@@ -11,7 +11,7 @@ import {
   type DriverFuelEntryCreateRequest,
   type DriverFuelEntryStatus,
 } from '@rental-admin/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { DateTimeField } from '@/components/common/date-time-field';
@@ -36,6 +36,7 @@ import { ReceiptField } from '@/features/driver-portal/components/receipt-field'
 import { usePortalMe } from '@/features/driver-portal/hooks/use-portal-me';
 import {
   usePortalFuelEntries,
+  usePortalVehicles,
   useSubmitPortalFuelEntry,
 } from '@/features/driver-portal/hooks/use-portal-workplace';
 import { formatKm, formatPortalAmount } from '@/features/driver-portal/lib/portal';
@@ -92,6 +93,9 @@ export function PortalFuelEntry({
   });
   const errors = form.formState.errors;
   const isPending = mutation.isPending;
+  const vehicles = usePortalVehicles(token);
+  const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
+  const selectedVehicle = vehicles.data?.find((vehicle) => vehicle.id === vehicleId);
   const paymentMethod = useWatch({ control: form.control, name: 'paymentMethod' });
   const paymentCardId = useWatch({ control: form.control, name: 'paymentCardId' }) ?? '';
   const paymentOptions = [
@@ -120,6 +124,26 @@ export function PortalFuelEntry({
       form.setValue('vehicleId', suggested);
     }
   }, [form, suggested]);
+
+  // Start the odometer at the vehicle's last known reading. A number the user typed stays; one we
+  // filled in for the previous vehicle is replaced when the vehicle changes.
+  const prefilledKm = useRef<number | null>(null);
+  const knownKm = selectedVehicle?.currentMileage ?? null;
+
+  useEffect(() => {
+    if (knownKm === null) {
+      return;
+    }
+
+    const typed = form.getValues('odometerKm');
+    const untouched =
+      typeof typed !== 'number' || Number.isNaN(typed) || typed === prefilledKm.current;
+
+    if (untouched) {
+      form.setValue('odometerKm', knownKm);
+      prefilledKm.current = knownKm;
+    }
+  }, [form, knownKm, vehicleId]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -187,6 +211,15 @@ export function PortalFuelEntry({
               </div>
             )}
           />
+
+          {selectedVehicle ? (
+            <div className="bg-muted/70 flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 dark:bg-white/5">
+              <span className="text-muted-foreground text-[13px]">Trenutna kilometraža</span>
+              <span className="text-[15px] font-bold tabular-nums">
+                {formatKm(selectedVehicle.currentMileage)}
+              </span>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-3 gap-2.5">
             <div>

@@ -10,6 +10,7 @@ import { WorkOrderForm } from '@/features/workshop-portal/components/work-order-
 import {
   FaultReportCard,
   WorkshopBackLink,
+  WORKSHOP_MAIN_CLASS,
   WorkshopHeader,
   WorkshopVehicleCard,
 } from '@/features/workshop-portal/components/workshop-ui';
@@ -78,7 +79,7 @@ export function WorkshopWorkOrderScreen({
           </PortalChip>
         }
       />
-      <main className="flex flex-col gap-4 px-4 py-4">
+      <main className={WORKSHOP_MAIN_CLASS}>
         {fault ? <FaultReportCard token={token} fault={fault} driverPhone={driverPhone} /> : null}
         <WorkOrderForm
           key={workOrder.updatedAt}
@@ -127,7 +128,7 @@ export function WorkshopNewWorkOrderScreen({
   return (
     <div>
       <WorkshopHeader back={back} caption="Novi radni nalog" title="Servis" />
-      <main className="flex flex-col gap-4 px-4 py-4">
+      <main className={WORKSHOP_MAIN_CLASS}>
         <WorkshopVehicleCard vehicle={vehicle} />
         <WorkOrderForm
           token={token}

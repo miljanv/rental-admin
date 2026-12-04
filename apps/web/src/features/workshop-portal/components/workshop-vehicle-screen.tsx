@@ -21,6 +21,7 @@ import {
   FaultStatusChip,
   VehicleStatusChip,
   WorkshopBackLink,
+  WORKSHOP_MAIN_CLASS,
   WorkshopHeader,
 } from '@/features/workshop-portal/components/workshop-ui';
 import { useWorkshopVehicle } from '@/features/workshop-portal/hooks/use-workshop';
@@ -135,24 +136,26 @@ export function WorkshopVehicleScreen({ token, vehicleId }: { token: string; veh
         subtitle={`${vehicle.make} ${vehicle.model}`}
         status={<VehicleStatusChip status={vehicle.status} />}
       />
-      <main className="flex flex-col gap-4 px-4 py-4">
-        <div className="grid grid-cols-2 gap-2">
+      <main className={WORKSHOP_MAIN_CLASS}>
+        <div className="grid grid-cols-2 gap-2 px-4">
           <PortalStat label="Poslednje stanje km" value={formatKm(vehicle.currentMileage)} />
           <PortalStat label="Otvoreni kvarovi" value={openFaultsLabel(vehicle.openFaults)} />
         </div>
 
         <Link
           href={workshopHref.newWorkOrder(token, vehicle.id)}
-          className="bg-foreground text-background flex h-[52px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold"
+          className="bg-foreground text-background mx-4 flex h-[52px] items-center justify-center gap-2 rounded-xl text-[15px] font-semibold"
         >
           <Plus className="size-5" aria-hidden />
           Novi radni nalog (servis)
         </Link>
 
         <section className="flex flex-col gap-2.5">
-          <PortalSectionLabel>Kvarovi i popravke</PortalSectionLabel>
+          <div className="px-4">
+            <PortalSectionLabel>Kvarovi i popravke</PortalSectionLabel>
+          </div>
           {history.length === 0 ? (
-            <p className="text-muted-foreground px-1 text-sm">
+            <p className="text-muted-foreground px-5 text-sm">
               Za ovo vozilo još nema prijava ni radnih naloga.
             </p>
           ) : (

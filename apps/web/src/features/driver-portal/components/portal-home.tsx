@@ -3,7 +3,7 @@
 import { Bus, ChevronRight, Fuel, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { PortalFaults } from '@/features/driver-portal/components/portal-faults';
@@ -17,6 +17,7 @@ import {
   portalGreeting,
 } from '@/features/driver-portal/lib/portal';
 import { WorkshopHome } from '@/features/workshop-portal/components/workshop-home';
+import { APP_NAME } from '@/lib/env';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -48,13 +49,22 @@ export function PortalHome({ token }: PortalHomeProps) {
   const me = usePortalMe(token);
   const searchParams = useSearchParams();
 
+  const showWorkshop = Boolean(
+    me.data?.roles.mechanic && !(me.data.roles.driver && searchParams.get('portal') === 'vozac'),
+  );
+  const portalTitle = me.data ? (showWorkshop ? 'Portal za majstora' : 'Portal za vozača') : null;
+
+  // One link serves both portals, so the start page names the browser tab once the role is known.
+  useEffect(() => {
+    if (portalTitle) {
+      document.title = `${portalTitle} · ${APP_NAME}`;
+    }
+  }, [portalTitle]);
+
   if (!me.data) {
     // Hold the screen until it is known whether the link is a driver's or the workshop's.
     return <PortalHomeSkeleton />;
   }
-
-  const showWorkshop =
-    me.data.roles.mechanic && !(me.data.roles.driver && searchParams.get('portal') === 'vozac');
 
   return showWorkshop ? <WorkshopHome token={token} /> : <DriverHome token={token} />;
 }

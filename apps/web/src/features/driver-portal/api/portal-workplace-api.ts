@@ -4,7 +4,7 @@ import {
   type DriverFuelEntryCreateRequest,
   type DriverFuelEntryDto,
   type DriverPortalToolCreateRequest,
-  type DriverPortalVehicleOptionDto,
+  type DriverPortalVehicleChoiceDto,
   type DriverToolDto,
   type DriverToolLostRequest,
   type VehicleFaultCreateRequest,
@@ -31,7 +31,7 @@ const post = async <T>(token: string, path: string, body?: unknown): Promise<T> 
 };
 
 export const fetchPortalVehicles = (token: string, signal?: AbortSignal) =>
-  get<DriverPortalVehicleOptionDto[]>(token, '/driver-portal/vehicles', signal);
+  get<DriverPortalVehicleChoiceDto[]>(token, '/driver-portal/vehicles', signal);
 
 export const fetchPortalFaults = (token: string, signal?: AbortSignal) =>
   get<VehicleFaultDto[]>(token, '/driver-portal/faults', signal);

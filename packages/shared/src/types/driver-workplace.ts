@@ -10,6 +10,11 @@ export interface DriverPortalVehicleOptionDto {
   model: string;
 }
 
+/** A vehicle in the portal's pickers, with its last known odometer to type against. */
+export interface DriverPortalVehicleChoiceDto extends DriverPortalVehicleOptionDto {
+  currentMileage: number;
+}
+
 export interface WorkplaceFileDto {
   id: string;
   originalName: string;

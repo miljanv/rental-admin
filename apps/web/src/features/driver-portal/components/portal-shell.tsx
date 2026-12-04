@@ -13,7 +13,10 @@ interface PortalShellProps {
 
 export function PortalMessage({ title, description }: { title: string; description: string }) {
   return (
-    <div className="bg-card flex flex-col items-center gap-3 rounded-2xl border px-4 py-10 text-center">
+    <div
+      data-slot="portal-card"
+      className="bg-card flex flex-col items-center gap-3 rounded-2xl border px-4 py-10 text-center"
+    >
       <CircleAlert className="text-muted-foreground size-8" aria-hidden />
       <p className="text-lg font-semibold">{title}</p>
       <p className="text-muted-foreground text-sm">{description}</p>

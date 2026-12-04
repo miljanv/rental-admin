@@ -66,7 +66,11 @@ export function PortalCard({
   className?: string;
   children: React.ReactNode;
 }) {
-  return <div className={cn('bg-card rounded-2xl border', className)}>{children}</div>;
+  return (
+    <div data-slot="portal-card" className={cn('bg-card rounded-2xl border', className)}>
+      {children}
+    </div>
+  );
 }
 
 /** One line in a list card: title and subtitle on the left, status on the right. */

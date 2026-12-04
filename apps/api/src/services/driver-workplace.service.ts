@@ -5,6 +5,7 @@ import {
   type DriverFuelEntryListQuery,
   type DriverFuelEntryReviewRequest,
   type DriverPortalToolCreateRequest,
+  type DriverPortalVehicleChoiceDto,
   type DriverPortalVehicleOptionDto,
   type DriverToolAttentionDto,
   type DriverToolDto,
@@ -74,10 +75,10 @@ export const assertOdometerNotBelowKnown = async (
 };
 
 /** Enabled vehicles of the firm, for the portal's pickers. */
-export const listPortalVehicles = async (): Promise<DriverPortalVehicleOptionDto[]> =>
+export const listPortalVehicles = async (): Promise<DriverPortalVehicleChoiceDto[]> =>
   prisma.vehicle.findMany({
     where: { isEnabled: true },
-    select: vehicleSelect,
+    select: { ...vehicleSelect, currentMileage: true },
     orderBy: { licensePlate: 'asc' },
   });
 
