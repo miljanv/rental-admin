@@ -43,6 +43,7 @@ import {
   partnerPickerLabel,
   sortPartnersForPicker,
 } from '@/features/partners/lib/partner';
+import { TripPermitsField } from '@/features/transport-permits/components/trip-permits-field';
 import { useCreateTrip } from '@/features/trips/hooks/use-create-trip';
 import { useUpdateTrip } from '@/features/trips/hooks/use-update-trip';
 import { toTripFormValues } from '@/features/trips/lib/trip';
@@ -99,6 +100,8 @@ export function TripForm({ trip }: TripFormProps) {
   const driverIds = useWatch({ control: form.control, name: 'driverIds' }) ?? [];
   const clientName = useWatch({ control: form.control, name: 'clientName' });
   const departureDate = useWatch({ control: form.control, name: 'departureDate' });
+  const country = useWatch({ control: form.control, name: 'country' });
+  const permitIds = useWatch({ control: form.control, name: 'permitIds' }) ?? [];
 
   const vehiclesQuery = useVehicles({
     page: 1,
@@ -738,6 +741,16 @@ export function TripForm({ trip }: TripFormProps) {
                 maxSelected={MAX_TRIP_DRIVERS}
               />
             </Field>
+            <TripPermitsField
+              country={country}
+              departureDate={departureDate}
+              tripId={trip?.id}
+              current={trip?.permits}
+              selected={permitIds}
+              onChange={(next) => form.setValue('permitIds', next, { shouldDirty: true })}
+              disabled={isPending}
+              error={errors.permitIds?.message as string | undefined}
+            />
           </CardContent>
         </Card>
 

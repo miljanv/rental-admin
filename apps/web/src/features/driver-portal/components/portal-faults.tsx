@@ -56,7 +56,14 @@ const emptyFault = (vehicleId: string): VehicleFaultCreateInput => ({
 });
 
 /** Kvarovi: report a fault on a vehicle, and follow what the office did with earlier ones. */
-export function PortalFaults({ token }: { token: string }) {
+export function PortalFaults({
+  token,
+  onReported,
+}: {
+  token: string;
+  /** Called after a report is sent, e.g. to take the driver back to the schedule. */
+  onReported?: () => void;
+}) {
   const faults = usePortalFaults(token);
   const mutation = useReportPortalFault(token);
   const suggested = useSuggestedVehicleId(token);
@@ -81,6 +88,7 @@ export function PortalFaults({ token }: { token: string }) {
       await mutation.mutateAsync(values);
       form.reset(emptyFault(values.vehicleId));
       setPhotoName(null);
+      onReported?.();
     } catch {
       // Shown as a toast by the mutation.
     }

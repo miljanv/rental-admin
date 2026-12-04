@@ -18,6 +18,7 @@ export const useCreateTrip = () => {
     onSuccess: async (trip) => {
       toast.success('Vožnja je kreirana.', { description: tripRouteLabel(trip) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.transportPermits.all });
       router.push(`/trips/${trip.id}`);
     },
     onError: (error) => {

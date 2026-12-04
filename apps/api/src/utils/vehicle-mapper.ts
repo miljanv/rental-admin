@@ -26,6 +26,7 @@ export interface VehicleRecord {
   isEnabled: boolean;
   initialMileageKm: number;
   currentMileage: number;
+  workshopUpdatedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -50,6 +51,7 @@ export const toVehicleDto = (record: VehicleRecord): VehicleDto => ({
   isEnabled: record.isEnabled,
   initialMileageKm: record.initialMileageKm,
   currentMileage: record.currentMileage,
+  workshopUpdatedAt: record.workshopUpdatedAt?.toISOString() ?? null,
   createdAt: record.createdAt.toISOString(),
   updatedAt: record.updatedAt.toISOString(),
 });

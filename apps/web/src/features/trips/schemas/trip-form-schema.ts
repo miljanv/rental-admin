@@ -30,5 +30,6 @@ export const EMPTY_TRIP_FORM: TripFormValues = {
   distanceKm: '',
   vehicleIds: [],
   driverIds: [],
+  permitIds: [],
   vehicleCount: 1,
 };

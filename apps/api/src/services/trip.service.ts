@@ -31,6 +31,7 @@ import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { deleteAttachedFile } from './file-attachment.service';
 import { deleteOperationalTransaction } from './transaction.service';
+import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 type SortOrder = ListTripsQuery['sortOrder'];
@@ -53,6 +54,10 @@ export const tripInclude = {
       status: true,
       _count: { select: { expenses: { where: { status: 'PENDING' as const } } } },
     },
+  },
+  transportPermits: {
+    select: { id: true, number: true, country: true, assignedAt: true },
+    orderBy: { number: 'asc' as const },
   },
 } as const;
 
@@ -360,6 +365,7 @@ export const getTrip = async (id: string): Promise<TripDto> => {
 export const createTrip = async (input: TripWriteRequest): Promise<TripDto> => {
   await assertReferencesExist(input);
   await assertVehiclesEnabled(input.vehicleIds);
+  await assertPermitsAvailable(input.permitIds, input.departureDate, null);
 
   const record = await prisma.$transaction(async (tx) => {
     const trip = await tx.trip.create({
@@ -377,6 +383,8 @@ export const createTrip = async (input: TripWriteRequest): Promise<TripDto> => {
         data: input.driverIds.map((driverId) => ({ tripId: trip.id, driverId })),
       });
     }
+
+    await syncTripPermits(tx, trip.id, input.permitIds);
 
     return tx.trip.findUniqueOrThrow({ where: { id: trip.id }, include: tripInclude });
   });
@@ -425,6 +433,7 @@ export const updateTrip = async (id: string, input: TripWriteRequest): Promise<T
     input.vehicleIds,
     current.vehicles.map((vehicle) => vehicle.id),
   );
+  await assertPermitsAvailable(input.permitIds, input.departureDate, id);
 
   const record = await prisma.$transaction(async (tx) => {
     await tx.trip.update({
@@ -450,6 +459,7 @@ export const updateTrip = async (id: string, input: TripWriteRequest): Promise<T
     }
 
     await syncTripDrivers(tx, id, input.driverIds);
+    await syncTripPermits(tx, id, input.permitIds);
 
     if (assignmentDetailsChanged(current, input)) {
       await tx.tripDriver.updateMany({

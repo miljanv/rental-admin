@@ -89,6 +89,13 @@ function DriverHome({ token }: PortalHomeProps) {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
+  // After sending a fault, fuel or tool entry: back on the schedule with the success toast, so
+  // the driver knows it went through.
+  const backToSchedule = () => {
+    selectTab('raspored');
+    window.scrollTo({ top: 0 });
+  };
+
   const isFuel = tab === 'gorivo';
 
   return (
@@ -196,9 +203,9 @@ function DriverHome({ token }: PortalHomeProps) {
 
       <main className="px-4">
         {tab === 'raspored' ? <PortalTripList token={token} /> : null}
-        {tab === 'kvarovi' ? <PortalFaults token={token} /> : null}
-        {tab === 'alat' ? <PortalTools token={token} /> : null}
-        {tab === 'gorivo' ? <PortalFuelEntry token={token} /> : null}
+        {tab === 'kvarovi' ? <PortalFaults token={token} onReported={backToSchedule} /> : null}
+        {tab === 'alat' ? <PortalTools token={token} onReported={backToSchedule} /> : null}
+        {tab === 'gorivo' ? <PortalFuelEntry token={token} onReported={backToSchedule} /> : null}
       </main>
     </div>
   );

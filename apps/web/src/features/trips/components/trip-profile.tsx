@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGenerateContractDocument } from '@/features/contract-documents/hooks/use-generate-contract-document';
+import { transportPermitLabel } from '@/features/transport-permits/lib/transport-permit';
 import { DeleteTripDialog } from '@/features/trips/components/delete-trip-dialog';
 import { TripInvoiceSheet } from '@/features/trips/components/trip-invoice-sheet';
 import { TripDriverReportsCard } from '@/features/driver-reports/components/trip-driver-reports-card';
@@ -184,6 +185,18 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
               </ul>
             )}
           </div>
+          {trip.permits.length > 0 ? (
+            <div className="space-y-1.5">
+              <p className="text-muted-foreground text-xs">Dozvole ministarstva</p>
+              <div className="flex flex-wrap gap-1.5">
+                {trip.permits.map((permit) => (
+                  <Badge key={permit.id} variant="outline" asChild>
+                    <Link href="/permits">{transportPermitLabel(permit)}</Link>
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

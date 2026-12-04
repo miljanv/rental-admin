@@ -18,6 +18,7 @@ export const useUpdateTrip = (id: string) => {
     onSuccess: async (trip) => {
       toast.success('Izmene su sačuvane.', { description: tripRouteLabel(trip) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.trips.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.transportPermits.all });
       router.push(`/trips/${trip.id}`);
     },
     onError: (error) => {

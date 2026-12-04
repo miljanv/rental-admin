@@ -3,6 +3,7 @@ import {
   Bell,
   ChartNoAxesCombined,
   ClipboardCheck,
+  FileBadge,
   FileText,
   Fuel,
   LayoutDashboard,
@@ -30,7 +31,7 @@ export interface NavItem {
   /** Shown only to a superadmin. Every other item is a screen of one organization's data. */
   access?: 'superadmin';
   /** A live count shown next to the title. */
-  badge?: 'pendingDriverReports';
+  badge?: 'pendingDriverReports' | 'workshopUpdates';
   /** A paid extra: shown only to organizations that have it switched on. */
   feature?: OrganizationFeature;
 }
@@ -48,6 +49,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/trips',
     icon: Route,
     description: 'Pojedinačne i ponavljajuće vožnje',
+  },
+  {
+    title: 'Dozvole',
+    href: '/permits',
+    icon: FileBadge,
+    description: 'Dozvole ministarstva: zaduženje, rok i razduženje',
   },
   {
     title: 'Unosi vozača',
@@ -74,6 +81,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/vehicles',
     icon: Truck,
     description: 'Vozni park i osnovni podaci',
+    badge: 'workshopUpdates',
   },
   {
     title: 'Gorivo',

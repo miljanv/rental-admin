@@ -85,6 +85,12 @@ export const listVehicleWorkOrders = async (req: Request, res: Response): Promis
   sendSuccess(res, await workshopService.listVehicleWorkOrders(id));
 };
 
+export const markVehicleWorkshopSeen = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<VehicleIdParams>(req, 'params');
+
+  sendSuccess(res, await workshopService.markVehicleWorkshopSeen(id));
+};
+
 export const listVehicleOffRoadWarnings = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await workshopService.listVehicleOffRoadWarnings());
 };

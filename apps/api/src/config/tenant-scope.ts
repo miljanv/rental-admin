@@ -46,6 +46,7 @@ export const OWNED_MODELS = [
   'VehicleWorkOrder',
   'DriverTool',
   'DriverFuelEntry',
+  'TransportPermit',
 ] as const;
 
 /** Relation names from a child model up to the owned model that decides its tenant. */

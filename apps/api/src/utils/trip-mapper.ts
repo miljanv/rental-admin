@@ -15,6 +15,8 @@ import type {
 } from '@rental-admin/shared';
 import { tripVehicleDistanceKm } from '@rental-admin/shared';
 
+import { toTripTransportPermitDto } from './transport-permit-mapper';
+
 export interface TripVehicleAssignmentRecord {
   startKm?: number | null;
   endKm?: number | null;
@@ -130,6 +132,13 @@ export interface TripRecord {
   drivers: TripDriverAssignmentRecord[];
   /** Reports drivers sent from the portal, with how many expenses still wait. */
   driverReports?: Array<{ status: DriverReportStatus; _count: { expenses: number } }>;
+  /** Ministry permits used on this trip; omitted by queries that do not need them. */
+  transportPermits?: Array<{
+    id: string;
+    number: string;
+    country: string | null;
+    assignedAt: Date;
+  }>;
 }
 
 export interface TripSeriesPauseRecord {
@@ -226,6 +235,7 @@ export const toTripDto = (record: TripRecord): TripDto => ({
   seriesId: record.seriesId,
   vehicleCount: record.vehicleCount,
   vehicles: record.vehicles.map(toTripVehicleDto),
+  permits: (record.transportPermits ?? []).map(toTripTransportPermitDto),
   driverReports: {
     count: record.driverReports?.length ?? 0,
     pendingExpenses: (record.driverReports ?? []).reduce(

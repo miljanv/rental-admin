@@ -18,10 +18,12 @@ import {
   fetchDriverFuelEntries,
   fetchDriverTools,
   fetchToolsNeedingOffice,
+  fetchVehicleFaultChecks,
   fetchVehicleFaults,
   fetchVehicleOffRoadWarnings,
   fetchVehicleWorkOrders,
   fetchWorkplacePending,
+  markVehicleWorkshopSeen,
   reviewDriverFuelEntry,
   updateDriverTool,
   updateVehicleFault,
@@ -56,11 +58,32 @@ export const useVehicleOffRoadWarnings = (enabled: boolean) =>
     enabled,
   });
 
+export const useVehicleFaultChecks = (vehicleId: string) =>
+  useQuery({
+    queryKey: queryKeys.driverWorkplace.vehicleFaultChecks(vehicleId),
+    queryFn: ({ signal }) => fetchVehicleFaultChecks(vehicleId, signal),
+  });
+
 export const useVehicleWorkOrders = (vehicleId: string) =>
   useQuery({
     queryKey: queryKeys.driverWorkplace.vehicleWorkOrders(vehicleId),
     queryFn: ({ signal }) => fetchVehicleWorkOrders(vehicleId, signal),
   });
+
+/** Clears the red workshop marker on a vehicle. Quiet: nothing to tell the user on success. */
+export const useMarkVehicleWorkshopSeen = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: markVehicleWorkshopSeen,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.vehicles.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.driverWorkplace.pendingCount() }),
+      ]);
+    },
+  });
+};
 
 export const useUpdateVehicleFault = () => {
   const queryClient = useQueryClient();

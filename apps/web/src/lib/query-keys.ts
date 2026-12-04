@@ -27,11 +27,20 @@ import type {
   TransactionType,
   SettlementTargetType,
   TripSortField,
+  TransportPermitScope,
+  AvailableTransportPermitsQuery,
   TripStatus,
   VehicleSortField,
   VehicleStatus,
   VehicleType,
 } from '@rental-admin/shared';
+
+export interface TransportPermitListQueryParams {
+  page: number;
+  limit: number;
+  scope: TransportPermitScope;
+  search?: string;
+}
 
 export interface FileListQueryParams {
   page: number;
@@ -333,6 +342,8 @@ export const queryKeys = {
     vehicleWarnings: () => ['driver-workplace', 'vehicle-warnings'] as const,
     vehicleWorkOrders: (vehicleId: string) =>
       ['driver-workplace', 'work-orders', vehicleId] as const,
+    vehicleFaultChecks: (vehicleId: string) =>
+      ['driver-workplace', 'fault-checks', vehicleId] as const,
   },
   driverReports: {
     all: ['driver-reports'] as const,
@@ -446,5 +457,12 @@ export const queryKeys = {
     suppliers: () => ['company-expenses', 'suppliers'] as const,
     vehicleList: (vehicleId: string, params?: CompanyExpenseListQueryParams) =>
       ['company-expenses', 'vehicles', vehicleId, 'list', params] as const,
+  },
+  transportPermits: {
+    all: ['transport-permits'] as const,
+    list: (params: TransportPermitListQueryParams) =>
+      ['transport-permits', 'list', params] as const,
+    available: (params: AvailableTransportPermitsQuery) =>
+      ['transport-permits', 'available', params] as const,
   },
 } as const;

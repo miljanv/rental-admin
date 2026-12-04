@@ -315,7 +315,7 @@ export const dismissFault = async (
     });
     await tx.vehicle.update({
       where: { id: fault.vehicleId },
-      data: { status: input.vehicleStatus },
+      data: { status: input.vehicleStatus, workshopUpdatedAt: new Date() },
     });
   });
 
@@ -443,7 +443,7 @@ export const createWorkOrder = async (
         await syncFault(tx, input.faultId, input);
         await tx.vehicle.update({
           where: { id: input.vehicleId },
-          data: { status: input.vehicleStatus },
+          data: { status: input.vehicleStatus, workshopUpdatedAt: new Date() },
         });
         await bumpVehicleMileage(tx, input.vehicleId, input.odometerKm);
 
@@ -493,7 +493,7 @@ export const updateWorkOrder = async (
     await syncFault(tx, existing.faultId, input);
     await tx.vehicle.update({
       where: { id: existing.vehicleId },
-      data: { status: input.vehicleStatus },
+      data: { status: input.vehicleStatus, workshopUpdatedAt: new Date() },
     });
     await bumpVehicleMileage(tx, existing.vehicleId, input.odometerKm);
   });
@@ -523,6 +523,16 @@ export const updateWorkOrder = async (
 // ---------------------------------------------------------------------------
 // Office
 // ---------------------------------------------------------------------------
+
+/** The office opened the vehicle's maintenance tab: its workshop changes are seen. */
+export const markVehicleWorkshopSeen = async (vehicleId: string): Promise<{ id: string }> => {
+  await prisma.vehicle.updateMany({
+    where: { id: vehicleId, workshopUpdatedAt: { not: null } },
+    data: { workshopUpdatedAt: null },
+  });
+
+  return { id: vehicleId };
+};
 
 export const listVehicleWorkOrders = async (vehicleId: string): Promise<VehicleWorkOrderDto[]> => {
   const vehicle = await prisma.vehicle.findUnique({

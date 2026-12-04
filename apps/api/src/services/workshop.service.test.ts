@@ -98,7 +98,7 @@ describe('dismissFault', () => {
     });
     expect(prismaMock.vehicle.update).toHaveBeenCalledWith({
       where: { id: 'veh_1' },
-      data: { status: 'ACTIVE' },
+      data: { status: 'ACTIVE', workshopUpdatedAt: expect.any(Date) },
     });
   });
 
@@ -144,7 +144,7 @@ describe('createWorkOrder', () => {
     });
     expect(prismaMock.vehicle.update).toHaveBeenCalledWith({
       where: { id: 'veh_1' },
-      data: { status: 'IN_SERVICE' },
+      data: { status: 'IN_SERVICE', workshopUpdatedAt: expect.any(Date) },
     });
     expect(prismaMock.vehicle.updateMany).toHaveBeenCalledWith({
       where: { id: 'veh_1', currentMileage: { lt: 958_300 } },

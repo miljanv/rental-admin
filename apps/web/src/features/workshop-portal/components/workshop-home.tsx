@@ -190,7 +190,15 @@ export function WorkshopHome({ token }: { token: string }) {
       <main className="px-4">
         {tab === 'sanduce' ? <WorkshopInbox token={token} /> : null}
         {tab === 'park' ? <WorkshopFleet token={token} /> : null}
-        {tab === 'gorivo' ? <PortalFuelEntry token={token} /> : null}
+        {tab === 'gorivo' ? (
+          <PortalFuelEntry
+            token={token}
+            onReported={() => {
+              selectTab('sanduce');
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        ) : null}
       </main>
     </div>
   );

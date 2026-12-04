@@ -252,7 +252,14 @@ function AddToolForm({ token, onDone }: { token: string; onDone: () => void }) {
 }
 
 /** Zaduženje alata: confirm what the office listed, report a loss, write down a tool taken. */
-export function PortalTools({ token }: { token: string }) {
+export function PortalTools({
+  token,
+  onReported,
+}: {
+  token: string;
+  /** Called after a new tool or a loss is sent, e.g. to take the driver back to the schedule. */
+  onReported?: () => void;
+}) {
   const tools = usePortalTools(token);
   const mutation = usePortalToolAction(token);
   const [lostFor, setLostFor] = useState<string | null>(null);
@@ -387,7 +394,14 @@ export function PortalTools({ token }: { token: string }) {
                   }
                 />
                 {lostFor === tool.id ? (
-                  <LostForm token={token} tool={tool} onDone={() => setLostFor(null)} />
+                  <LostForm
+                    token={token}
+                    tool={tool}
+                    onDone={() => {
+                      setLostFor(null);
+                      onReported?.();
+                    }}
+                  />
                 ) : null}
               </div>
             ))}
@@ -416,7 +430,13 @@ export function PortalTools({ token }: { token: string }) {
       ) : null}
 
       {adding ? (
-        <AddToolForm token={token} onDone={() => setAdding(false)} />
+        <AddToolForm
+          token={token}
+          onDone={() => {
+            setAdding(false);
+            onReported?.();
+          }}
+        />
       ) : (
         <button
           type="button"

@@ -36,5 +36,6 @@ export const toTripFormValues = (trip: TripDto): TripWriteRequest => ({
   distanceKm: trip.distanceKm,
   vehicleIds: trip.vehicles.map((vehicle) => vehicle.id),
   driverIds: trip.drivers.map((driver) => driver.id),
+  permitIds: trip.permits.map((permit) => permit.id),
   vehicleCount: trip.vehicleCount,
 });

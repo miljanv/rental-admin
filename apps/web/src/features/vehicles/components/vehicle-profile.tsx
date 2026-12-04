@@ -22,6 +22,8 @@ import { VehicleDocumentsTab } from '@/features/vehicle-documents/components/veh
 import { VehicleInspectionsTab } from '@/features/vehicle-inspections/components/vehicle-inspections-tab';
 import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
 import { VehicleWorkOrdersSection } from '@/features/driver-workplace/components/vehicle-work-orders-section';
+import { WorkshopUpdateDot } from '@/features/driver-workplace/components/workshop-update-marker';
+import { useMarkVehicleWorkshopSeen } from '@/features/driver-workplace/hooks/use-driver-workplace';
 import { VehicleMaintenanceTab } from '@/features/vehicle-maintenance/components/vehicle-maintenance-tab';
 import { VehicleTripsTab } from '@/features/vehicle-trips/components/vehicle-trips-tab';
 import { VehicleSafetyEquipmentTab } from '@/features/vehicle-safety-equipment/components/vehicle-safety-equipment-tab';
@@ -146,6 +148,7 @@ export function VehicleProfile({ vehicleId }: VehicleProfileProps) {
   const [vehicleToDelete, setVehicleToDelete] = useState<VehicleDto | null>(null);
   const { user } = useAuth();
   const setEnabled = useSetVehicleEnabled();
+  const markWorkshopSeen = useMarkVehicleWorkshopSeen();
 
   if (query.isPending) {
     return (
@@ -219,7 +222,13 @@ export function VehicleProfile({ vehicleId }: VehicleProfileProps) {
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              // Opening maintenance is how the office sees what the mechanic changed.
+              if (tab.id === 'expenses-maintenance' && vehicle.workshopUpdatedAt) {
+                markWorkshopSeen.mutate(vehicle.id);
+              }
+            }}
             className={cn(
               'shrink-0 border-b-2 px-3 py-2 text-sm transition-colors',
               activeTab === tab.id
@@ -227,7 +236,12 @@ export function VehicleProfile({ vehicleId }: VehicleProfileProps) {
                 : 'text-muted-foreground hover:text-foreground border-transparent',
             )}
           >
-            {tab.label}
+            <span className="flex items-center gap-1.5">
+              {tab.label}
+              {tab.id === 'expenses-maintenance' ? (
+                <WorkshopUpdateDot updatedAt={vehicle.workshopUpdatedAt} />
+              ) : null}
+            </span>
           </button>
         ))}
       </div>

@@ -161,7 +161,11 @@ export function WorkOrderForm(props: WorkOrderFormProps) {
         setFileNames((current) => ({ ...current, [slot]: null }));
         form.setValue(slot, '', { shouldDirty: true });
       }}
-      onBusyChange={(next) => setBusy((current) => ({ ...current, [slot]: next }))}
+      // Called after every render (the callback is new each time), so keep the same object when
+      // nothing changed; a fresh one would re-render and loop.
+      onBusyChange={(next) =>
+        setBusy((current) => (current[slot] === next ? current : { ...current, [slot]: next }))
+      }
     />
   );
 

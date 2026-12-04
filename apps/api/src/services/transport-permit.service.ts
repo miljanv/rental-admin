@@ -71,8 +71,8 @@ export const listTransportPermits = async (
 };
 
 /**
- * Permits the trip form may offer: still held, free (or already on this trip), and with a
- * deadline that reaches the departure day (today when no date is chosen yet).
+ * Permits the trip form may offer: still held and free with a deadline that reaches the departure
+ * day (today when no date is chosen yet), plus whatever is already on the trip being edited.
  */
 export const listAvailableTransportPermits = async (
   query: AvailableTransportPermitsQuery,
@@ -84,8 +84,11 @@ export const listAvailableTransportPermits = async (
   // translated into a date range for the query.
   const records = await prisma.transportPermit.findMany({
     where: {
-      returnedAt: null,
-      OR: [{ tripId: null }, ...(query.tripId ? [{ tripId: query.tripId }] : [])],
+      OR: [
+        { returnedAt: null, tripId: null },
+        // The trip's own permits stay listed even once returned, so saving keeps the link.
+        ...(query.tripId ? [{ tripId: query.tripId }] : []),
+      ],
     },
     include: permitInclude,
     orderBy: [{ assignedAt: 'asc' }, { number: 'asc' }],

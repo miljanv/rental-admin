@@ -158,4 +158,6 @@ export interface DriverWorkplacePendingDto {
   faults: number;
   fuelEntries: number;
   tools: number;
+  /** Vehicles with workshop changes the office has not opened yet (0 without the workshop). */
+  workshopUpdates: number;
 }

@@ -22,6 +22,7 @@ import {
 import { prisma } from '../config/prisma';
 import { badRequest, conflict, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
+import { isWorkshopEnabled } from '../middleware/require-workshop-feature';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
 import { assertReceipt, lastKnownOdometerKm, portalTodayIso } from './driver-portal.service';
@@ -740,12 +741,19 @@ export const listToolsNeedingOffice = async (): Promise<DriverToolAttentionDto[]
 };
 
 /** Counts for the office badge: new faults, fuel entries and tools waiting on the office. */
+/** Vehicles a mechanic changed that the office has not opened yet; none while the extra is off. */
+const countWorkshopUpdates = async (): Promise<number> =>
+  (await isWorkshopEnabled(requireOrganizationId()))
+    ? prisma.vehicle.count({ where: { workshopUpdatedAt: { not: null } } })
+    : 0;
+
 export const countWorkplacePending = async (): Promise<DriverWorkplacePendingDto> => {
-  const [faults, fuelEntries, tools] = await Promise.all([
+  const [faults, fuelEntries, tools, workshopUpdates] = await Promise.all([
     prisma.vehicleFault.count({ where: { status: 'REPORTED' } }),
     prisma.driverFuelEntry.count({ where: { status: 'PENDING' } }),
     prisma.driverTool.count({ where: NEEDS_OFFICE }),
+    countWorkshopUpdates(),
   ]);
 
-  return { faults, fuelEntries, tools };
+  return { faults, fuelEntries, tools, workshopUpdates };
 };

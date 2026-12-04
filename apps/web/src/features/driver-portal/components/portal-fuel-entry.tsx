@@ -72,7 +72,14 @@ const emptyEntry = (vehicleId: string): DriverFuelEntryCreateInput => ({
 });
 
 /** Slobodan unos dizela: a fill-up outside an assigned trip, sent to the office for approval. */
-export function PortalFuelEntry({ token }: { token: string }) {
+export function PortalFuelEntry({
+  token,
+  onReported,
+}: {
+  token: string;
+  /** Called after the entry is sent, e.g. to take the driver back to the schedule. */
+  onReported?: () => void;
+}) {
   const entries = usePortalFuelEntries(token);
   const mutation = useSubmitPortalFuelEntry(token);
   const suggested = useSuggestedVehicleId(token);
@@ -119,6 +126,7 @@ export function PortalFuelEntry({ token }: { token: string }) {
       await mutation.mutateAsync(values);
       form.reset({ ...emptyEntry(values.vehicleId), fueledAt: nowLocal() });
       setReceiptName(null);
+      onReported?.();
     } catch {
       // Toast from the mutation.
     }

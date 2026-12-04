@@ -29,6 +29,19 @@ export const fetchVehicleFaults = async (
   return unwrap(response.data);
 };
 
+/** Reports on one vehicle that were checked and closed as "not a fault", without a work order. */
+export const fetchVehicleFaultChecks = async (
+  vehicleId: string,
+  signal?: AbortSignal,
+): Promise<VehicleFaultDto[]> => {
+  const response = await apiClient.get<ApiResponse<VehicleFaultDto[]>>('/driver-workplace/faults', {
+    params: { vehicleId, status: 'NOT_A_FAULT' },
+    signal,
+  });
+
+  return unwrap(response.data);
+};
+
 export const updateVehicleFault = async (
   id: string,
   input: VehicleFaultUpdateRequest,
@@ -146,6 +159,15 @@ export const fetchVehicleOffRoadWarnings = async (
   const response = await apiClient.get<ApiResponse<VehicleOffRoadWarningDto[]>>(
     '/driver-workplace/vehicle-warnings',
     { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+/** The office opened the vehicle's maintenance tab; its workshop marker goes away. */
+export const markVehicleWorkshopSeen = async (vehicleId: string): Promise<{ id: string }> => {
+  const response = await apiClient.post<ApiResponse<{ id: string }>>(
+    `/vehicles/${encodeURIComponent(vehicleId)}/workshop-seen`,
   );
 
   return unwrap(response.data);

@@ -64,6 +64,8 @@ export interface VehicleDto {
   /** Odometer reading at the moment this vehicle entered the fleet. Set once, immutable after. */
   initialMileageKm: number;
   currentMileage: number;
+  /** When a mechanic last changed something the office has not looked at yet; null when seen. */
+  workshopUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

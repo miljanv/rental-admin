@@ -1,6 +1,10 @@
 'use client';
 
-import { VEHICLE_TYPE_LABELS, VEHICLE_FUEL_TYPE_LABELS, type VehicleDto } from '@rental-admin/shared';
+import {
+  VEHICLE_TYPE_LABELS,
+  VEHICLE_FUEL_TYPE_LABELS,
+  type VehicleDto,
+} from '@rental-admin/shared';
 import { MoreHorizontal, Pencil, Power, PowerOff, Trash2, Truck } from 'lucide-react';
 import Link from 'next/link';
 
@@ -22,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { WorkshopUpdateDot } from '@/features/driver-workplace/components/workshop-update-marker';
 import {
   VehicleDisabledBadge,
   VehicleStatusBadge,
@@ -84,8 +89,11 @@ export function VehiclesTable({
             <TableRow key={vehicle.id}>
               <TableCell className="max-w-[280px]">
                 <Link href={`/vehicles/${vehicle.id}`} className="hover:text-primary block">
-                  <span className="block truncate font-medium">
-                    {vehicle.make} {vehicle.model}
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">
+                      {vehicle.make} {vehicle.model}
+                    </span>
+                    <WorkshopUpdateDot updatedAt={vehicle.workshopUpdatedAt} />
                   </span>
                   <span className="text-muted-foreground block truncate text-xs">
                     {vehicle.licensePlate}

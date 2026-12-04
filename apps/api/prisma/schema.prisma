@@ -357,6 +357,9 @@ model Vehicle {
   /// intake" statistics; `currentMileage` is the one that moves.
   initialMileageKm   Int
   currentMileage     Int
+  /// Set when a mechanic saves something on this vehicle; cleared when the office opens its
+  /// maintenance tab. Drives the red "new from the workshop" marker.
+  workshopUpdatedAt  DateTime?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 

@@ -222,6 +222,12 @@ vehicleRouter.delete(
   asyncHandler(fuelLogController.deleteVehicleFuelLog),
 );
 
+vehicleRouter.post(
+  '/:id/workshop-seen',
+  validateRequest({ params: vehicleIdParamsSchema }),
+  asyncHandler(workshopController.markVehicleWorkshopSeen),
+);
+
 vehicleRouter.get(
   '/:id/work-orders',
   requireWorkshopFeature,
