@@ -11,6 +11,8 @@ import type {
   VehicleFaultDto,
   VehicleFaultStatus,
   VehicleFaultUpdateRequest,
+  VehicleOffRoadWarningDto,
+  VehicleWorkOrderDto,
 } from '@rental-admin/shared';
 
 import { apiClient, unwrap } from '@/lib/api-client';
@@ -132,6 +134,29 @@ export const fetchToolsNeedingOffice = async (
 ): Promise<DriverToolAttentionDto[]> => {
   const response = await apiClient.get<ApiResponse<DriverToolAttentionDto[]>>(
     '/driver-workplace/tools',
+    { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchVehicleOffRoadWarnings = async (
+  signal?: AbortSignal,
+): Promise<VehicleOffRoadWarningDto[]> => {
+  const response = await apiClient.get<ApiResponse<VehicleOffRoadWarningDto[]>>(
+    '/driver-workplace/vehicle-warnings',
+    { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchVehicleWorkOrders = async (
+  vehicleId: string,
+  signal?: AbortSignal,
+): Promise<VehicleWorkOrderDto[]> => {
+  const response = await apiClient.get<ApiResponse<VehicleWorkOrderDto[]>>(
+    `/vehicles/${encodeURIComponent(vehicleId)}/work-orders`,
     { signal },
   );
 

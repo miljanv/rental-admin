@@ -1,4 +1,4 @@
-import type { UserRole } from '@rental-admin/shared';
+import type { OrganizationFeature, OrganizationFeaturesDto, UserRole } from '@rental-admin/shared';
 import {
   Bell,
   ChartNoAxesCombined,
@@ -17,6 +17,7 @@ import {
   UserRound,
   Users,
   Wallet,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -30,6 +31,8 @@ export interface NavItem {
   access?: 'superadmin';
   /** A live count shown next to the title. */
   badge?: 'pendingDriverReports';
+  /** A paid extra: shown only to organizations that have it switched on. */
+  feature?: OrganizationFeature;
 }
 
 /** Single source of truth for the sidebar and the breadcrumb labels. */
@@ -58,6 +61,13 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/drivers',
     icon: UserRound,
     description: 'Evidencija zaposlenih',
+  },
+  {
+    title: 'Majstori',
+    href: '/mechanics',
+    icon: Wrench,
+    description: 'Radionica: majstori i njihov pristup',
+    feature: 'workshop',
   },
   {
     title: 'Vozila',
@@ -166,6 +176,8 @@ export interface NavAudience {
   role: UserRole;
   /** A superadmin has to pick an organization before any business screen has data. */
   hasOrganization: boolean;
+  /** Paid extras of the organization in view; null while unknown or with none chosen. */
+  features?: OrganizationFeaturesDto | null;
 }
 
 /** Which nav items a signed-in user gets to see. */
@@ -173,6 +185,10 @@ export const filterNavItems = (items: NavItem[], audience: NavAudience): NavItem
   items.filter((item) => {
     if (item.access === 'superadmin') {
       return audience.role === 'SUPERADMIN';
+    }
+
+    if (item.feature && !audience.features?.[item.feature]) {
+      return false;
     }
 
     return audience.role !== 'SUPERADMIN' || audience.hasOrganization;

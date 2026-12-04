@@ -13,10 +13,13 @@ const now = new Date('2026-11-09T12:00:00Z');
 const daysAgo = (days: number): string =>
   new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 
+const features = { workshop: false };
+
 const organization = (overrides: Partial<OrganizationDto> = {}): OrganizationDto => ({
   id: 'org-1',
   name: 'Rental Travel',
   isActive: true,
+  features,
   profile: {
     taxId: null,
     registrationNumber: null,
@@ -25,7 +28,7 @@ const organization = (overrides: Partial<OrganizationDto> = {}): OrganizationDto
     contactPhone: null,
     contactEmail: null,
   },
-  usage: { vehicles: 2, maxVehicles: 10, users: 1, maxUsers: null },
+  usage: { vehicles: 2, maxVehicles: 10, users: 1, maxUsers: null, features },
   userCount: 1,
   vehicleCount: 2,
   driverCount: 0,
@@ -47,7 +50,7 @@ describe('limitLevel', () => {
   it('takes the tighter of the two limits', () => {
     expect(
       organizationLimitLevel(
-        organization({ usage: { vehicles: 9, maxVehicles: 10, users: 3, maxUsers: 3 } }),
+        organization({ usage: { vehicles: 9, maxVehicles: 10, users: 3, maxUsers: 3, features } }),
       ),
     ).toBe('full');
   });
@@ -82,7 +85,7 @@ describe('matchesOrganization', () => {
   it('applies the status filters', () => {
     const suspended = organization({ isActive: false });
     const nearLimit = organization({
-      usage: { vehicles: 8, maxVehicles: 10, users: 1, maxUsers: null },
+      usage: { vehicles: 8, maxVehicles: 10, users: 1, maxUsers: null, features },
     });
 
     expect(matchesOrganization(suspended, { search: '', filter: 'suspended' }, now)).toBe(true);

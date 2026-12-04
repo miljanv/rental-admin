@@ -2,6 +2,7 @@ import type {
   DeleteOrganizationResult,
   OrganizationDto,
   OrganizationOverviewDto,
+  OrganizationFeaturesRequest,
   OrganizationProfileRequest,
   OrganizationWriteRequest,
 } from '@rental-admin/shared';
@@ -200,6 +201,36 @@ export const updateOrganization = async (
 
     throw error;
   }
+};
+
+/** Switches paid extras on or off. Nothing is deleted: switching back on brings the data back. */
+export const updateOrganizationFeatures = async (
+  id: string,
+  input: OrganizationFeaturesRequest,
+): Promise<OrganizationDto> => {
+  const before = await getOrganization(id);
+
+  const record = await prismaUnscoped.organization.update({
+    where: { id },
+    data: { workshopEnabled: input.workshop },
+    include: organizationInclude,
+  });
+
+  if (before.features.workshop !== input.workshop) {
+    logger.info('Organization features updated', { organizationId: id, workshop: input.workshop });
+    await recordAuditEvent({
+      action: 'ORGANIZATION_FEATURES_CHANGED',
+      entityType: 'Organization',
+      entityId: id,
+      organizationId: id,
+      metadata: {
+        name: record.name,
+        workshop: { from: before.features.workshop, to: input.workshop },
+      },
+    });
+  }
+
+  return toDtoWithActivity(record);
 };
 
 export const updateOrganizationProfile = async (

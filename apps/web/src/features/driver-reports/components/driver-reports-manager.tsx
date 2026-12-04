@@ -61,7 +61,13 @@ export function DriverReportsManager() {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
+  const driversQuery = useDrivers({
+    page: 1,
+    limit: 100,
+    sortBy: 'lastName',
+    sortOrder: 'asc',
+    kind: 'employees',
+  });
   const query = useDriverReports({
     page,
     limit: PAGE_SIZE,

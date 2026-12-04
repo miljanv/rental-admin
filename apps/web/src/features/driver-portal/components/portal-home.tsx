@@ -1,6 +1,7 @@
 'use client';
 
-import { Bus, ChevronRight, Fuel } from 'lucide-react';
+import { Bus, ChevronRight, Fuel, Wrench } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSyncExternalStore } from 'react';
 
@@ -15,6 +16,7 @@ import {
   portalDateLabel,
   portalGreeting,
 } from '@/features/driver-portal/lib/portal';
+import { WorkshopHome } from '@/features/workshop-portal/components/workshop-home';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -41,8 +43,35 @@ interface PortalHomeProps {
   token: string;
 }
 
-/** The driver's start screen: greeting, free diesel entry, and the three working tabs. */
+/** The link's start screen: the workshop for a mechanic, otherwise the driver's portal. */
 export function PortalHome({ token }: PortalHomeProps) {
+  const me = usePortalMe(token);
+  const searchParams = useSearchParams();
+
+  if (!me.data) {
+    // Hold the screen until it is known whether the link is a driver's or the workshop's.
+    return <PortalHomeSkeleton />;
+  }
+
+  const showWorkshop =
+    me.data.roles.mechanic && !(me.data.roles.driver && searchParams.get('portal') === 'vozac');
+
+  return showWorkshop ? <WorkshopHome token={token} /> : <DriverHome token={token} />;
+}
+
+function PortalHomeSkeleton() {
+  return (
+    <div className="flex flex-col gap-4 px-5 pt-5">
+      <Skeleton className="h-10 w-40" />
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-16 w-full rounded-2xl" />
+      <Skeleton className="h-40 w-full rounded-2xl" />
+    </div>
+  );
+}
+
+/** The driver's start screen: greeting, free diesel entry, and the three working tabs. */
+function DriverHome({ token }: PortalHomeProps) {
   const me = usePortalMe(token);
   const router = useRouter();
   const pathname = usePathname();
@@ -53,8 +82,11 @@ export function PortalHome({ token }: PortalHomeProps) {
   const clock = useSyncExternalStore(subscribeToNothing, readClock, () => '');
   const [dateLabel = '', hour = ''] = clock.split('|');
 
+  const asDriver = me.data?.roles.mechanic ? 'portal=vozac' : '';
+
   const selectTab = (next: PortalTab) => {
-    router.replace(next === 'raspored' ? pathname : `${pathname}?tab=${next}`, { scroll: false });
+    const query = [asDriver, next === 'raspored' ? '' : `tab=${next}`].filter(Boolean).join('&');
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
   const isFuel = tab === 'gorivo';
@@ -94,6 +126,15 @@ export function PortalHome({ token }: PortalHomeProps) {
         ) : (
           <Skeleton className="mt-1 h-8 w-56" />
         )}
+        {me.data?.roles.mechanic ? (
+          <Link
+            href={pathname}
+            className="text-muted-foreground mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
+          >
+            <Wrench className="size-4" aria-hidden />
+            Radionica
+          </Link>
+        ) : null}
       </section>
 
       <div className="px-4 pb-3">

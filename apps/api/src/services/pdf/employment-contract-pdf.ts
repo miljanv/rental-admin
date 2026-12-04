@@ -1,4 +1,8 @@
-import { COMPANY, DEFAULT_DRIVER_DUTIES, type GenerateEmploymentContractRequest } from '@rental-admin/shared';
+import {
+  COMPANY,
+  DEFAULT_DRIVER_DUTIES,
+  type GenerateEmploymentContractRequest,
+} from '@rental-admin/shared';
 import { rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
@@ -81,10 +85,16 @@ export const buildEmploymentContractPdf = async (
   drawUnderline(page1, 338, 530.5, 146.05);
   caption(page1, '(naziv i sedište poslodavca)', 234.1, 157.9, body);
 
-  const employee = `zasniva radni odnos sa ${name}  , ${driver.educationLevel}  ,  JMBG ${driver.jmbg}`;
+  const employee = `zasniva radni odnos sa ${name}  , ${driver.educationLevel}  ,  JMBG ${driver.jmbg ?? ''}`;
   draw(page1, employee, 169.7, body);
   drawUnderline(page1, 149.5, 351.75, 169.15);
-  caption(page1, '(ime i prezime zaposlenog,jmbg, vrsta i stepen stručne spreme)', 234.1, 181.3, body);
+  caption(
+    page1,
+    '(ime i prezime zaposlenog,jmbg, vrsta i stepen stručne spreme)',
+    234.1,
+    181.3,
+    body,
+  );
 
   const address = `sa prebivalištem (boravištem) u opština ${input.municipality}, ${driver.residencePlace}, ulica ${input.residenceStreet}.`;
   draw(page1, address, 192.8, body);
@@ -167,11 +177,20 @@ const drawStaticArticlesPage1 = (
   input: GenerateEmploymentContractRequest,
 ): void => {
   const lines: Array<[string, number]> = [
-    ['8. Deo zarade za radni učinak zavisi od rezultata rada zaposlenog, i može da se uveća do ________', 430.5],
+    [
+      '8. Deo zarade za radni učinak zavisi od rezultata rada zaposlenog, i može da se uveća do ________',
+      430.5,
+    ],
     ['ili umanji do _________ od osnovne zarade zaposlenog na efektivnim časovima rada.', 442.1],
-    ['9. Zarada se isplaćuje do poslednjeg datuma u mesecu za prethodni mesec a najmanje jedanput mesečno.', 453.6],
+    [
+      '9. Zarada se isplaćuje do poslednjeg datuma u mesecu za prethodni mesec a najmanje jedanput mesečno.',
+      453.6,
+    ],
     ['(rokovi isplate)', 465.2],
-    ['Poslodavac je dužan da prilikom svake isplate zarade i naknade zarade zaposlenom dostavi obračun.', 476.7],
+    [
+      'Poslodavac je dužan da prilikom svake isplate zarade i naknade zarade zaposlenom dostavi obračun.',
+      476.7,
+    ],
     ['10. Zaposleni ima pravo na uvećanu zaradu:', 488.3],
     ['1) za rad na dan praznika koji je neradan dan 110% od osnovice,', 499.8],
     ['2) za prekovremeni rad 26% od osnovice,', 511.4],
@@ -212,12 +231,18 @@ const drawStaticArticlesPage1 = (
       684.6,
     ],
     ['14. Zaposleni ima pravo na naknadu troškova:', 696.2],
-    ['1) za vreme provedeno na službenom putu u inostranstvu u visini ____________________________________', 707.7],
+    [
+      '1) za vreme provedeno na službenom putu u inostranstvu u visini ____________________________________',
+      707.7,
+    ],
     [
       `2) prevoza za dolazak i odlazak sa posla u visini gradske mesečne karte javnog prevoza =${formatSerbianMoney(input.transportAllowance)} dinara.`,
       719.3,
     ],
-    [`3) za ishranu u toku rada =${formatSerbianMoney(input.mealAllowance)} dinara (bruto iznos)`, 730.8],
+    [
+      `3) za ishranu u toku rada =${formatSerbianMoney(input.mealAllowance)} dinara (bruto iznos)`,
+      730.8,
+    ],
     [
       `4) za regres za korišćenje godišnjeg odmora =${formatSerbianMoney(input.holidayAllowance)} dinara (bruto iznos).`,
       742.4,
@@ -236,11 +261,7 @@ const drawStaticArticlesPage1 = (
   }
 };
 
-const drawStaticArticlesPage2 = (
-  page: PDFPage,
-  font: PDFFont,
-  signedAt: string,
-): void => {
+const drawStaticArticlesPage2 = (page: PDFPage, font: PDFFont, signedAt: string): void => {
   const lines: Array<[string, number, number?]> = [
     ['zaposlenog, u visini ____________________________________________________', 68.2],
     ['3) _______________________________________________________________________', 79.8],
@@ -263,18 +284,36 @@ const drawStaticArticlesPage2 = (
       'kalendarsku godinu, tako da se broj dana godišnjeg odmora iz ovog člana može uvećati po sledećim kriterijumima:',
       195.3,
     ],
-    ['doprinos na radu – do ______ dana, maloletna deca zaposlenog _____ dana po detetu, drugi kriterijumi', 206.8],
+    [
+      'doprinos na radu – do ______ dana, maloletna deca zaposlenog _____ dana po detetu, drugi kriterijumi',
+      206.8,
+    ],
     ['______________________________________________________________________.', 218.4],
     ['18. Zaposleni ima pravo na plaćeno odsustvo:', 229.9],
-    ['1) udaja – ženidba                                                               u trajanju od     5    radnih dana', 241.5],
+    [
+      '1) udaja – ženidba                                                               u trajanju od     5    radnih dana',
+      241.5,
+    ],
     ['(slučaj)', 251.8],
-    ['2) smrt (teža bolest) užeg člana porodice                          u trajanju od    5     radnih dana', 263.4],
+    [
+      '2) smrt (teža bolest) užeg člana porodice                          u trajanju od    5     radnih dana',
+      263.4,
+    ],
     ['(slučaj)', 273.7],
-    ['3) selidba u mestu                                                                u trajanju od    1   radnih dana', 285.3],
+    [
+      '3) selidba u mestu                                                                u trajanju od    1   radnih dana',
+      285.3,
+    ],
     ['(slučaj)', 295.6],
-    ['4) selidba van mesta                                                           u trajanju od     2    radnih dana', 307.2],
+    [
+      '4) selidba van mesta                                                           u trajanju od     2    radnih dana',
+      307.2,
+    ],
     ['(slučaj)', 318.7],
-    ['5) davanje krvi                                                                     u trajanju od    2    radnih dana', 330.3],
+    [
+      '5) davanje krvi                                                                     u trajanju od    2    radnih dana',
+      330.3,
+    ],
     ['(slučaj)', 341.8],
     [
       '19. Za vreme radnog vremena radnik je obavešten da je konzumacija alkoholnih pića strogo zabranjena i u slučaju da',
@@ -303,7 +342,10 @@ const drawStaticArticlesPage2 = (
       '23. Poslodavac je dužan da zaposlenom, u slučaju povrede ili štete na radu ili u vezi sa radom, nadoknadi štetu, u skladu',
       445.8,
     ],
-    ['sa zakonom i ____________________________________________________________________________________.', 457.3],
+    [
+      'sa zakonom i ____________________________________________________________________________________.',
+      457.3,
+    ],
     ['(opšti akt)', 468.9],
     [
       '24. Zaposleni i poslodavac prihvataju sva prava, obaveze i odgovornosti utvrđene zakonom, _____________________',
@@ -311,7 +353,10 @@ const drawStaticArticlesPage2 = (
     ],
     ['_________________________________________________________________ i ovim ugovorom.', 492],
     ['(opšti akt)', 503.5],
-    ['25. Ovim ugovorom utvrđuju se i prava i obaveze, i to: ___________________________________________________', 515.1],
+    [
+      '25. Ovim ugovorom utvrđuju se i prava i obaveze, i to: ___________________________________________________',
+      515.1,
+    ],
     [
       '26. Ovaj ugovor mogu otkazati zaposleni i posldavac, u slučajevima i na način propisan Zakonom o radu. Otkazom',
       538.2,

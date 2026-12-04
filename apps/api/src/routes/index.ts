@@ -4,6 +4,8 @@ import { openingBalanceRouter } from './opening-balance.routes';
 import { driverPortalIpRateLimiter, driverPortalTokenRateLimiter } from '../middleware/rate-limit';
 import { requireAuth, requireRole } from '../middleware/require-auth';
 import { requireDriverToken } from '../middleware/require-driver-token';
+import { requireMechanic } from '../middleware/require-mechanic';
+import { requireWorkshopFeature } from '../middleware/require-workshop-feature';
 import { adminRouter } from './admin.routes';
 import { alarmRouter } from './alarm.routes';
 import { announcementRouter } from './announcement.routes';
@@ -28,6 +30,7 @@ import { tripRouter } from './trip.routes';
 import { userRouter } from './user.routes';
 import { vatReturnRouter } from './vat-return.routes';
 import { vehicleRouter } from './vehicle.routes';
+import { workshopRouter } from './workshop.routes';
 
 /** Everything below is mounted under `/api/v1`. */
 export const apiRouter = Router();
@@ -51,6 +54,16 @@ apiRouter.use(
   driverPortalTokenRateLimiter,
   requireDriverToken,
   driverPortalRouter,
+);
+// Public like the driver portal, for an employee with the mechanic's job title.
+apiRouter.use(
+  '/workshop',
+  driverPortalIpRateLimiter,
+  driverPortalTokenRateLimiter,
+  requireDriverToken,
+  requireWorkshopFeature,
+  requireMechanic,
+  workshopRouter,
 );
 apiRouter.use('/files', requireAuth, fileRouter);
 apiRouter.use('/fuel-logs', requireAuth, fuelLogRouter);

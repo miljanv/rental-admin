@@ -7,6 +7,7 @@ import { FOOTER_NAV_ITEMS, MAIN_NAV_ITEMS, filterNavItems } from '@/components/l
 import { SidebarNav } from '@/components/layout/sidebar-nav';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
 import { APP_NAME } from '@/lib/env';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -17,9 +18,11 @@ interface SidebarContentProps {
 /** Shared body of the desktop sidebar and the mobile drawer. */
 export function SidebarContent({ onNavigate }: SidebarContentProps) {
   const { user, activeOrganizationId, logout } = useAuth();
+  const usage = useOrganizationUsage();
   const audience = {
     role: user?.role ?? 'USER',
     hasOrganization: user?.role !== 'SUPERADMIN' || activeOrganizationId !== null,
+    features: usage.data?.features ?? null,
   } as const;
   const mainItems = filterNavItems(MAIN_NAV_ITEMS, audience);
   const footerItems = filterNavItems(FOOTER_NAV_ITEMS, audience);

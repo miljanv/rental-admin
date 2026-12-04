@@ -3,6 +3,7 @@
 import {
   VEHICLE_FAULT_STATUS_LABELS,
   VEHICLE_FAULT_STATUSES,
+  VEHICLE_WORK_ORDER_STATUS_LABELS,
   type VehicleFaultDto,
   type VehicleFaultStatus,
 } from '@rental-admin/shared';
@@ -25,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { VehicleOffRoadWarnings } from '@/features/driver-workplace/components/vehicle-off-road-warnings';
 import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import {
   useUpdateVehicleFault,
@@ -37,7 +39,7 @@ const ALL = 'all';
 const statusVariant = (status: VehicleFaultStatus) =>
   status === 'REPORTED'
     ? ('default' as const)
-    : status === 'IN_REPAIR'
+    : status === 'IN_REPAIR' || status === 'WAITING_PART'
       ? ('outline' as const)
       : ('secondary' as const);
 
@@ -75,6 +77,20 @@ function FaultCard({ fault }: { fault: VehicleFaultDto }) {
         </div>
 
         <p className="text-sm whitespace-pre-wrap">{fault.description}</p>
+
+        {fault.workOrder ? (
+          <p className="text-muted-foreground text-sm">
+            Radionica: radni nalog #{fault.workOrder.number} ·{' '}
+            {VEHICLE_WORK_ORDER_STATUS_LABELS[fault.workOrder.status]}. Detalji su na{' '}
+            <Link
+              href={`/vehicles/${fault.vehicle.id}`}
+              className="text-foreground underline-offset-4 hover:underline"
+            >
+              profilu vozila
+            </Link>
+            , tab Troškovi - Održavanje.
+          </p>
+        ) : null}
 
         {fault.file ? (
           <Button
@@ -147,6 +163,7 @@ export function VehicleFaultsPanel() {
 
   return (
     <div className="space-y-4">
+      <VehicleOffRoadWarnings />
       <div className="max-w-xs space-y-1.5">
         <Label htmlFor="faults-status">Status</Label>
         <Select
@@ -182,7 +199,7 @@ export function VehicleFaultsPanel() {
         <EmptyState
           icon={Wrench}
           title="Nema prijava kvarova"
-          description="Vozači prijavljuju kvarove iz portala, na kartici Kvarovi."
+          description="Vozači prijavljuju kvarove iz portala. Majstor ih obrađuje u portalu radionice."
         />
       ) : (
         <div className="space-y-3">

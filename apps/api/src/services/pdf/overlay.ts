@@ -38,14 +38,15 @@ export const embedFonts = async (pdf: PDFDocument): Promise<PdfFonts> => ({
   serif: await pdf.embedFont(fs.readFileSync(FONT_PATHS.serifRegular), { subset: true }),
   serifItalic: await pdf.embedFont(fs.readFileSync(FONT_PATHS.serifItalic), { subset: true }),
   serifBold: await pdf.embedFont(fs.readFileSync(FONT_PATHS.serifBold), { subset: true }),
-  serifBoldItalic: await pdf.embedFont(fs.readFileSync(FONT_PATHS.serifBoldItalic), { subset: true }),
+  serifBoldItalic: await pdf.embedFont(fs.readFileSync(FONT_PATHS.serifBoldItalic), {
+    subset: true,
+  }),
 });
 
 export const embedCompanyStamp = async (pdf: PDFDocument) =>
   pdf.embedPng(fs.readFileSync(TEMPLATE_PATHS.companyStamp));
 
-export const toBuffer = async (pdf: PDFDocument): Promise<Buffer> =>
-  Buffer.from(await pdf.save());
+export const toBuffer = async (pdf: PDFDocument): Promise<Buffer> => Buffer.from(await pdf.save());
 
 export const fromTop = (y1: number, pageHeight = PAGE_HEIGHT): number => pageHeight - y1;
 
@@ -74,7 +75,13 @@ export const drawUnderline = (page: PDFPage, x0: number, x1: number, y1: number)
   });
 };
 
-export const strikeAt = (page: PDFPage, x: number, y1: number, width: number, size: number): void => {
+export const strikeAt = (
+  page: PDFPage,
+  x: number,
+  y1: number,
+  width: number,
+  size: number,
+): void => {
   const y = fromTop(y1, page.getHeight()) + size * 0.35;
   page.drawLine({
     start: { x, y },
@@ -84,7 +91,12 @@ export const strikeAt = (page: PDFPage, x: number, y1: number, width: number, si
   });
 };
 
-export const wrapLines = (font: PDFFont, text: string, size: number, maxWidth: number): string[] => {
+export const wrapLines = (
+  font: PDFFont,
+  text: string,
+  size: number,
+  maxWidth: number,
+): string[] => {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';

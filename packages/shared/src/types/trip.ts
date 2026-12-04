@@ -1,6 +1,7 @@
 import type { PartnerType } from './partner';
 import type { Currency, PaymentMethod } from './transaction';
 import type { PaginationMeta } from './api';
+import type { TripTransportPermitDto } from './transport-permit';
 
 export const TRIP_STATUSES = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'FREE'] as const;
 
@@ -185,6 +186,7 @@ export const sumTripVehicleDistanceKm = (
 
 /** Hard cap on drivers assigned to one trip (and therefore on per-diem rows). */
 export const MAX_TRIP_DRIVERS = 3;
+export const MAX_TRIP_PERMITS = 20;
 
 /** Planned buses on one job, including Expo-style runs before plates are assigned. */
 export const MAX_TRIP_VEHICLES = 20;
@@ -339,6 +341,8 @@ export interface TripDto {
   vehicleCount: number;
   vehicles: TripVehicleDto[];
   drivers: TripDriverDto[];
+  /** Ministry permits used on this trip. */
+  permits: TripTransportPermitDto[];
   /** What drivers sent from the driver portal for this trip. */
   driverReports: { count: number; pendingExpenses: number; returned: number };
   createdAt: string;

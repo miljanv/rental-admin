@@ -188,8 +188,7 @@ export function DriverStatusOverview({ driver, onNavigateToDocuments }: DriverSt
     b.issuedAt.localeCompare(a.issuedAt),
   )[0];
 
-  const toggle = (kind: QuickKind) =>
-    setOpenQuick((current) => (current === kind ? null : kind));
+  const toggle = (kind: QuickKind) => setOpenQuick((current) => (current === kind ? null : kind));
 
   return (
     <div className="space-y-6">
@@ -255,7 +254,10 @@ export function DriverStatusOverview({ driver, onNavigateToDocuments }: DriverSt
                     <p className="text-muted-foreground text-xs">
                       Br. {maItem.document.documentNumber}
                     </p>
-                    <DocumentExpiryBadge expiresAt={maItem.document.expiresAt} todayIso={todayIso} />
+                    <DocumentExpiryBadge
+                      expiresAt={maItem.document.expiresAt}
+                      todayIso={todayIso}
+                    />
                   </div>
                 ) : (
                   <p className="text-muted-foreground text-sm">Nije generisan.</p>

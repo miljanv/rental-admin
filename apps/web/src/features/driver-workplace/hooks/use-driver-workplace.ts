@@ -19,6 +19,8 @@ import {
   fetchDriverTools,
   fetchToolsNeedingOffice,
   fetchVehicleFaults,
+  fetchVehicleOffRoadWarnings,
+  fetchVehicleWorkOrders,
   fetchWorkplacePending,
   reviewDriverFuelEntry,
   updateDriverTool,
@@ -44,6 +46,20 @@ export const useVehicleFaults = (status?: VehicleFaultStatus) =>
     queryKey: queryKeys.driverWorkplace.faults(status),
     queryFn: ({ signal }) => fetchVehicleFaults(status, signal),
     placeholderData: (previous) => previous,
+  });
+
+/** Vehicles the workshop took off the road that still have trips assigned. */
+export const useVehicleOffRoadWarnings = (enabled: boolean) =>
+  useQuery({
+    queryKey: queryKeys.driverWorkplace.vehicleWarnings(),
+    queryFn: ({ signal }) => fetchVehicleOffRoadWarnings(signal),
+    enabled,
+  });
+
+export const useVehicleWorkOrders = (vehicleId: string) =>
+  useQuery({
+    queryKey: queryKeys.driverWorkplace.vehicleWorkOrders(vehicleId),
+    queryFn: ({ signal }) => fetchVehicleWorkOrders(vehicleId, signal),
   });
 
 export const useUpdateVehicleFault = () => {

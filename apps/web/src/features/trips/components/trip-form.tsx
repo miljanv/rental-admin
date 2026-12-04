@@ -106,7 +106,13 @@ export function TripForm({ trip }: TripFormProps) {
     sortBy: 'licensePlate',
     sortOrder: 'asc',
   });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
+  const driversQuery = useDrivers({
+    page: 1,
+    limit: 100,
+    sortBy: 'lastName',
+    sortOrder: 'asc',
+    kind: 'employees',
+  });
   const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
   const contractsQuery = useContracts({
     page: 1,
@@ -265,6 +271,42 @@ export function TripForm({ trip }: TripFormProps) {
                 disabled={isPending}
               />
             ) : null}
+
+            <Controller
+              control={form.control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <Field
+                  id="paymentMethod"
+                  label="Način plaćanja (račun ili keš)"
+                  error={errors.paymentMethod?.message as string | undefined}
+                >
+                  <Select
+                    value={field.value || NONE}
+                    onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+                    disabled={isPending || isBilled}
+                  >
+                    <SelectTrigger id="paymentMethod" className="w-full">
+                      <SelectValue placeholder="Nije određeno" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Nije određeno</SelectItem>
+                      {PAYMENT_METHODS.map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {PAYMENT_METHOD_LABELS[method]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {isBilled ? (
+                    <p className="text-muted-foreground text-xs">
+                      Vožnja je već fakturisana ili evidentirana u kešu — način plaćanja se menja
+                      kroz fakturisanje na detaljima vožnje.
+                    </p>
+                  ) : null}
+                </Field>
+              )}
+            />
 
             <Controller
               control={form.control}
@@ -615,41 +657,6 @@ export function TripForm({ trip }: TripFormProps) {
                 {...form.register('organizerPhone')}
               />
             </Field>
-            <Controller
-              control={form.control}
-              name="paymentMethod"
-              render={({ field }) => (
-                <Field
-                  id="paymentMethod"
-                  label="Način plaćanja (račun ili keš)"
-                  error={errors.paymentMethod?.message as string | undefined}
-                >
-                  <Select
-                    value={field.value || NONE}
-                    onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
-                    disabled={isPending || isBilled}
-                  >
-                    <SelectTrigger id="paymentMethod" className="w-full">
-                      <SelectValue placeholder="Nije određeno" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Nije određeno</SelectItem>
-                      {PAYMENT_METHODS.map((method) => (
-                        <SelectItem key={method} value={method}>
-                          {PAYMENT_METHOD_LABELS[method]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {isBilled ? (
-                    <p className="text-muted-foreground text-xs">
-                      Vožnja je već fakturisana ili evidentirana u kešu — način plaćanja se menja
-                      kroz fakturisanje na detaljima vožnje.
-                    </p>
-                  ) : null}
-                </Field>
-              )}
-            />
             <div className="sm:col-span-2">
               <Field
                 id="itinerary"

@@ -43,6 +43,7 @@ export const OWNED_MODELS = [
   'DriverTripReport',
   'PaymentCard',
   'VehicleFault',
+  'VehicleWorkOrder',
   'DriverTool',
   'DriverFuelEntry',
 ] as const;

@@ -20,6 +20,8 @@ import { FuelLogsTab } from '@/features/fuel-logs/components/fuel-logs-tab';
 import { TachographCalibrationsTab } from '@/features/tachograph-calibrations/components/tachograph-calibrations-tab';
 import { VehicleDocumentsTab } from '@/features/vehicle-documents/components/vehicle-documents-tab';
 import { VehicleInspectionsTab } from '@/features/vehicle-inspections/components/vehicle-inspections-tab';
+import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
+import { VehicleWorkOrdersSection } from '@/features/driver-workplace/components/vehicle-work-orders-section';
 import { VehicleMaintenanceTab } from '@/features/vehicle-maintenance/components/vehicle-maintenance-tab';
 import { VehicleTripsTab } from '@/features/vehicle-trips/components/vehicle-trips-tab';
 import { VehicleSafetyEquipmentTab } from '@/features/vehicle-safety-equipment/components/vehicle-safety-equipment-tab';
@@ -139,6 +141,7 @@ function VehicleOverview({ vehicle }: { vehicle: VehicleDto }) {
 
 export function VehicleProfile({ vehicleId }: VehicleProfileProps) {
   const query = useVehicle(vehicleId);
+  const usageQuery = useOrganizationUsage();
   const [activeTab, setActiveTab] = useState<ProfileTabId>('overview');
   const [vehicleToDelete, setVehicleToDelete] = useState<VehicleDto | null>(null);
   const { user } = useAuth();
@@ -236,6 +239,9 @@ export function VehicleProfile({ vehicleId }: VehicleProfileProps) {
         <div className="space-y-6">
           <VehicleExpensesTab vehicleId={vehicle.id} />
           <VehicleMaintenanceTab vehicleId={vehicle.id} />
+          {usageQuery.data?.features.workshop ? (
+            <VehicleWorkOrdersSection vehicleId={vehicle.id} />
+          ) : null}
         </div>
       ) : null}
       {activeTab === 'documents' ? (

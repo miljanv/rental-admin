@@ -76,6 +76,8 @@ export interface DriverAccessLinkCreatedDto {
 export interface DriverPortalMeDto {
   driver: { id: string; firstName: string; lastName: string };
   organizationName: string;
+  /** From the job titles: which portals the link opens. Someone can be both. */
+  roles: { driver: boolean; mechanic: boolean };
   /** Active company cards the driver can say paid an expense. */
   paymentCards: Array<{ id: string; name: string }>;
 }

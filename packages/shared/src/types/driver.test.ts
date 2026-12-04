@@ -17,11 +17,12 @@ describe('canonicalJobTitle', () => {
 });
 
 describe('JOB_TITLES', () => {
-  it('is exactly the six official posts', () => {
+  it('is exactly the seven official posts', () => {
     expect([...JOB_TITLES]).toEqual([
       'Vozač autobusa u zemlji i inostranstvu',
       'Vozač autobusa na prevozu radnika u zemlji',
       'Vozač putničkog vozila u zemlji i inostranstvu',
+      'Automehaničar',
       'Dispečer',
       'Administrativni radnik',
       'Direktor',

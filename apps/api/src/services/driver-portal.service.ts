@@ -2,6 +2,8 @@ import {
   DRIVER_KM_JUMP_WARNING,
   DRIVER_PORTAL_DAYS_AHEAD,
   DRIVER_PORTAL_DAYS_BACK,
+  hasDriverJobTitle,
+  hasMechanicJobTitle,
   isDriverReceiptMimeType,
   tripClientDisplayName,
   tripVehicleDistanceKm,
@@ -325,11 +327,11 @@ export const getDriverPortalMe = async (
   const [driver, organization, paymentCards] = await Promise.all([
     prisma.driver.findUnique({
       where: { id: driverId },
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, firstName: true, lastName: true, jobTitle: true },
     }),
     prismaUnscoped.organization.findUnique({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, workshopEnabled: true },
     }),
     prisma.paymentCard.findMany({
       where: { isActive: true },
@@ -342,7 +344,17 @@ export const getDriverPortalMe = async (
     throw notFound('Vozač nije pronađen.');
   }
 
-  return { driver, organizationName: organization.name, paymentCards };
+  const { jobTitle, ...person } = driver;
+  // The workshop is a paid extra: without it a mechanic's link opens the driver portal.
+  const mechanic = organization.workshopEnabled && hasMechanicJobTitle(jobTitle);
+
+  return {
+    driver: person,
+    organizationName: organization.name,
+    // Someone with no driving title is a driver only when they are not the mechanic either.
+    roles: { driver: hasDriverJobTitle(jobTitle) || !mechanic, mechanic },
+    paymentCards,
+  };
 };
 
 export const listDriverPortalTrips = async (

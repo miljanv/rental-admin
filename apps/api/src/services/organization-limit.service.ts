@@ -88,7 +88,7 @@ export const getOrganizationUsage = async (
 
   const organization = await prismaUnscoped.organization.findUnique({
     where: { id: organizationId },
-    select: { maxVehicles: true, maxUsers: true },
+    select: { maxVehicles: true, maxUsers: true, workshopEnabled: true },
   });
 
   if (!organization) {
@@ -105,6 +105,7 @@ export const getOrganizationUsage = async (
     maxVehicles: organization.maxVehicles,
     users,
     maxUsers: organization.maxUsers,
+    features: { workshop: organization.workshopEnabled },
   };
 };
 

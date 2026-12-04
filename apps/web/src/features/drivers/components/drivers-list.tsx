@@ -65,6 +65,7 @@ export function DriversList() {
   }, [searchInput]);
 
   const query = useDrivers({
+    kind: 'employees',
     page,
     limit: PAGE_SIZE,
     sortBy,

@@ -9,6 +9,8 @@ import {
 import { Router } from 'express';
 
 import * as workplaceController from '../controllers/driver-workplace.controller';
+import * as workshopController from '../controllers/workshop.controller';
+import { requireWorkshopFeature } from '../middleware/require-workshop-feature';
 import { validateRequest } from '../middleware/validate-request';
 import { asyncHandler } from '../utils/async-handler';
 
@@ -18,6 +20,12 @@ export const driverWorkplaceRouter = Router();
 driverWorkplaceRouter.get(
   '/pending-count',
   asyncHandler(workplaceController.countWorkplacePending),
+);
+
+driverWorkplaceRouter.get(
+  '/vehicle-warnings',
+  requireWorkshopFeature,
+  asyncHandler(workshopController.listVehicleOffRoadWarnings),
 );
 
 driverWorkplaceRouter.get('/tools', asyncHandler(workplaceController.listToolsNeedingOffice));

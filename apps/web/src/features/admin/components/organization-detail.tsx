@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuditEventsView } from '@/features/admin/components/audit-events-view';
 import { DeleteUserDialog } from '@/features/admin/components/delete-user-dialog';
+import { OrganizationFeaturesCard } from '@/features/admin/components/organization-features-card';
 import { OrganizationProfileDialog } from '@/features/admin/components/organization-profile-dialog';
 import { OrganizationVehiclesTable } from '@/features/admin/components/organization-vehicles-table';
 import { ResetPasswordDialog } from '@/features/admin/components/reset-password-dialog';
@@ -338,12 +339,16 @@ function OrganizationDetailScreen({
           {organization.id === activeOrganizationId ? (
             <Badge variant="secondary">Izabrana u zaglavlju</Badge>
           ) : null}
+          {organization.features.workshop ? <Badge variant="outline">Radionica</Badge> : null}
         </div>
       ) : null}
 
       <div className="space-y-6">
         {overview ? (
-          <OverviewCards overview={overview} onEditProfile={() => setIsEditingProfile(true)} />
+          <>
+            <OverviewCards overview={overview} onEditProfile={() => setIsEditingProfile(true)} />
+            <OrganizationFeaturesCard organization={overview.organization} />
+          </>
         ) : (
           <OverviewSkeleton />
         )}

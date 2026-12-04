@@ -139,9 +139,11 @@ export function DriversTable({
                 <TableCell className="max-w-[220px] min-w-0">
                   <Link href={`/drivers/${driver.id}`} className="hover:text-primary block">
                     <span className="block truncate font-medium">{driverFullName(driver)}</span>
-                    <span className="text-muted-foreground block truncate text-xs">
-                      JMBG {driver.jmbg}
-                    </span>
+                    {driver.jmbg ? (
+                      <span className="text-muted-foreground block truncate text-xs">
+                        JMBG {driver.jmbg}
+                      </span>
+                    ) : null}
                   </Link>
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">{driver.phone}</TableCell>

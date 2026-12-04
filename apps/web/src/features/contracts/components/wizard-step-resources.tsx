@@ -56,7 +56,13 @@ export function WizardStepResources({ excludeContractId }: WizardStepResourcesPr
   const serviceEndDate = useWatch({ control: form.control, name: 'serviceEndDate' });
 
   const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
+  const driversQuery = useDrivers({
+    page: 1,
+    limit: 100,
+    sortBy: 'lastName',
+    sortOrder: 'asc',
+    kind: 'employees',
+  });
   const vehicles = sortAlphabetically(
     selectableVehicles(vehiclesQuery.data?.vehicles ?? [], [
       form.formState.defaultValues?.vehicleId,
@@ -155,12 +161,14 @@ export function WizardStepResources({ excludeContractId }: WizardStepResourcesPr
               <p className="font-medium">Vozilo ili vozač su već zauzeti u ovom periodu.</p>
               {vehicleConflicts.length > 0 ? (
                 <p>
-                  Vozilo je već rezervisano za: {vehicleConflicts.map((c) => contractRouteLabel(c)).join(', ')}.
+                  Vozilo je već rezervisano za:{' '}
+                  {vehicleConflicts.map((c) => contractRouteLabel(c)).join(', ')}.
                 </p>
               ) : null}
               {driverConflicts.length > 0 ? (
                 <p>
-                  Vozač je već rezervisan za: {driverConflicts.map((c) => contractRouteLabel(c)).join(', ')}.
+                  Vozač je već rezervisan za:{' '}
+                  {driverConflicts.map((c) => contractRouteLabel(c)).join(', ')}.
                 </p>
               ) : null}
               <p className="text-amber-800/80 dark:text-amber-300/80">

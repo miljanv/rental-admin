@@ -1,5 +1,28 @@
 import type { UserRole } from './auth';
 
+/**
+ * Paid extras the superadmin switches on per organization. Switching one off hides it and blocks
+ * its API; the data it holds stays and comes back when it is switched on again.
+ */
+export interface OrganizationFeaturesDto {
+  /** Workshop portal for mechanics: faults, work orders, vehicle off-road warnings. */
+  workshop: boolean;
+}
+
+export const ORGANIZATION_FEATURES = ['workshop'] as const;
+export type OrganizationFeature = (typeof ORGANIZATION_FEATURES)[number];
+
+export const ORGANIZATION_FEATURE_LABELS: Record<
+  OrganizationFeature,
+  { title: string; description: string }
+> = {
+  workshop: {
+    title: 'Radionica (portal za majstora)',
+    description:
+      'Automehaničar kroz svoj link obrađuje prijave kvarova i vodi radne naloge; kancelarija vidi naloge i upozorenja za vozila van upotrebe.',
+  },
+};
+
 /** What counts against an organization's limits, next to the limits themselves (null = no limit). */
 export interface OrganizationUsageDto {
   vehicles: number;
@@ -7,6 +30,8 @@ export interface OrganizationUsageDto {
   /** Active regular users; superadmins and deactivated users do not count. */
   users: number;
   maxUsers: number | null;
+  /** Which paid extras the organization has switched on. */
+  features: OrganizationFeaturesDto;
 }
 
 /** Company details the superadmin keeps on file. Every field is optional. */
@@ -27,6 +52,7 @@ export interface OrganizationDto {
   name: string;
   isActive: boolean;
   profile: OrganizationProfileDto;
+  features: OrganizationFeaturesDto;
   usage: OrganizationUsageDto;
   userCount: number;
   vehicleCount: number;

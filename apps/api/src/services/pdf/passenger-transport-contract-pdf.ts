@@ -102,7 +102,12 @@ export const buildPassengerTransportContractPdf = async (
   };
 
   const line = (x0: number, x1: number, atY: number): void => {
-    page.drawLine({ start: { x: x0, y: atY }, end: { x: x1, y: atY }, thickness: 0.6, color: BLACK });
+    page.drawLine({
+      start: { x: x0, y: atY },
+      end: { x: x1, y: atY },
+      thickness: 0.6,
+      color: BLACK,
+    });
   };
 
   // --- Title ---
@@ -110,7 +115,9 @@ export const buildPassengerTransportContractPdf = async (
   advance(26);
 
   // --- Preamble ---
-  paragraph(`zaključen dana ${formatSerbianDate(isoDate(contract.conclusionDate))} u ${COMPANY.city}, između:`);
+  paragraph(
+    `zaključen dana ${formatSerbianDate(isoDate(contract.conclusionDate))} u ${COMPANY.city}, između:`,
+  );
   gap(8);
 
   const carrierLine =
@@ -226,7 +233,12 @@ export const buildPassengerTransportContractPdf = async (
   // --- Signatures ---
   ensure(150);
   gap(28);
-  text(`U ${COMPANY.city}, ${formatSerbianDate(isoDate(contract.conclusionDate))}`, LEFT, BODY_SIZE, body);
+  text(
+    `U ${COMPANY.city}, ${formatSerbianDate(isoDate(contract.conclusionDate))}`,
+    LEFT,
+    BODY_SIZE,
+    body,
+  );
   advance(LEAD * 3);
 
   text('Za Prevoznika:', LEFT, BODY_SIZE, bold);

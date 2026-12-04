@@ -4,8 +4,8 @@ export interface DriverRecord {
   id: string;
   firstName: string;
   lastName: string;
-  jmbg: string;
-  dateOfBirth: Date;
+  jmbg: string | null;
+  dateOfBirth: Date | null;
   residencePlace: string;
   residenceAddress: string | null;
   educationLevel: string;
@@ -29,7 +29,7 @@ export const toDriverDto = (record: DriverRecord): DriverDto => ({
   firstName: record.firstName,
   lastName: record.lastName,
   jmbg: record.jmbg,
-  dateOfBirth: toIsoDate(record.dateOfBirth),
+  dateOfBirth: record.dateOfBirth ? toIsoDate(record.dateOfBirth) : null,
   residencePlace: record.residencePlace,
   residenceAddress: record.residenceAddress,
   educationLevel: record.educationLevel,

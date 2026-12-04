@@ -60,11 +60,14 @@ export const buildMaFormPdf = async (params: MaFormPdfInput): Promise<Buffer> =>
     field.updateAppearances(font);
   };
 
-  set('JMBG_LBO', driver.jmbg);
+  set('JMBG_LBO', driver.jmbg ?? '');
   set('IME', toUpper(driver.firstName));
   set('PREZIME', toUpper(driver.lastName));
   set('POL', maGender(input.gender));
-  set('DATUM_RODJENJA', formatSlashDate(driver.dateOfBirth.toISOString()));
+  set(
+    'DATUM_RODJENJA',
+    driver.dateOfBirth ? formatSlashDate(driver.dateOfBirth.toISOString()) : '',
+  );
   set('IME_JEDNOG_RODITELJA', toUpper(input.parentName));
   set('OPSTINA_PREBIVALISTA', toUpper(input.municipality));
   set('MESTO_PREBIVALISTA', toUpper(driver.residencePlace));

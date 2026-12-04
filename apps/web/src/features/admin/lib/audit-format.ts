@@ -68,6 +68,11 @@ export const describeAuditDetails = (event: AuditEventDto): string | null => {
 
       return from && to ? `${ROLE_LABELS[from] ?? from} → ${ROLE_LABELS[to] ?? to}` : null;
     }
+    case 'ORGANIZATION_FEATURES_CHANGED': {
+      const workshop = metadata.workshop as { from?: unknown; to?: unknown } | undefined;
+
+      return workshop ? `radionica ${workshop.to ? 'uključena' : 'isključena'}` : null;
+    }
     case 'ORGANIZATION_LIMITS_CHANGED': {
       const vehicles = metadata.maxVehicles as { from?: unknown; to?: unknown } | undefined;
       const users = metadata.maxUsers as { from?: unknown; to?: unknown } | undefined;

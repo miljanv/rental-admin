@@ -5,6 +5,7 @@ import {
   type ApiResponse,
   type DeleteOrganizationResult,
   type OrganizationDto,
+  type OrganizationFeaturesRequest,
   type OrganizationOverviewDto,
   type OrganizationProfileRequest,
   type OrganizationWriteRequest,
@@ -63,6 +64,18 @@ export const fetchOrganizationOverview = async (
   const response = await apiClient.get<ApiResponse<OrganizationOverviewDto>>(
     `/organizations/${id}/overview`,
     { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const updateOrganizationFeatures = async (
+  id: string,
+  body: OrganizationFeaturesRequest,
+): Promise<OrganizationDto> => {
+  const response = await apiClient.patch<ApiResponse<OrganizationDto>>(
+    `/organizations/${id}/features`,
+    body,
   );
 
   return unwrap(response.data);

@@ -1,21 +1,22 @@
-import type {
-  DriverFuelEntryCreateRequest,
-  DriverFuelEntryDto,
-  DriverFuelEntryListQuery,
-  DriverFuelEntryReviewRequest,
-  DriverPortalToolCreateRequest,
-  DriverPortalVehicleOptionDto,
-  DriverToolAttentionDto,
-  DriverToolDto,
-  DriverToolLostRequest,
-  DriverToolOfficeActionRequest,
-  DriverToolRespondRequest,
-  DriverToolWriteRequest,
-  DriverWorkplacePendingDto,
-  VehicleFaultCreateRequest,
-  VehicleFaultDto,
-  VehicleFaultListQuery,
-  VehicleFaultUpdateRequest,
+import {
+  CLOSED_VEHICLE_FAULT_STATUSES,
+  type DriverFuelEntryCreateRequest,
+  type DriverFuelEntryDto,
+  type DriverFuelEntryListQuery,
+  type DriverFuelEntryReviewRequest,
+  type DriverPortalToolCreateRequest,
+  type DriverPortalVehicleOptionDto,
+  type DriverToolAttentionDto,
+  type DriverToolDto,
+  type DriverToolLostRequest,
+  type DriverToolOfficeActionRequest,
+  type DriverToolRespondRequest,
+  type DriverToolWriteRequest,
+  type DriverWorkplacePendingDto,
+  type VehicleFaultCreateRequest,
+  type VehicleFaultDto,
+  type VehicleFaultListQuery,
+  type VehicleFaultUpdateRequest,
 } from '@rental-admin/shared';
 
 import { prisma } from '../config/prisma';
@@ -31,8 +32,8 @@ const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
 const personName = (person: { firstName: string; lastName: string }): string =>
   `${person.firstName} ${person.lastName}`.trim();
 
-const vehicleSelect = { id: true, licensePlate: true, make: true, model: true } as const;
-const fileSelect = { id: true, originalName: true } as const;
+export const vehicleSelect = { id: true, licensePlate: true, make: true, model: true } as const;
+export const fileSelect = { id: true, originalName: true } as const;
 
 /** Vehicle and driver ids come from request bodies, so they are looked up in the firm first. */
 const assertVehicle = async (vehicleId: string): Promise<void> => {
@@ -57,7 +58,7 @@ const assertDriver = async (driverId: string): Promise<void> => {
 const kmFormatter = new Intl.NumberFormat('sr-RS', { maximumFractionDigits: 1 });
 
 /** The odometer only goes up: refuse a reading below what the vehicle showed before that day. */
-const assertOdometerNotBelowKnown = async (
+export const assertOdometerNotBelowKnown = async (
   vehicleId: string,
   isoDate: string,
   odometerKm: number,
@@ -83,10 +84,11 @@ export const listPortalVehicles = async (): Promise<DriverPortalVehicleOptionDto
 // Faults
 // ---------------------------------------------------------------------------
 
-const faultInclude = {
+export const faultInclude = {
   vehicle: { select: vehicleSelect },
   driver: { select: { id: true, firstName: true, lastName: true } },
   file: { select: fileSelect },
+  workOrder: { select: { id: true, number: true, status: true } },
 } as const;
 
 type FaultRecord = {
@@ -101,6 +103,7 @@ type FaultRecord = {
   vehicle: DriverPortalVehicleOptionDto;
   driver: { id: string; firstName: string; lastName: string } | null;
   file: { id: string; originalName: string } | null;
+  workOrder: VehicleFaultDto['workOrder'];
 };
 
 export const toVehicleFaultDto = (record: FaultRecord): VehicleFaultDto => ({
@@ -115,6 +118,7 @@ export const toVehicleFaultDto = (record: FaultRecord): VehicleFaultDto => ({
   officeNote: record.officeNote,
   resolvedAt: record.resolvedAt?.toISOString() ?? null,
   createdAt: record.createdAt.toISOString(),
+  workOrder: record.workOrder,
 });
 
 export const listDriverFaults = async (driverId: string): Promise<VehicleFaultDto[]> => {
@@ -203,7 +207,9 @@ export const updateVehicleFault = async (
     data: {
       status: input.status,
       officeNote: input.officeNote,
-      resolvedAt: input.status === 'RESOLVED' ? (existing.resolvedAt ?? new Date()) : null,
+      resolvedAt: CLOSED_VEHICLE_FAULT_STATUSES.includes(input.status)
+        ? (existing.resolvedAt ?? new Date())
+        : null,
     },
     include: faultInclude,
   });

@@ -1,5 +1,6 @@
 import type { DriverExpensePaymentMethod } from './driver-portal';
 import type { FuelLogFuelType } from './fuel-log';
+import type { VehicleWorkOrderStatus } from './workshop';
 
 /** A vehicle as the driver portal offers it in a picker. */
 export interface DriverPortalVehicleOptionDto {
@@ -18,14 +19,35 @@ export interface WorkplaceFileDto {
 // Faults (kvarovi)
 // ---------------------------------------------------------------------------
 
-export const VEHICLE_FAULT_STATUSES = ['REPORTED', 'IN_REPAIR', 'RESOLVED'] as const;
+export const VEHICLE_FAULT_STATUSES = [
+  'REPORTED',
+  'IN_REPAIR',
+  'WAITING_PART',
+  'RESOLVED',
+  'NOT_A_FAULT',
+] as const;
 export type VehicleFaultStatus = (typeof VEHICLE_FAULT_STATUSES)[number];
 
 export const VEHICLE_FAULT_STATUS_LABELS: Record<VehicleFaultStatus, string> = {
   REPORTED: 'Prijavljeno',
   IN_REPAIR: 'U popravci',
+  WAITING_PART: 'Čeka deo',
   RESOLVED: 'Rešeno',
+  NOT_A_FAULT: 'Pregledano – nije kvar',
 };
+
+/** Statuses after which nothing is left to do on the fault. */
+export const CLOSED_VEHICLE_FAULT_STATUSES: readonly VehicleFaultStatus[] = [
+  'RESOLVED',
+  'NOT_A_FAULT',
+];
+
+/** The work order opened for a fault, as far as the fault lists need it. */
+export interface VehicleFaultWorkOrderRefDto {
+  id: string;
+  number: number;
+  status: VehicleWorkOrderStatus;
+}
 
 export interface VehicleFaultDto {
   id: string;
@@ -39,6 +61,7 @@ export interface VehicleFaultDto {
   officeNote: string | null;
   resolvedAt: string | null;
   createdAt: string;
+  workOrder: VehicleFaultWorkOrderRefDto | null;
 }
 
 // ---------------------------------------------------------------------------

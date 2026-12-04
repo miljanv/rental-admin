@@ -256,7 +256,7 @@ export const buildAbsenceAttestationPdf = async (
     BODY,
     font,
   );
-  right(formatSerbianDate(driver.dateOfBirth.toISOString()), y);
+  right(driver.dateOfBirth ? formatSerbianDate(driver.dateOfBirth.toISOString()) : '', y);
   line();
 
   text('10.', NUM_X, y, BODY, font);

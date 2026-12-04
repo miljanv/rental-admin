@@ -87,12 +87,16 @@ export const JOB_TITLES = [
   'Vozač autobusa u zemlji i inostranstvu',
   'Vozač autobusa na prevozu radnika u zemlji',
   'Vozač putničkog vozila u zemlji i inostranstvu',
+  'Automehaničar',
   'Dispečer',
   'Administrativni radnik',
   'Direktor',
 ] as const;
 
 export type JobTitle = (typeof JOB_TITLES)[number];
+
+/** Employees with this title get the workshop portal through their personal link. */
+export const MECHANIC_JOB_TITLE: JobTitle = 'Automehaničar';
 
 /** Covers every known title selected at once, with room for custom values. */
 export const JOB_TITLE_MAX_LENGTH = 400;
@@ -105,6 +109,21 @@ export const canonicalJobTitle = (value: string): JobTitle | undefined => {
     (title) => title.localeCompare(trimmed, 'sr', { sensitivity: 'accent' }) === 0,
   );
 };
+
+/** True when one of the comma-separated titles is a driving one ("Vozač …"). */
+export const hasDriverJobTitle = (jobTitle: string): boolean =>
+  jobTitle.split(',').some((title) => /^vozač/i.test(title.trim()));
+
+/** True when one of the comma-separated titles is the mechanic's. */
+export const hasMechanicJobTitle = (jobTitle: string): boolean =>
+  jobTitle.split(',').some((title) => canonicalJobTitle(title) === MECHANIC_JOB_TITLE);
+
+/**
+ * A mechanic who does not drive: the office keeps only name, address and phone for them, so the
+ * identity and licence fields become optional.
+ */
+export const isMechanicOnlyJobTitle = (jobTitle: string): boolean =>
+  hasMechanicJobTitle(jobTitle) && !hasDriverJobTitle(jobTitle);
 
 export const DRIVER_STATUSES = ['ACTIVE', 'SICK_LEAVE', 'VACATION', 'INACTIVE'] as const;
 
@@ -135,8 +154,9 @@ export interface DriverDto {
   id: string;
   firstName: string;
   lastName: string;
-  jmbg: string;
-  dateOfBirth: string;
+  /** Null for a mechanic who does not drive (only name, address and phone are required). */
+  jmbg: string | null;
+  dateOfBirth: string | null;
   residencePlace: string;
   /** Street and house number. Optional — used to auto-fill the generated-document forms. */
   residenceAddress: string | null;

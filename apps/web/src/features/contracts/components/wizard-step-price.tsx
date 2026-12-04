@@ -1,6 +1,10 @@
 'use client';
 
-import { CONTRACT_STATUS_LABELS, CONTRACT_STATUSES, type ContractWriteRequest } from '@rental-admin/shared';
+import {
+  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUSES,
+  type ContractWriteRequest,
+} from '@rental-admin/shared';
 import { Controller, useFormContext, type UseFormReturn } from 'react-hook-form';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

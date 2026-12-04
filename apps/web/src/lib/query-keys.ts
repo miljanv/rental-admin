@@ -6,6 +6,7 @@ import type {
   CompanyExpenseScope,
   CashTripPaymentStatus,
   ContractStatus,
+  DriverListKind,
   DriverReportStatus,
   DriverSortField,
   DriverStatus,
@@ -57,6 +58,8 @@ export interface DriverListQueryParams {
   sortBy: DriverSortField;
   sortOrder: SortOrder;
   status?: DriverStatus;
+  /** `employees` leaves out mechanics who do not drive; `mechanics` lists only them. */
+  kind?: DriverListKind;
 }
 
 export interface VehicleListQueryParams {
@@ -306,6 +309,18 @@ export const queryKeys = {
     tools: (token: string) => ['driver-portal', token, 'tools'] as const,
     fuelEntries: (token: string) => ['driver-portal', token, 'fuel-entries'] as const,
   },
+  /** The workshop portal of a mechanic's link. */
+  workshop: {
+    all: (token: string) => ['workshop', token] as const,
+    summary: (token: string) => ['workshop', token, 'summary'] as const,
+    faults: (token: string, filter: string) => ['workshop', token, 'faults', filter] as const,
+    fault: (token: string, faultId: string) => ['workshop', token, 'fault', faultId] as const,
+    vehicles: (token: string) => ['workshop', token, 'vehicles'] as const,
+    vehicle: (token: string, vehicleId: string) =>
+      ['workshop', token, 'vehicle', vehicleId] as const,
+    workOrder: (token: string, workOrderId: string) =>
+      ['workshop', token, 'work-order', workOrderId] as const,
+  },
   /** Faults, free diesel entries and tools drivers sent, as the office sees them. */
   driverWorkplace: {
     all: ['driver-workplace'] as const,
@@ -315,6 +330,9 @@ export const queryKeys = {
     pendingCount: () => ['driver-workplace', 'pending-count'] as const,
     toolsNeedingOffice: () => ['driver-workplace', 'tools-needing-office'] as const,
     driverTools: (driverId: string) => ['driver-workplace', 'tools', driverId] as const,
+    vehicleWarnings: () => ['driver-workplace', 'vehicle-warnings'] as const,
+    vehicleWorkOrders: (vehicleId: string) =>
+      ['driver-workplace', 'work-orders', vehicleId] as const,
   },
   driverReports: {
     all: ['driver-reports'] as const,

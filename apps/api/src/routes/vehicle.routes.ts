@@ -9,7 +9,9 @@ import * as vehicleMaintenanceController from '../controllers/vehicle-maintenanc
 import * as vehicleSafetyEquipmentController from '../controllers/vehicle-safety-equipment.controller';
 import * as vehicleTripsController from '../controllers/vehicle-trips.controller';
 import * as vehicleController from '../controllers/vehicle.controller';
+import * as workshopController from '../controllers/workshop.controller';
 import { requireRole } from '../middleware/require-auth';
+import { requireWorkshopFeature } from '../middleware/require-workshop-feature';
 import { validateRequest } from '../middleware/validate-request';
 import {
   companyExpenseParamsSchema,
@@ -218,6 +220,13 @@ vehicleRouter.delete(
   '/:id/fuel-logs/:fuelLogId',
   validateRequest({ params: fuelLogParamsSchema }),
   asyncHandler(fuelLogController.deleteVehicleFuelLog),
+);
+
+vehicleRouter.get(
+  '/:id/work-orders',
+  requireWorkshopFeature,
+  validateRequest({ params: vehicleIdParamsSchema }),
+  asyncHandler(workshopController.listVehicleWorkOrders),
 );
 
 vehicleRouter.get(

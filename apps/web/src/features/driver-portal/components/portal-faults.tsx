@@ -42,7 +42,9 @@ import { cn } from '@/lib/utils';
 const STATUS_TONES: Record<VehicleFaultStatus, PortalTone> = {
   REPORTED: 'blue',
   IN_REPAIR: 'amber',
+  WAITING_PART: 'amber',
   RESOLVED: 'green',
+  NOT_A_FAULT: 'neutral',
 };
 
 const emptyFault = (vehicleId: string): VehicleFaultCreateInput => ({
@@ -225,7 +227,8 @@ export function PortalFaults({ token }: { token: string }) {
                     {formatKm(fault.odometerKm)}
                     {fault.officeNote ? (
                       <span className="text-foreground mt-1 block">
-                        Kancelarija: {fault.officeNote}
+                        {fault.status === 'NOT_A_FAULT' ? 'Nalaz majstora' : 'Napomena'}:{' '}
+                        {fault.officeNote}
                       </span>
                     ) : null}
                   </>

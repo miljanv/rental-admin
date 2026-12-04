@@ -3,6 +3,7 @@ import { Router } from 'express';
 import * as organizationController from '../controllers/organization.controller';
 import { validateRequest } from '../middleware/validate-request';
 import {
+  organizationFeaturesSchema,
   organizationIdParamsSchema,
   organizationProfileSchema,
   organizationWriteSchema,
@@ -41,6 +42,12 @@ organizationRouter.patch(
   '/:id/profile',
   validateRequest({ params: organizationIdParamsSchema, body: organizationProfileSchema }),
   asyncHandler(organizationController.updateOrganizationProfile),
+);
+
+organizationRouter.patch(
+  '/:id/features',
+  validateRequest({ params: organizationIdParamsSchema, body: organizationFeaturesSchema }),
+  asyncHandler(organizationController.updateOrganizationFeatures),
 );
 
 organizationRouter.patch(

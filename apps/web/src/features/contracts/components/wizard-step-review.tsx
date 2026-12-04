@@ -39,7 +39,13 @@ export function WizardStepReview() {
   const values = useWatch({ control: form.control });
 
   const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
+  const driversQuery = useDrivers({
+    page: 1,
+    limit: 100,
+    sortBy: 'lastName',
+    sortOrder: 'asc',
+    kind: 'employees',
+  });
   const vehicle = vehiclesQuery.data?.vehicles.find((item) => item.id === values.vehicleId);
   const driver = driversQuery.data?.drivers.find((item) => item.id === values.driverId);
 

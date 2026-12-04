@@ -1,6 +1,10 @@
 'use client';
 
-import { EMPLOYMENT_TYPE_LABELS, type DriverDto } from '@rental-admin/shared';
+import {
+  EMPLOYMENT_TYPE_LABELS,
+  isMechanicOnlyJobTitle,
+  type DriverDto,
+} from '@rental-admin/shared';
 import { Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -75,28 +79,33 @@ function DriverOverview({
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <DetailItem label="Ime" value={driver.firstName} />
             <DetailItem label="Prezime" value={driver.lastName} />
-            <DetailItem label="JMBG" value={driver.jmbg} />
-            <DetailItem label="Datum rođenja" value={formatDate(driver.dateOfBirth)} />
+            <DetailItem label="JMBG" value={driver.jmbg ?? '—'} />
+            <DetailItem
+              label="Datum rođenja"
+              value={driver.dateOfBirth ? formatDate(driver.dateOfBirth) : '—'}
+            />
             <DetailItem label="Mesto prebivališta" value={driver.residencePlace} />
             <DetailItem label="Adresa" value={driver.residenceAddress ?? '—'} />
-            <DetailItem label="Stručna sprema" value={driver.educationLevel} />
-            <DetailItem label="Broj lične karte" value={driver.idCardNumber} />
+            <DetailItem label="Stručna sprema" value={driver.educationLevel || '—'} />
+            <DetailItem label="Broj lične karte" value={driver.idCardNumber || '—'} />
           </dl>
         </CardContent>
       </Card>
 
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle>Vozačka dozvola i licenca</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <DetailItem label="Broj vozačke dozvole" value={driver.drivingLicenseNumber} />
-            <DetailItem label="Kategorija" value={driver.drivingLicenseCategory} />
-            <DetailItem label="Broj licence" value={driver.licenseNumber} />
-          </dl>
-        </CardContent>
-      </Card>
+      {isMechanicOnlyJobTitle(driver.jobTitle) ? null : (
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Vozačka dozvola i licenca</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailItem label="Broj vozačke dozvole" value={driver.drivingLicenseNumber} />
+              <DetailItem label="Kategorija" value={driver.drivingLicenseCategory} />
+              <DetailItem label="Broj licence" value={driver.licenseNumber} />
+            </dl>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="shadow-none">
         <CardHeader>

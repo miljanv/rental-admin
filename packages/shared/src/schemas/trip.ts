@@ -4,6 +4,7 @@ import { PAGINATION_DEFAULTS } from '../constants';
 import {
   CASH_TRIP_PAYMENT_STATUSES,
   MAX_TRIP_DRIVERS,
+  MAX_TRIP_PERMITS,
   MAX_TRIP_VEHICLES,
   TRIP_STATUSES,
 } from '../types/trip';
@@ -227,6 +228,11 @@ export const tripWriteSchema = z
     driverIds: z
       .array(driverIdSchema)
       .max(MAX_TRIP_DRIVERS, `Najviše ${MAX_TRIP_DRIVERS} vozača po vožnji.`)
+      .default([]),
+    /** Ministry permits used on this trip (usually one per bus on an international job). */
+    permitIds: z
+      .array(z.string().trim().min(1).max(64))
+      .max(MAX_TRIP_PERMITS, `Najviše ${MAX_TRIP_PERMITS} dozvola po vožnji.`)
       .default([]),
   })
   .superRefine((value, ctx) => {

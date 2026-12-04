@@ -12,7 +12,9 @@ import {
   ID_CARD_NUMBER_LENGTH,
   JOB_TITLES,
   JMBG_LENGTH,
+  MECHANIC_JOB_TITLE,
   canonicalJobTitle,
+  isMechanicOnlyJobTitle,
   type DriverDto,
   type DriverWriteRequest,
   type DrivingLicenseCategory,
@@ -113,6 +115,9 @@ export function DriverForm({ driver }: DriverFormProps) {
   const jmbg = useWatch({ control: form.control, name: 'jmbg' });
   const idCardNumber = useWatch({ control: form.control, name: 'idCardNumber' });
   const educationLevel = useWatch({ control: form.control, name: 'educationLevel' });
+  const jobTitle = useWatch({ control: form.control, name: 'jobTitle' });
+  // A mechanic who does not drive needs only name, address and phone.
+  const mechanicOnly = isMechanicOnlyJobTitle(jobTitle);
   // educationLevel stays free text on the record, so a value from before this
   // list existed (or typed by hand) must still show up as selected instead of
   // silently looking empty.
@@ -135,264 +140,13 @@ export function DriverForm({ driver }: DriverFormProps) {
       <form onSubmit={onSubmit} noValidate className="space-y-6">
         <Card className="shadow-none">
           <CardHeader>
-            <CardTitle>Lični podaci</CardTitle>
-            <CardDescription>Ime, identifikacija i prebivalište.</CardDescription>
+            <CardTitle>Radno mesto</CardTitle>
+            <CardDescription>
+              Izaberite prvo: od radnog mesta zavisi koji podaci su potrebni. Automehaničari se
+              dodaju u tabu Majstori.
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field id="firstName" label="Ime" error={errors.firstName?.message}>
-              <Input
-                id="firstName"
-                autoComplete="given-name"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.firstName)}
-                {...form.register('firstName')}
-              />
-            </Field>
-            <Field id="lastName" label="Prezime" error={errors.lastName?.message}>
-              <Input
-                id="lastName"
-                autoComplete="family-name"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.lastName)}
-                {...form.register('lastName')}
-              />
-            </Field>
-            <Field
-              id="jmbg"
-              label="JMBG"
-              error={errors.jmbg?.message}
-              hint={<CharacterCounter current={jmbg.length} max={JMBG_LENGTH} />}
-            >
-              <Input
-                id="jmbg"
-                inputMode="numeric"
-                maxLength={JMBG_LENGTH}
-                disabled={isPending}
-                aria-invalid={Boolean(errors.jmbg)}
-                {...form.register('jmbg')}
-              />
-            </Field>
-            <Field id="dateOfBirth" label="Datum rođenja" error={errors.dateOfBirth?.message}>
-              <Controller
-                control={form.control}
-                name="dateOfBirth"
-                render={({ field }) => (
-                  <DateField
-                    id="dateOfBirth"
-                    value={field.value}
-                    onChange={field.onChange}
-                    disabled={isPending}
-                    aria-invalid={Boolean(errors.dateOfBirth)}
-                  />
-                )}
-              />
-            </Field>
-            <Field
-              id="residencePlace"
-              label="Mesto prebivališta"
-              error={errors.residencePlace?.message}
-            >
-              <Input
-                id="residencePlace"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.residencePlace)}
-                {...form.register('residencePlace')}
-              />
-            </Field>
-            <Field
-              id="residenceAddress"
-              label="Adresa (ulica i broj, opciono)"
-              error={errors.residenceAddress?.message as string | undefined}
-            >
-              <Input
-                id="residenceAddress"
-                placeholder="npr. Cara Dušana 12"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.residenceAddress)}
-                {...form.register('residenceAddress')}
-              />
-            </Field>
-            <Controller
-              control={form.control}
-              name="educationLevel"
-              render={({ field }) => (
-                <Field
-                  id="educationLevel"
-                  label="Stručna sprema"
-                  error={errors.educationLevel?.message}
-                >
-                  <Select value={field.value} onValueChange={field.onChange} disabled={isPending}>
-                    <SelectTrigger id="educationLevel" className="w-full">
-                      <SelectValue placeholder="Izaberite stručnu spremu" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {educationLevelOptions.map((level) => (
-                        <SelectItem key={level} value={level}>
-                          {level}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              )}
-            />
-            <Field
-              id="idCardNumber"
-              label="Broj lične karte"
-              error={errors.idCardNumber?.message}
-              hint={<CharacterCounter current={idCardNumber.length} max={ID_CARD_NUMBER_LENGTH} />}
-            >
-              <Input
-                id="idCardNumber"
-                inputMode="numeric"
-                maxLength={ID_CARD_NUMBER_LENGTH}
-                disabled={isPending}
-                aria-invalid={Boolean(errors.idCardNumber)}
-                {...form.register('idCardNumber')}
-              />
-            </Field>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle>Vozačka dozvola i licenca</CardTitle>
-            <CardDescription>Brojevi dokumenata potrebnih za rad.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="drivingLicenseNumber"
-              label="Broj vozačke dozvole"
-              error={errors.drivingLicenseNumber?.message}
-            >
-              <Input
-                id="drivingLicenseNumber"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.drivingLicenseNumber)}
-                {...form.register('drivingLicenseNumber')}
-              />
-            </Field>
-            <div className="sm:col-span-2">
-              <Controller
-                control={form.control}
-                name="drivingLicenseCategory"
-                render={({ field }) => {
-                  const tokens = splitCommaTokens(field.value);
-                  const selected = new Set(
-                    tokens.map((token) => token.toUpperCase()).filter(isDrivingLicenseCategory),
-                  );
-                  // Anything already saved that isn't one of the known codes is kept as-is
-                  // instead of being silently dropped the next time this form is submitted.
-                  const unrecognized = tokens.filter(
-                    (token) => !isDrivingLicenseCategory(token.toUpperCase()),
-                  );
-                  const allSelected = DRIVING_LICENSE_CATEGORIES.every((code) =>
-                    selected.has(code),
-                  );
-
-                  const writeCategories = (next: Set<DrivingLicenseCategory>) => {
-                    const ordered = DRIVING_LICENSE_CATEGORIES.filter((code) => next.has(code));
-                    field.onChange([...ordered, ...unrecognized].join(', '));
-                  };
-
-                  const toggle = (category: DrivingLicenseCategory) => {
-                    const next = new Set(selected);
-                    if (next.has(category)) {
-                      next.delete(category);
-                    } else {
-                      next.add(category);
-                    }
-                    writeCategories(next);
-                  };
-
-                  const toggleAll = () => {
-                    if (allSelected) {
-                      field.onChange(unrecognized.join(', '));
-                      return;
-                    }
-
-                    writeCategories(new Set(DRIVING_LICENSE_CATEGORIES));
-                  };
-
-                  return (
-                    <Field
-                      id="drivingLicenseCategory"
-                      label="Kategorija"
-                      error={errors.drivingLicenseCategory?.message}
-                    >
-                      <div className="rounded-lg border">
-                        <label className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-sm font-medium">
-                          <Checkbox
-                            checked={allSelected}
-                            onCheckedChange={toggleAll}
-                            disabled={isPending}
-                          />
-                          Odaberi sve
-                        </label>
-                        <div className="grid grid-cols-1 gap-x-4 gap-y-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
-                          {DRIVING_LICENSE_CATEGORIES.map((category) => (
-                            <label
-                              key={category}
-                              className="flex cursor-pointer items-start gap-2 text-sm"
-                            >
-                              <Checkbox
-                                checked={selected.has(category)}
-                                onCheckedChange={() => toggle(category)}
-                                disabled={isPending}
-                                className="mt-0.5"
-                              />
-                              <span>
-                                <span className="font-medium">{category}</span>{' '}
-                                <span className="text-muted-foreground text-xs">
-                                  {DRIVING_LICENSE_CATEGORY_LABELS[category]}
-                                </span>
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    </Field>
-                  );
-                }}
-              />
-            </div>
-            <Field id="licenseNumber" label="Broj licence" error={errors.licenseNumber?.message}>
-              <Input
-                id="licenseNumber"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.licenseNumber)}
-                {...form.register('licenseNumber')}
-              />
-            </Field>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle>Kontakt i radni status</CardTitle>
-            <CardDescription>Način kontakta, radna mesta i trenutni status.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field id="phone" label="Telefon" error={errors.phone?.message}>
-              <Input
-                id="phone"
-                type="tel"
-                autoComplete="tel"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.phone)}
-                {...form.register('phone')}
-              />
-            </Field>
-            <Field id="email" label="Email (opciono)" error={errors.email?.message}>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.email)}
-                {...form.register('email')}
-              />
-            </Field>
             <Controller
               control={form.control}
               name="jobTitle"
@@ -456,7 +210,10 @@ export function DriverForm({ driver }: DriverFormProps) {
                           align="start"
                           className="max-w-[min(100vw-2rem,36rem)]"
                         >
-                          {JOB_TITLES.map((title) => (
+                          {/* Mechanics are added in the Majstori tab; an existing pick stays. */}
+                          {JOB_TITLES.filter(
+                            (title) => title !== MECHANIC_JOB_TITLE || selected.has(title),
+                          ).map((title) => (
                             <DropdownMenuCheckboxItem
                               key={title}
                               checked={selected.has(title)}
@@ -475,6 +232,290 @@ export function DriverForm({ driver }: DriverFormProps) {
                 );
               }}
             />
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Lični podaci</CardTitle>
+            <CardDescription>
+              {mechanicOnly ? 'Ime, prezime i adresa.' : 'Ime, identifikacija i prebivalište.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field id="firstName" label="Ime" error={errors.firstName?.message}>
+              <Input
+                id="firstName"
+                autoComplete="given-name"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.firstName)}
+                {...form.register('firstName')}
+              />
+            </Field>
+            <Field id="lastName" label="Prezime" error={errors.lastName?.message}>
+              <Input
+                id="lastName"
+                autoComplete="family-name"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.lastName)}
+                {...form.register('lastName')}
+              />
+            </Field>
+            {mechanicOnly ? null : (
+              <>
+                <Field
+                  id="jmbg"
+                  label="JMBG"
+                  error={errors.jmbg?.message}
+                  hint={<CharacterCounter current={(jmbg ?? '').length} max={JMBG_LENGTH} />}
+                >
+                  <Input
+                    id="jmbg"
+                    inputMode="numeric"
+                    maxLength={JMBG_LENGTH}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.jmbg)}
+                    {...form.register('jmbg')}
+                  />
+                </Field>
+                <Field id="dateOfBirth" label="Datum rođenja" error={errors.dateOfBirth?.message}>
+                  <Controller
+                    control={form.control}
+                    name="dateOfBirth"
+                    render={({ field }) => (
+                      <DateField
+                        id="dateOfBirth"
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                        disabled={isPending}
+                        aria-invalid={Boolean(errors.dateOfBirth)}
+                      />
+                    )}
+                  />
+                </Field>
+              </>
+            )}
+            <Field
+              id="residencePlace"
+              label="Mesto prebivališta"
+              error={errors.residencePlace?.message}
+            >
+              <Input
+                id="residencePlace"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.residencePlace)}
+                {...form.register('residencePlace')}
+              />
+            </Field>
+            <Field
+              id="residenceAddress"
+              label="Adresa (ulica i broj, opciono)"
+              error={errors.residenceAddress?.message as string | undefined}
+            >
+              <Input
+                id="residenceAddress"
+                placeholder="npr. Cara Dušana 12"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.residenceAddress)}
+                {...form.register('residenceAddress')}
+              />
+            </Field>
+            {mechanicOnly ? null : (
+              <>
+                <Controller
+                  control={form.control}
+                  name="educationLevel"
+                  render={({ field }) => (
+                    <Field
+                      id="educationLevel"
+                      label="Stručna sprema"
+                      error={errors.educationLevel?.message}
+                    >
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        disabled={isPending}
+                      >
+                        <SelectTrigger id="educationLevel" className="w-full">
+                          <SelectValue placeholder="Izaberite stručnu spremu" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {educationLevelOptions.map((level) => (
+                            <SelectItem key={level} value={level}>
+                              {level}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )}
+                />
+                <Field
+                  id="idCardNumber"
+                  label="Broj lične karte"
+                  error={errors.idCardNumber?.message}
+                  hint={
+                    <CharacterCounter
+                      current={(idCardNumber ?? '').length}
+                      max={ID_CARD_NUMBER_LENGTH}
+                    />
+                  }
+                >
+                  <Input
+                    id="idCardNumber"
+                    inputMode="numeric"
+                    maxLength={ID_CARD_NUMBER_LENGTH}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.idCardNumber)}
+                    {...form.register('idCardNumber')}
+                  />
+                </Field>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        {mechanicOnly ? null : (
+          <Card className="shadow-none">
+            <CardHeader>
+              <CardTitle>Vozačka dozvola i licenca</CardTitle>
+              <CardDescription>Brojevi dokumenata potrebnih za rad.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field
+                id="drivingLicenseNumber"
+                label="Broj vozačke dozvole"
+                error={errors.drivingLicenseNumber?.message}
+              >
+                <Input
+                  id="drivingLicenseNumber"
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.drivingLicenseNumber)}
+                  {...form.register('drivingLicenseNumber')}
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Controller
+                  control={form.control}
+                  name="drivingLicenseCategory"
+                  render={({ field }) => {
+                    const tokens = splitCommaTokens(field.value);
+                    const selected = new Set(
+                      tokens.map((token) => token.toUpperCase()).filter(isDrivingLicenseCategory),
+                    );
+                    // Anything already saved that isn't one of the known codes is kept as-is
+                    // instead of being silently dropped the next time this form is submitted.
+                    const unrecognized = tokens.filter(
+                      (token) => !isDrivingLicenseCategory(token.toUpperCase()),
+                    );
+                    const allSelected = DRIVING_LICENSE_CATEGORIES.every((code) =>
+                      selected.has(code),
+                    );
+
+                    const writeCategories = (next: Set<DrivingLicenseCategory>) => {
+                      const ordered = DRIVING_LICENSE_CATEGORIES.filter((code) => next.has(code));
+                      field.onChange([...ordered, ...unrecognized].join(', '));
+                    };
+
+                    const toggle = (category: DrivingLicenseCategory) => {
+                      const next = new Set(selected);
+                      if (next.has(category)) {
+                        next.delete(category);
+                      } else {
+                        next.add(category);
+                      }
+                      writeCategories(next);
+                    };
+
+                    const toggleAll = () => {
+                      if (allSelected) {
+                        field.onChange(unrecognized.join(', '));
+                        return;
+                      }
+
+                      writeCategories(new Set(DRIVING_LICENSE_CATEGORIES));
+                    };
+
+                    return (
+                      <Field
+                        id="drivingLicenseCategory"
+                        label="Kategorija"
+                        error={errors.drivingLicenseCategory?.message}
+                      >
+                        <div className="rounded-lg border">
+                          <label className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-sm font-medium">
+                            <Checkbox
+                              checked={allSelected}
+                              onCheckedChange={toggleAll}
+                              disabled={isPending}
+                            />
+                            Odaberi sve
+                          </label>
+                          <div className="grid grid-cols-1 gap-x-4 gap-y-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {DRIVING_LICENSE_CATEGORIES.map((category) => (
+                              <label
+                                key={category}
+                                className="flex cursor-pointer items-start gap-2 text-sm"
+                              >
+                                <Checkbox
+                                  checked={selected.has(category)}
+                                  onCheckedChange={() => toggle(category)}
+                                  disabled={isPending}
+                                  className="mt-0.5"
+                                />
+                                <span>
+                                  <span className="font-medium">{category}</span>{' '}
+                                  <span className="text-muted-foreground text-xs">
+                                    {DRIVING_LICENSE_CATEGORY_LABELS[category]}
+                                  </span>
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </Field>
+                    );
+                  }}
+                />
+              </div>
+              <Field id="licenseNumber" label="Broj licence" error={errors.licenseNumber?.message}>
+                <Input
+                  id="licenseNumber"
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.licenseNumber)}
+                  {...form.register('licenseNumber')}
+                />
+              </Field>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>Kontakt i radni status</CardTitle>
+            <CardDescription>Način kontakta i trenutni status.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <Field id="phone" label="Telefon" error={errors.phone?.message}>
+              <Input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.phone)}
+                {...form.register('phone')}
+              />
+            </Field>
+            <Field id="email" label="Email (opciono)" error={errors.email?.message}>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.email)}
+                {...form.register('email')}
+              />
+            </Field>
             <Controller
               control={form.control}
               name="status"

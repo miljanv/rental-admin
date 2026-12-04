@@ -1,5 +1,6 @@
 import type {
   OrganizationIdParams,
+  OrganizationFeaturesRequest,
   OrganizationProfileRequest,
   OrganizationWriteRequest,
 } from '@rental-admin/shared';
@@ -41,6 +42,13 @@ export const updateOrganizationProfile = async (req: Request, res: Response): Pr
   const body = validated<OrganizationProfileRequest>(req, 'body');
 
   sendSuccess(res, await organizationService.updateOrganizationProfile(id, body));
+};
+
+export const updateOrganizationFeatures = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<OrganizationIdParams>(req, 'params');
+  const body = validated<OrganizationFeaturesRequest>(req, 'body');
+
+  sendSuccess(res, await organizationService.updateOrganizationFeatures(id, body));
 };
 
 export const createOrganization = async (req: Request, res: Response): Promise<void> => {

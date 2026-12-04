@@ -44,6 +44,9 @@ model FileObject {
   driverReportExpense    DriverTripReportExpense?
   vehicleFault           VehicleFault?
   driverFuelEntry        DriverFuelEntry?
+  workOrderReceipt       VehicleWorkOrder?         @relation("WorkOrderReceipt")
+  workOrderBeforePhoto   VehicleWorkOrder?         @relation("WorkOrderBeforePhoto")
+  workOrderAfterPhoto    VehicleWorkOrder?         @relation("WorkOrderAfterPhoto")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
@@ -68,8 +71,9 @@ model Driver {
   createdById            String?
   firstName              String
   lastName               String
-  jmbg                   String
-  dateOfBirth            DateTime                   @db.Date
+  /// Null only for a mechanic who does not drive: name, address and phone are enough for them.
+  jmbg                   String?
+  dateOfBirth            DateTime?                  @db.Date
   residencePlace         String
   /// Street and house number — captured once here so the employment
   /// contract / MA form generators can auto-fill it instead of asking
@@ -99,6 +103,7 @@ model Driver {
   accessTokens           DriverAccessToken[]
   tripReports            DriverTripReport[]
   vehicleFaults          VehicleFault[]
+  workOrders             VehicleWorkOrder[]         @relation("WorkOrderMechanic")
   tools                  DriverTool[]
   fuelEntries            DriverFuelEntry[]
 
@@ -209,6 +214,8 @@ model Organization {
   /// Most vehicles / active users the organization may have. Null means no limit.
   maxVehicles        Int?
   maxUsers           Int?
+  /// Paid extra: workshop portal for mechanics. Off by default; the superadmin switches it.
+  workshopEnabled    Boolean  @default(false)
   /// PIB (9 digits) and matični broj (8 digits).
   taxId              String?
   registrationNumber String?
@@ -228,8 +235,10 @@ model Organization {
   paymentCards         PaymentCard[]
   driverTripReports    DriverTripReport[]
   vehicleFaults        VehicleFault[]
+  vehicleWorkOrders    VehicleWorkOrder[]
   driverTools          DriverTool[]
   driverFuelEntries    DriverFuelEntry[]
+  transportPermits     TransportPermit[]
   users                User[]
   fileObjects          FileObject[]
   drivers              Driver[]
@@ -364,6 +373,7 @@ model Vehicle {
   driverReportKm   DriverTripReportVehicle[]
   driverReportFuel DriverTripReportExpense[]
   faults           VehicleFault[]
+  workOrders       VehicleWorkOrder[]
   driverTools      DriverTool[]
   driverFuel       DriverFuelEntry[]
 
@@ -1213,6 +1223,7 @@ model Trip {
   billingDocuments TripBillingDocument[]
   cashPayments     TripCashPayment[]
   driverReports    DriverTripReport[]
+  transportPermits TransportPermit[]
   organization     Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   createdBy        User?                 @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
@@ -1457,28 +1468,28 @@ model DriverTripReportVehicle {
 
 /// One expense a driver reported. `tripExpenseId` is set once the office accepts it.
 model DriverTripReportExpense {
-  id             String                    @id @default(cuid())
-  reportId       String
-  category       TripExpenseCategory
-  amount         Float
-  paymentMethod  TripExpensePaymentMethod
-  paymentCardId  String?
-  note           String?
-  fileId         String?                   @unique
-  status         DriverReportExpenseStatus @default(PENDING)
+  id              String                    @id @default(cuid())
+  reportId        String
+  category        TripExpenseCategory
+  amount          Float
+  paymentMethod   TripExpensePaymentMethod
+  paymentCardId   String?
+  note            String?
+  fileId          String?                   @unique
+  status          DriverReportExpenseStatus @default(PENDING)
   /// Why the office rejected it; shown to the driver under the expense.
   rejectionReason String?
-  tripExpenseId  String?                   @unique
+  tripExpenseId   String?                   @unique
   /// Fuel details a driver can add to a FUEL expense, so the office can also
   /// record the fill-up in the fuel log (consumption) when accepting it.
-  vehicleId      String?
-  fuelLiters     Float?
-  fuelType       FuelLogFuelType?
-  fuelOdometerKm Int?
-  fuelStation    String?
-  fuelLogId      String?                   @unique
-  createdAt      DateTime                  @default(now())
-  updatedAt      DateTime                  @updatedAt
+  vehicleId       String?
+  fuelLiters      Float?
+  fuelType        FuelLogFuelType?
+  fuelOdometerKm  Int?
+  fuelStation     String?
+  fuelLogId       String?                   @unique
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
 
   report      DriverTripReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
   file        FileObject?      @relation(fields: [fileId], references: [id], onDelete: SetNull)
@@ -1643,6 +1654,7 @@ enum AuditAction {
   ORGANIZATION_CREATED
   ORGANIZATION_DELETED
   ORGANIZATION_LIMITS_CHANGED
+  ORGANIZATION_FEATURES_CHANGED
   ORGANIZATION_SUSPENDED
   ORGANIZATION_ACTIVATED
   ORGANIZATION_EXPORTED
@@ -1664,6 +1676,8 @@ enum AuditAction {
   PAYMENT_CARD_SAVED
   VEHICLE_FAULT_REPORTED
   VEHICLE_FAULT_UPDATED
+  VEHICLE_FAULT_CHECKED
+  VEHICLE_WORK_ORDER_SAVED
   DRIVER_TOOL_SAVED
   DRIVER_TOOL_RESPONDED
   DRIVER_FUEL_ENTRY_SUBMITTED
@@ -1746,7 +1760,11 @@ model AnnouncementDismissal {
 enum VehicleFaultStatus {
   REPORTED
   IN_REPAIR
+  /// Repair stopped until a part arrives.
+  WAITING_PART
   RESOLVED
+  /// The mechanic checked it and found nothing to repair.
+  NOT_A_FAULT
 }
 
 /// A fault a driver reported on a vehicle from the portal; the office follows it to repair.
@@ -1770,15 +1788,73 @@ model VehicleFault {
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  vehicle      Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  driver       Driver?      @relation(fields: [driverId], references: [id], onDelete: SetNull)
-  file         FileObject?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  vehicle      Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driver       Driver?           @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  file         FileObject?       @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  workOrder    VehicleWorkOrder?
 
   @@index([organizationId, status])
   @@index([vehicleId])
   @@index([driverId])
   @@map("vehicle_faults")
+}
+
+enum VehicleWorkOrderStatus {
+  /// The cause is not known yet.
+  DIAGNOSIS
+  IN_REPAIR
+  WAITING_PART
+  DONE
+}
+
+/// A workshop work order: what the mechanic did on a vehicle, for a reported fault or a service.
+model VehicleWorkOrder {
+  id                  String                 @id @default(cuid())
+  organizationId      String
+  /// Sequential per organization, shown as "Radni nalog #12".
+  number              Int
+  vehicleId           String
+  /// The driver's report it answers; null for a service the workshop opened itself.
+  faultId             String?                @unique
+  /// The employee with the workshop link who opened it.
+  mechanicId          String?
+  status              VehicleWorkOrderStatus @default(IN_REPAIR)
+  /// Local "yyyy-mm-ddTHH:mm" when work started.
+  startedAt           String?
+  odometerKm          Int?
+  workDone            String                 @default("")
+  /// Parts and fluids used, as free text until the stock room exists.
+  partsUsed           String                 @default("")
+  laborHours          Float?
+  /// Done by an outside service instead of the own workshop.
+  externalService     Boolean                @default(false)
+  externalServiceName String?
+  /// Invoice amount in dinars; stays on the order, the office books the invoice itself.
+  externalAmount      Float?
+  receiptFileId       String?                @unique
+  beforePhotoFileId   String?                @unique
+  afterPhotoFileId    String?                @unique
+  /// Part being waited for and when it should arrive.
+  waitingPart         String?
+  partExpectedAt      DateTime?              @db.Date
+  completedAt         DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  fault        VehicleFault? @relation(fields: [faultId], references: [id], onDelete: SetNull)
+  mechanic     Driver?       @relation("WorkOrderMechanic", fields: [mechanicId], references: [id], onDelete: SetNull)
+  receiptFile  FileObject?   @relation("WorkOrderReceipt", fields: [receiptFileId], references: [id], onDelete: SetNull)
+  beforePhoto  FileObject?   @relation("WorkOrderBeforePhoto", fields: [beforePhotoFileId], references: [id], onDelete: SetNull)
+  afterPhoto   FileObject?   @relation("WorkOrderAfterPhoto", fields: [afterPhotoFileId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([vehicleId, createdAt])
+  @@index([mechanicId])
+  @@map("vehicle_work_orders")
 }
 
 enum DriverToolStatus {
@@ -1869,4 +1945,28 @@ model DriverFuelEntry {
   @@index([organizationId, status])
   @@index([driverId])
   @@map("driver_fuel_entries")
+}
+
+/// Dozvola zadužena kod ministarstva. Has to be used or returned within three months of
+/// `assignedAt`; the deadline is computed, not stored. A trip may hold several (one per bus).
+model TransportPermit {
+  id             String    @id @default(cuid())
+  organizationId String
+  number         String
+  country        String?
+  /// Datum zaduženja kod ministarstva.
+  assignedAt     DateTime  @db.Date
+  /// Datum razduženja. Null while the company still holds the permit.
+  returnedAt     DateTime? @db.Date
+  tripId         String?
+  note           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  trip         Trip?        @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, returnedAt])
+  @@index([tripId])
+  @@map("transport_permits")
 }

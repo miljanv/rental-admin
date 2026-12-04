@@ -1,4 +1,8 @@
-import { COMPANY, PAYMENT_METHOD_LABELS, TRIP_BILLING_DOCUMENT_TYPE_LABELS } from '@rental-admin/shared';
+import {
+  COMPANY,
+  PAYMENT_METHOD_LABELS,
+  TRIP_BILLING_DOCUMENT_TYPE_LABELS,
+} from '@rental-admin/shared';
 import type { PaymentMethod, TripBillingDocumentType } from '@rental-admin/shared';
 import { rgb, type PDFFont } from 'pdf-lib';
 
@@ -78,7 +82,12 @@ export const buildTripBillingDocumentPdf = async (
   // Letterhead.
   text(COMPANY.legalName, LEFT, 16, bold);
   advance(18);
-  paragraph(`${COMPANY.streetAddress}, ${COMPANY.postalCode} ${COMPANY.city}, ${COMPANY.country}`, body, 9, MUTED);
+  paragraph(
+    `${COMPANY.streetAddress}, ${COMPANY.postalCode} ${COMPANY.city}, ${COMPANY.country}`,
+    body,
+    9,
+    MUTED,
+  );
   paragraph(`PIB: ${COMPANY.pib} · Matični broj: ${COMPANY.registrationNumber}`, body, 9, MUTED);
   paragraph(`Tel: ${COMPANY.phoneIntl} · Email: ${COMPANY.email}`, body, 9, MUTED);
   advance(10);
@@ -93,7 +102,10 @@ export const buildTripBillingDocumentPdf = async (
   if (input.type === 'PREDRACUN') {
     labeledLine('Rok važenja ponude:', '15 dana od datuma izdavanja');
   } else {
-    labeledLine('Status naplate:', input.paidAt ? `Naplaćeno ${formatSerbianDate(input.paidAt)}` : 'Nije naplaćeno');
+    labeledLine(
+      'Status naplate:',
+      input.paidAt ? `Naplaćeno ${formatSerbianDate(input.paidAt)}` : 'Nije naplaćeno',
+    );
   }
 
   advance(6);
@@ -144,7 +156,10 @@ export const buildTripBillingDocumentPdf = async (
   const amountLabel = `${formatSerbianMoney(input.price ?? 0)} RSD`;
   text(amountLabel, LEFT, 14, bold);
   advance(20);
-  labeledLine('Način plaćanja:', input.paymentMethod ? PAYMENT_METHOD_LABELS[input.paymentMethod] : '—');
+  labeledLine(
+    'Način plaćanja:',
+    input.paymentMethod ? PAYMENT_METHOD_LABELS[input.paymentMethod] : '—',
+  );
 
   // Signature / stamp block, anchored near the bottom.
   const stampY = 160;

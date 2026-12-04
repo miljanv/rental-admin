@@ -34,6 +34,7 @@ import {
   getOrganizationOverview,
   listOrganizations,
   updateOrganization,
+  updateOrganizationFeatures,
   updateOrganizationProfile,
 } from './organization.service';
 
@@ -52,6 +53,7 @@ const organizationRecord = (overrides: Record<string, unknown> = {}) => ({
   isActive: true,
   maxVehicles: 20,
   maxUsers: 5,
+  workshopEnabled: false,
   ...noProfile,
   createdAt: date,
   updatedAt: date,
@@ -86,6 +88,7 @@ describe('listOrganizations', () => {
         isActive: true,
         maxVehicles: 20,
         maxUsers: null,
+        workshopEnabled: false,
         ...noProfile,
         createdAt: date,
         updatedAt: date,
@@ -99,7 +102,14 @@ describe('listOrganizations', () => {
         name: 'Rental Travel',
         isActive: true,
         profile: noProfile,
-        usage: { vehicles: 14, maxVehicles: 20, users: 2, maxUsers: null },
+        features: { workshop: false },
+        usage: {
+          vehicles: 14,
+          maxVehicles: 20,
+          users: 2,
+          maxUsers: null,
+          features: { workshop: false },
+        },
         userCount: 2,
         vehicleCount: 14,
         driverCount: 9,
@@ -216,6 +226,37 @@ describe('updateOrganizationProfile', () => {
 
     expect(vi.mocked(prisma.organization.update).mock.calls[0]![0].data).toEqual(input);
     expect(dto.profile.taxId).toBe('101234567');
+  });
+});
+
+describe('updateOrganizationFeatures', () => {
+  it('switches the workshop on and records it in the audit log', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValue(organizationRecord() as never);
+    vi.mocked(prismaUnscoped.organization.update).mockResolvedValue(
+      organizationRecord({ workshopEnabled: true }) as never,
+    );
+
+    const dto = await updateOrganizationFeatures('org-1', { workshop: true });
+
+    expect(vi.mocked(prismaUnscoped.organization.update).mock.calls[0]![0].data).toEqual({
+      workshopEnabled: true,
+    });
+    expect(dto.features.workshop).toBe(true);
+    expect(recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ORGANIZATION_FEATURES_CHANGED',
+        metadata: expect.objectContaining({ workshop: { from: false, to: true } }),
+      }),
+    );
+  });
+
+  it('logs nothing when the switch does not change', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValue(organizationRecord() as never);
+    vi.mocked(prismaUnscoped.organization.update).mockResolvedValue(organizationRecord() as never);
+
+    await updateOrganizationFeatures('org-1', { workshop: false });
+
+    expect(recordAuditEvent).not.toHaveBeenCalled();
   });
 });
 

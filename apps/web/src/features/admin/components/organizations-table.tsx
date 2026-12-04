@@ -160,6 +160,9 @@ export function OrganizationsTable({
                   {organization.id === activeOrganizationId ? (
                     <Badge variant="secondary">Izabrana</Badge>
                   ) : null}
+                  {organization.features.workshop ? (
+                    <Badge variant="outline">Radionica</Badge>
+                  ) : null}
                 </div>
               </TableCell>
               <TableCell>

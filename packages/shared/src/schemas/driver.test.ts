@@ -21,6 +21,48 @@ const validDriver = {
 } as const;
 
 describe('driverWriteSchema', () => {
+  it('keeps only name, address and phone for a mechanic who does not drive', () => {
+    const result = driverWriteSchema.safeParse({
+      firstName: 'Savo',
+      lastName: 'Bikić',
+      jmbg: '',
+      dateOfBirth: '',
+      residencePlace: 'Novi Sad',
+      educationLevel: '',
+      idCardNumber: '',
+      drivingLicenseNumber: '',
+      drivingLicenseCategory: '',
+      licenseNumber: '',
+      phone: '0601234567',
+      jobTitle: 'Automehaničar',
+      status: 'ACTIVE',
+      employmentType: 'ACTUAL',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.jmbg).toBeNull();
+    expect(result.data?.dateOfBirth).toBeNull();
+    // The web form sends this parsed output, and the API validates it once more.
+    expect(driverWriteSchema.safeParse(result.data).success).toBe(true);
+  });
+
+  it('still checks a JMBG a mechanic did enter', () => {
+    expect(
+      driverWriteSchema.safeParse({ ...validDriver, jobTitle: 'Automehaničar', jmbg: '123' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('requires the licence fields for a mechanic who also drives', () => {
+    const result = driverWriteSchema.safeParse({
+      ...validDriver,
+      jobTitle: 'Vozač autobusa u zemlji i inostranstvu, Automehaničar',
+      licenseNumber: '',
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(['licenseNumber']);
+  });
+
   it('accepts a complete driver payload and lowercases email', () => {
     const result = driverWriteSchema.safeParse({ ...validDriver, email: '  Marko@Example.COM ' });
 
@@ -43,10 +85,12 @@ describe('driverWriteSchema', () => {
   });
 
   it('rejects an ID card number that is not exactly 9 digits', () => {
-    expect(driverWriteSchema.safeParse({ ...validDriver, idCardNumber: '1234' }).success).toBe(false);
-    expect(
-      driverWriteSchema.safeParse({ ...validDriver, idCardNumber: 'ABCDEFGHI' }).success,
-    ).toBe(false);
+    expect(driverWriteSchema.safeParse({ ...validDriver, idCardNumber: '1234' }).success).toBe(
+      false,
+    );
+    expect(driverWriteSchema.safeParse({ ...validDriver, idCardNumber: 'ABCDEFGHI' }).success).toBe(
+      false,
+    );
   });
 
   it('accepts every driving license category selected at once', () => {
@@ -133,6 +177,13 @@ describe('listDriversQuerySchema', () => {
       sortOrder: 'asc',
       search: undefined,
       status: undefined,
+      kind: 'all',
     });
+  });
+
+  it('lists employees without mechanics, or only mechanics', () => {
+    expect(listDriversQuerySchema.parse({ kind: 'employees' }).kind).toBe('employees');
+    expect(listDriversQuerySchema.parse({ kind: 'mechanics' }).kind).toBe('mechanics');
+    expect(listDriversQuerySchema.safeParse({ kind: 'nobody' }).success).toBe(false);
   });
 });

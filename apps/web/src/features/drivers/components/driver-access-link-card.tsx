@@ -20,10 +20,30 @@ import { formatDateTime } from '@/lib/format';
 
 interface DriverAccessLinkCardProps {
   driver: DriverDto;
+  /** Whose portal the link opens; only the wording changes. */
+  audience?: 'driver' | 'mechanic';
 }
 
-/** The driver's personal portal link: create, copy, show as QR, revoke. */
-export function DriverAccessLinkCard({ driver }: DriverAccessLinkCardProps) {
+const COPY = {
+  driver: {
+    title: 'Pristup za vozača',
+    description:
+      'Lični link koji vozač otvara na telefonu, bez prijave, da unese kilometražu i troškove vožnje. Pošaljite ga vozaču Viberom, WhatsApp-om ili SMS-om.',
+    who: 'Vozač',
+    whom: 'vozača',
+  },
+  mechanic: {
+    title: 'Pristup radionici',
+    description:
+      'Lični link koji majstor otvara na telefonu, bez prijave, da obradi prijave kvarova i vodi radne naloge. Pošaljite ga majstoru Viberom, WhatsApp-om ili SMS-om.',
+    who: 'Majstor',
+    whom: 'majstora',
+  },
+} as const;
+
+/** The personal portal link of a driver or mechanic: create, copy, show as QR, revoke. */
+export function DriverAccessLinkCard({ driver, audience = 'driver' }: DriverAccessLinkCardProps) {
+  const copy = COPY[audience];
   const query = useDriverAccessLink(driver.id);
   const createMutation = useCreateDriverAccessLink(driver.id);
   const revokeMutation = useRevokeDriverAccessLink(driver.id);
@@ -63,7 +83,7 @@ export function DriverAccessLinkCard({ driver }: DriverAccessLinkCardProps) {
   };
 
   const revokeLink = async () => {
-    if (!window.confirm('Ukinuti pristup? Vozač više neće moći da otvori link.')) {
+    if (!window.confirm(`Ukinuti pristup? ${copy.who} više neće moći da otvori link.`)) {
       return;
     }
 
@@ -92,11 +112,8 @@ export function DriverAccessLinkCard({ driver }: DriverAccessLinkCardProps) {
   return (
     <Card className="shadow-none">
       <CardHeader>
-        <CardTitle>Pristup za vozača</CardTitle>
-        <CardDescription>
-          Lični link koji vozač otvara na telefonu, bez prijave, da unese kilometražu i troškove
-          vožnje. Pošaljite ga vozaču Viberom, WhatsApp-om ili SMS-om.
-        </CardDescription>
+        <CardTitle>{copy.title}</CardTitle>
+        <CardDescription>{copy.description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {query.isPending ? (
@@ -118,7 +135,7 @@ export function DriverAccessLinkCard({ driver }: DriverAccessLinkCardProps) {
                   <Input
                     readOnly
                     value={createdUrl}
-                    aria-label="Link za vozača"
+                    aria-label={`Link za ${copy.whom}`}
                     onFocus={(event) => event.currentTarget.select()}
                   />
                   <div className="flex gap-2">
@@ -151,15 +168,17 @@ export function DriverAccessLinkCard({ driver }: DriverAccessLinkCardProps) {
               <p className="text-sm">
                 Link je aktivan od {formatDateTime(link.createdAt)}.{' '}
                 {link.lastUsedAt
-                  ? `Vozač ga je poslednji put otvorio ${formatDateTime(link.lastUsedAt)}.`
-                  : 'Vozač ga još nije otvorio.'}
+                  ? `${copy.who} ga je poslednji put otvorio ${formatDateTime(link.lastUsedAt)}.`
+                  : `${copy.who} ga još nije otvorio.`}
                 {link.canReveal
                   ? null
                   : ' Ovaj link je napravljen pre nego što je ponovni prikaz bio moguć; da biste ga videli, napravite novi.'}
               </p>
             ) : (
               <p className="text-muted-foreground text-sm">
-                {isInactive ? 'Neaktivan vozač ne može dobiti link.' : 'Vozač nema aktivan link.'}
+                {isInactive
+                  ? `Neaktivan ${copy.who.toLowerCase()} ne može dobiti link.`
+                  : `${copy.who} nema aktivan link.`}
               </p>
             )}
 

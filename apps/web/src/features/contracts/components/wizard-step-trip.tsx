@@ -58,7 +58,11 @@ export function WizardStepTrip() {
             {...form.register('passengerCount', { valueAsNumber: true })}
           />
         </Field>
-        <Field id="serviceStartDate" label="Početak usluge" error={errors.serviceStartDate?.message}>
+        <Field
+          id="serviceStartDate"
+          label="Početak usluge"
+          error={errors.serviceStartDate?.message}
+        >
           <Controller
             control={form.control}
             name="serviceStartDate"
@@ -100,8 +104,8 @@ export function WizardStepTrip() {
               Ruta ide u inostranstvo
             </Label>
             <p className="text-muted-foreground text-xs">
-              Uključuje spisak putnika za &quot;zelenu listu&quot; i zahteva putnu dozvolu pre nego što
-              ugovor pređe u status &quot;u toku&quot;.
+              Uključuje spisak putnika za &quot;zelenu listu&quot; i zahteva putnu dozvolu pre nego
+              što ugovor pređe u status &quot;u toku&quot;.
             </p>
           </div>
         </div>

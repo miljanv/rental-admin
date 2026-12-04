@@ -1,4 +1,5 @@
 import {
+  MECHANIC_JOB_TITLE,
   nextSequentialDocumentNumber,
   toDocumentStatusItems,
   utcMonthRangeIso,
@@ -32,7 +33,7 @@ const toWriteData = (input: DriverWriteRequest) => ({
   firstName: input.firstName,
   lastName: input.lastName,
   jmbg: input.jmbg,
-  dateOfBirth: parseDateOfBirth(input.dateOfBirth),
+  dateOfBirth: input.dateOfBirth ? parseDateOfBirth(input.dateOfBirth) : null,
   residencePlace: input.residencePlace,
   residenceAddress: input.residenceAddress,
   educationLevel: input.educationLevel,
@@ -60,7 +61,17 @@ export const listDrivers = async (
 ): Promise<{ drivers: DriverDto[]; pagination: PaginationMeta }> => {
   const orderBy: DriverOrderBy = { [query.sortBy]: query.sortOrder };
 
+  const mechanicTitle = { contains: MECHANIC_JOB_TITLE, mode: 'insensitive' as const };
+  const drivingTitle = { contains: 'Vozač', mode: 'insensitive' as const };
+  const kindWhere =
+    query.kind === 'mechanics'
+      ? { jobTitle: mechanicTitle }
+      : query.kind === 'employees'
+        ? { NOT: { AND: [{ jobTitle: mechanicTitle }, { NOT: { jobTitle: drivingTitle } }] } }
+        : {};
+
   const where = {
+    ...kindWhere,
     ...(query.status ? { status: query.status } : {}),
     ...(query.search
       ? {

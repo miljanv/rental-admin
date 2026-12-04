@@ -1,13 +1,15 @@
-import type { DriverDto, DriverWriteRequest } from '@rental-admin/shared';
+import type { DriverDto } from '@rental-admin/shared';
+
+import type { DriverFormValues } from '@/features/drivers/schemas/driver-form-schema';
 
 export const driverFullName = (driver: Pick<DriverDto, 'firstName' | 'lastName'>): string =>
   `${driver.firstName} ${driver.lastName}`.trim();
 
-export const toDriverFormValues = (driver: DriverDto): DriverWriteRequest => ({
+export const toDriverFormValues = (driver: DriverDto): DriverFormValues => ({
   firstName: driver.firstName,
   lastName: driver.lastName,
-  jmbg: driver.jmbg,
-  dateOfBirth: driver.dateOfBirth,
+  jmbg: driver.jmbg ?? '',
+  dateOfBirth: driver.dateOfBirth ?? '',
   residencePlace: driver.residencePlace,
   residenceAddress: driver.residenceAddress,
   educationLevel: driver.educationLevel,

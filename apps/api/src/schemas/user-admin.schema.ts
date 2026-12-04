@@ -1,5 +1,6 @@
 import {
   listUsersQuerySchema,
+  organizationFeaturesSchema,
   organizationIdParamsSchema,
   organizationProfileSchema,
   organizationWriteSchema,
@@ -11,6 +12,7 @@ import {
 
 export {
   listUsersQuerySchema,
+  organizationFeaturesSchema,
   organizationIdParamsSchema,
   organizationProfileSchema,
   organizationWriteSchema,
