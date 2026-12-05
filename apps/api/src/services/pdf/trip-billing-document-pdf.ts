@@ -1,15 +1,13 @@
-import {
-  COMPANY,
-  PAYMENT_METHOD_LABELS,
-  TRIP_BILLING_DOCUMENT_TYPE_LABELS,
-} from '@rental-admin/shared';
+import { PAYMENT_METHOD_LABELS, TRIP_BILLING_DOCUMENT_TYPE_LABELS } from '@rental-admin/shared';
 import type { PaymentMethod, TripBillingDocumentType } from '@rental-admin/shared';
 import { rgb, type PDFFont } from 'pdf-lib';
 
+import type { CompanyIdentity } from '../company-profile.service';
 import { formatSerbianDate, formatSerbianMoney } from './format';
-import { createPdf, embedCompanyStamp, toBuffer, wrapLines } from './overlay';
+import { createPdf, drawStamp, embedCompanyStamp, toBuffer, wrapLines } from './overlay';
 
 export interface TripBillingDocumentPdfInput {
+  company: CompanyIdentity;
   type: TripBillingDocumentType;
   documentNumber: string;
   issuedAt: string;
@@ -46,8 +44,9 @@ const RULE = rgb(0.82, 0.83, 0.85);
 export const buildTripBillingDocumentPdf = async (
   input: TripBillingDocumentPdfInput,
 ): Promise<Buffer> => {
+  const { company } = input;
   const { pdf, fonts } = await createPdf();
-  const stamp = await embedCompanyStamp(pdf);
+  const stamp = await embedCompanyStamp(pdf, company.stamp);
   const { serif: body, serifBold: bold } = fonts;
 
   const page = pdf.addPage([PAGE_W, PAGE_H]);
@@ -80,16 +79,22 @@ export const buildTripBillingDocumentPdf = async (
   };
 
   // Letterhead.
-  text(COMPANY.legalName, LEFT, 16, bold);
+  text(company.legalName, LEFT, 16, bold);
   advance(18);
   paragraph(
-    `${COMPANY.streetAddress}, ${COMPANY.postalCode} ${COMPANY.city}, ${COMPANY.country}`,
+    `${company.streetAddress}, ${company.postalCode} ${company.city}, ${company.country}`,
     body,
     9,
     MUTED,
   );
-  paragraph(`PIB: ${COMPANY.pib} · Matični broj: ${COMPANY.registrationNumber}`, body, 9, MUTED);
-  paragraph(`Tel: ${COMPANY.phoneIntl} · Email: ${COMPANY.email}`, body, 9, MUTED);
+  paragraph(`PIB: ${company.pib} · Matični broj: ${company.registrationNumber}`, body, 9, MUTED);
+  const contact = [
+    company.phone ? `Tel: ${company.phone}` : null,
+    company.email ? `Email: ${company.email}` : null,
+  ].filter(Boolean);
+  if (contact.length > 0) {
+    paragraph(contact.join(' · '), body, 9, MUTED);
+  }
   advance(10);
   rule();
 
@@ -164,19 +169,14 @@ export const buildTripBillingDocumentPdf = async (
   // Signature / stamp block, anchored near the bottom.
   const stampY = 160;
   const stampWidth = 110;
-  page.drawImage(stamp, {
-    x: RIGHT - stampWidth,
-    y: stampY,
-    width: stampWidth,
-    height: stampWidth * (stamp.height / stamp.width),
-  });
+  drawStamp(page, stamp, { x: RIGHT - stampWidth, y: stampY, width: stampWidth, height: 110 });
   page.drawLine({
     start: { x: RIGHT - 180, y: stampY - 10 },
     end: { x: RIGHT, y: stampY - 10 },
     thickness: 0.5,
     color: BLACK,
   });
-  page.drawText(`${COMPANY.directorName}, ${COMPANY.directorTitle}`, {
+  page.drawText(`${company.directorName}, ${company.directorTitle}`, {
     x: RIGHT - 180,
     y: stampY - 24,
     size: 9,

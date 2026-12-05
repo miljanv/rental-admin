@@ -1,5 +1,5 @@
 import {
-  COMPANY,
+  COMPANY_COUNTRY,
   DEFAULT_DRIVER_DUTIES,
   defaultMaRegisteredAt,
   generateEmploymentContractSchema,
@@ -28,7 +28,8 @@ export const emptyEmploymentContractForm = (driver: DriverDto): EmploymentContra
   transportAllowance: 2296.5,
   mealAllowance: 500,
   holidayAllowance: 500,
-  workplace: `${COMPANY.city}, ${COMPANY.streetAddress}`,
+  // Filled from the firm profile once it loads (see useFillCompanyDefaults).
+  workplace: '',
   municipality: driver.residencePlace,
   residenceStreet: driver.residenceAddress ?? '',
   trialPeriodDays: 5,
@@ -60,17 +61,18 @@ export const emptyMaForm = (
     municipality: driver.residencePlace,
     residenceStreet: driver.residenceAddress ?? '',
     apartment: '',
-    citizenship: COMPANY.country,
+    citizenship: COMPANY_COUNTRY,
     insuranceStartDate: localTodayIso(),
     occupation: driver.jobTitle,
     qualification: driver.educationLevel,
     weeklyHours: 40,
     insuranceBasis: '101',
     employmentKind: 'PERMANENT',
-    workplace: COMPANY.city,
-    companyRegistrationNumber: COMPANY.registrationNumber,
+    // Firm fields are filled from the firm profile once it loads.
+    workplace: '',
+    companyRegistrationNumber: '',
     activityCode: '',
-    activity: COMPANY.activity,
+    activity: '',
     registrationType: MA_REGISTRATION_TYPE,
     documentNumber: options?.nextDocumentNumber ?? '',
     registeredAt: signedAt ? defaultMaRegisteredAt(signedAt) : `${localTodayIso()}T09:15`,
@@ -94,3 +96,9 @@ export const maFormValues = (
     registeredAt: previous?.registeredAt || defaults.registeredAt,
   };
 };
+
+/** Where a new employee works, from the firm profile: "Novi Sad, Bulevar oslobođenja 100". */
+export const companyWorkplace = (company: {
+  city: string | null;
+  address: string | null;
+}): string => [company.city, company.address].filter(Boolean).join(', ');

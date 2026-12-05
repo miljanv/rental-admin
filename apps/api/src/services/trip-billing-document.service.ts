@@ -11,6 +11,7 @@ import { notFound } from '../utils/app-error';
 import { toTripBillingDocumentDto, type TripBillingDocumentRecord } from '../utils/trip-billing-document-mapper';
 import { logger } from '../utils/logger';
 import { recordAuditEvent } from './audit.service';
+import { loadCompanyIdentity } from './company-profile.service';
 import { buildTripBillingDocumentPdf } from './pdf/trip-billing-document-pdf';
 import * as fileService from './file.service';
 
@@ -74,6 +75,7 @@ export const generateTripBillingDocument = async (
   type: TripBillingDocumentType,
 ): Promise<GeneratedTripBillingDocumentResult> => {
   const trip = await loadTrip(tripId);
+  const company = await loadCompanyIdentity();
   const existing = await prisma.tripBillingDocument.findFirst({ where: { tripId, type } });
 
   const issuedAt = new Date();
@@ -84,6 +86,7 @@ export const generateTripBillingDocument = async (
   const clientTaxId = trip.partner ? (trip.partner.pib ?? trip.partner.personalId) : null;
 
   const body = await buildTripBillingDocumentPdf({
+    company,
     type,
     documentNumber,
     issuedAt: toIsoDate(issuedAt),

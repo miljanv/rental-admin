@@ -1,15 +1,13 @@
-import {
-  COMPANY,
-  DOMESTIC_PER_DIEM_RATE_RSD,
-  FOREIGN_PER_DIEM_RATE_EUR,
-} from '@rental-admin/shared';
+import { DOMESTIC_PER_DIEM_RATE_RSD, FOREIGN_PER_DIEM_RATE_EUR } from '@rental-admin/shared';
 import { rgb } from 'pdf-lib';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { driverFullName, formatSerbianDate, formatSerbianMoney } from './format';
 import { createPdf, toBuffer } from './overlay';
 
 interface TravelDecisionPdfInput {
+  company: CompanyIdentity;
   driver: DriverRecord;
   trip: {
     departureDate: Date;
@@ -59,6 +57,7 @@ const wrap = (
 };
 
 export const buildTravelDecisionPdf = async (params: TravelDecisionPdfInput): Promise<Buffer> => {
+  const { company } = params;
   const { pdf, fonts } = await createPdf();
   const page = pdf.addPage([PAGE_W, PAGE_H]);
   const maxWidth = PAGE_W - MARGIN * 2;
@@ -108,7 +107,7 @@ export const buildTravelDecisionPdf = async (params: TravelDecisionPdfInput): Pr
   );
 
   drawParagraph(
-    `Po odluci direktora ${COMPANY.legalName}, ${COMPANY.directorName}, upućuje se zaposleni ${name} na službeno putovanje u ${country}, dana ${departure} godine sa povratkom ${returnDate} godine. Cilj putovanja je ${params.driver.jobTitle.toUpperCase()}. Relacija: ${params.trip.origin} – ${params.trip.destination}.`,
+    `Po odluci direktora ${company.legalName}, ${company.directorName}, upućuje se zaposleni ${name} na službeno putovanje u ${country}, dana ${departure} godine sa povratkom ${returnDate} godine. Cilj putovanja je ${params.driver.jobTitle.toUpperCase()}. Relacija: ${params.trip.origin} – ${params.trip.destination}.`,
   );
 
   if (params.isDomestic) {
@@ -122,19 +121,19 @@ export const buildTravelDecisionPdf = async (params: TravelDecisionPdfInput): Pr
   }
 
   drawParagraph(
-    `Troškovi za službeno putovanje padaju na teret ${COMPANY.legalName} iz ${COMPANY.city} uz prilaganje računa upućenog radnika na službeno putovanje.`,
+    `Troškovi za službeno putovanje padaju na teret ${company.legalName} iz ${company.city} uz prilaganje računa upućenog radnika na službeno putovanje.`,
   );
 
   y -= 24;
-  page.drawText(COMPANY.legalName, {
-    x: PAGE_W - MARGIN - fonts.sans.widthOfTextAtSize(COMPANY.legalName, 11),
+  page.drawText(company.legalName, {
+    x: PAGE_W - MARGIN - fonts.sans.widthOfTextAtSize(company.legalName, 11),
     y,
     size: 11,
     font: fonts.sans,
     color: BLACK,
   });
   y -= 36;
-  const sign = `(Dir. ${COMPANY.directorName})`;
+  const sign = `(Dir. ${company.directorName})`;
   page.drawText(sign, {
     x: PAGE_W - MARGIN - fonts.sans.widthOfTextAtSize(sign, 10),
     y,
@@ -145,11 +144,11 @@ export const buildTravelDecisionPdf = async (params: TravelDecisionPdfInput): Pr
 
   y = 72;
   page.drawText(
-    `${COMPANY.legalName}, ${COMPANY.country}, ${COMPANY.postalCode} ${COMPANY.city}, ${COMPANY.streetAddressShort}`,
+    `${company.legalName}, ${company.country}, ${company.postalCode} ${company.city}, ${company.streetAddress}`,
     { x: MARGIN, y, size: 8, font: fonts.sans, color: BLACK },
   );
   y -= 12;
-  page.drawText(`PIB: ${COMPANY.pib}, Matični broj: ${COMPANY.registrationNumber}`, {
+  page.drawText(`PIB: ${company.pib}, Matični broj: ${company.registrationNumber}`, {
     x: MARGIN,
     y,
     size: 8,

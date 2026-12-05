@@ -1,5 +1,4 @@
 import {
-  COMPANY,
   PARTNER_TYPE_LABELS,
   computeAdvanceAmount,
   computeRemainderAmount,
@@ -12,10 +11,12 @@ import { rgb, type PDFFont } from 'pdf-lib';
 import type { ContractRecord } from '../../utils/contract-mapper';
 import type { DriverRecord } from '../../utils/driver-mapper';
 import type { VehicleRecord } from '../../utils/vehicle-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { formatSerbianDate, formatSerbianMoney } from './format';
-import { createPdf, embedCompanyStamp, toBuffer, wrapLines } from './overlay';
+import { createPdf, drawStamp, embedCompanyStamp, toBuffer, wrapLines } from './overlay';
 
 interface PassengerTransportContractPdfInput {
+  company: CompanyIdentity;
   contract: ContractRecord;
   vehicle: VehicleRecord | null;
   driver: DriverRecord | null;
@@ -44,9 +45,9 @@ const isoDate = (value: Date): string => value.toISOString();
 export const buildPassengerTransportContractPdf = async (
   params: PassengerTransportContractPdfInput,
 ): Promise<Buffer> => {
-  const { contract, vehicle, driver } = params;
+  const { company, contract, vehicle, driver } = params;
   const { pdf, fonts } = await createPdf();
-  const stamp = await embedCompanyStamp(pdf);
+  const stamp = await embedCompanyStamp(pdf, company.stamp);
   const { serif: body, serifBold: bold, serifBoldItalic: boldItalic } = fonts;
 
   let page = pdf.addPage([PAGE_W, PAGE_H]);
@@ -116,14 +117,14 @@ export const buildPassengerTransportContractPdf = async (
 
   // --- Preamble ---
   paragraph(
-    `zaključen dana ${formatSerbianDate(isoDate(contract.conclusionDate))} u ${COMPANY.city}, između:`,
+    `zaključen dana ${formatSerbianDate(isoDate(contract.conclusionDate))} u ${company.city}, između:`,
   );
   gap(8);
 
   const carrierLine =
-    `${COMPANY.legalName}, ${COMPANY.streetAddress}, ${COMPANY.postalCode} ${COMPANY.city}, ` +
-    `PIB: ${COMPANY.pib}, matični broj: ${COMPANY.registrationNumber}, koga zastupa ${COMPANY.directorName}, ` +
-    `${COMPANY.directorTitle} (u daljem tekstu: Prevoznik)`;
+    `${company.legalName}, ${company.streetAddress}, ${company.postalCode} ${company.city}, ` +
+    `PIB: ${company.pib}, matični broj: ${company.registrationNumber}, koga zastupa ${company.directorName}, ` +
+    `${company.directorTitle} (u daljem tekstu: Prevoznik)`;
   paragraph(`1. ${carrierLine}`, bold);
   gap(4);
   paragraph('i');
@@ -216,7 +217,7 @@ export const buildPassengerTransportContractPdf = async (
   heading('Rešavanje sporova');
   paragraph(
     `Sve eventualne sporove povodom ovog ugovora Ugovorne strane će pokušati da reše sporazumno, a ` +
-      `ukoliko u tome ne uspeju, ugovara se nadležnost stvarno nadležnog suda u ${COMPANY.city}.`,
+      `ukoliko u tome ne uspeju, ugovara se nadležnost stvarno nadležnog suda u ${company.city}.`,
   );
 
   if (contract.notes) {
@@ -234,7 +235,7 @@ export const buildPassengerTransportContractPdf = async (
   ensure(150);
   gap(28);
   text(
-    `U ${COMPANY.city}, ${formatSerbianDate(isoDate(contract.conclusionDate))}`,
+    `U ${company.city}, ${formatSerbianDate(isoDate(contract.conclusionDate))}`,
     LEFT,
     BODY_SIZE,
     body,
@@ -250,12 +251,12 @@ export const buildPassengerTransportContractPdf = async (
   line(LEFT + 280, LEFT + 480, signatureLineY);
   advance(12);
 
-  text(`${COMPANY.directorName}, ${COMPANY.directorTitle}`, LEFT, 9, body);
+  text(`${company.directorName}, ${company.directorTitle}`, LEFT, 9, body);
   text(clientName, LEFT + 280, 9, body);
   advance(10);
   text('(M.P.)', LEFT, 9, body);
 
-  page.drawImage(stamp, { x: LEFT + 6, y: signatureLineY - 22, width: 150, height: 135 });
+  drawStamp(page, stamp, { x: LEFT + 6, y: signatureLineY - 22, width: 150, height: 135 });
 
   return toBuffer(pdf);
 };

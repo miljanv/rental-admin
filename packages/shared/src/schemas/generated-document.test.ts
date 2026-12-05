@@ -45,7 +45,7 @@ describe('generateEmploymentContractSchema', () => {
 });
 
 describe('generateMaFormSchema', () => {
-  it('fills citizenship and activity defaults', () => {
+  it('fills the citizenship default', () => {
     const result = generateMaFormSchema.safeParse({
       gender: 'MALE',
       parentName: 'Petar',
@@ -58,6 +58,7 @@ describe('generateMaFormSchema', () => {
       workplace: 'Novi Sad',
       companyRegistrationNumber: '12345678',
       activityCode: '4931',
+      activity: 'Prevoz putnika',
       documentNumber: '12',
       registeredAt: '2026-06-16T09:15',
     });

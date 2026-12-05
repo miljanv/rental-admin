@@ -35,6 +35,7 @@ const report = buildFinanceReport(
 );
 
 const document = buildFinanceExportDocument({
+  companyName: 'PREVOZ DOO',
   report,
   truncated: false,
   query: {},

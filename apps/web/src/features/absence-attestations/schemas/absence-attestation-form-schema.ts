@@ -1,5 +1,4 @@
 import {
-  COMPANY,
   generateAbsenceAttestationSchema,
   type GenerateAbsenceAttestationInput,
 } from '@rental-admin/shared';
@@ -17,7 +16,8 @@ export const EMPTY_ABSENCE_FORM: AbsenceAttestationFormValues = {
   periodTo: localDateTime('16:00'),
   reason: 'LEAVE_OR_REST',
   otherReason: '',
-  place: COMPANY.city,
+  // Filled with the firm's city once the firm profile loads.
+  place: '',
   issuedAt: localTodayIso(),
   startedWorkAt: '',
   contractSignedAt: '',

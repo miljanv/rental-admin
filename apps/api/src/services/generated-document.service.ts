@@ -9,6 +9,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { notFound } from '../utils/app-error';
 import { toDriverDocumentDto, type DriverDocumentRecord } from '../utils/driver-document-mapper';
 import { logger } from '../utils/logger';
+import { loadCompanyIdentity } from './company-profile.service';
 import { buildEmploymentContractPdf } from './pdf/employment-contract-pdf';
 import { driverFullName, formatSerbianDate } from './pdf/format';
 import { buildMaFormPdf } from './pdf/ma-form-pdf';
@@ -125,7 +126,11 @@ export const generateEmploymentContract = async (
   input: GenerateEmploymentContractRequest,
 ): Promise<GeneratedDriverDocumentResult> => {
   const driver = await loadDriver(driverId);
-  const body = await buildEmploymentContractPdf({ driver, input });
+  const body = await buildEmploymentContractPdf({
+    company: await loadCompanyIdentity(),
+    driver,
+    input,
+  });
   const nominal = isNominal(driver.employmentType);
   const namePrefix = nominal ? 'Fiktivni ugovor o radu' : 'Ugovor o radu';
 
@@ -148,7 +153,7 @@ export const generateMaForm = async (
   input: GenerateMaFormRequest,
 ): Promise<GeneratedDriverDocumentResult> => {
   const driver = await loadDriver(driverId);
-  const body = await buildMaFormPdf({ driver, input });
+  const body = await buildMaFormPdf({ company: await loadCompanyIdentity(), driver, input });
   const nominal = isNominal(driver.employmentType);
   const namePrefix = nominal ? 'Fiktivni obrazac MA' : 'Obrazac MA';
 

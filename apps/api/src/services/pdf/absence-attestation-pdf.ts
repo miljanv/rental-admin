@@ -1,15 +1,13 @@
-import {
-  COMPANY,
-  type AbsenceReason,
-  type GenerateAbsenceAttestationRequest,
-} from '@rental-admin/shared';
+import { type AbsenceReason, type GenerateAbsenceAttestationRequest } from '@rental-admin/shared';
 import { rgb, type PDFFont } from 'pdf-lib';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { driverFullName, formatAetrDateTime, formatSerbianDate } from './format';
-import { createPdf, embedCompanyStamp, toBuffer } from './overlay';
+import { createPdf, drawStamp, embedCompanyStamp, toBuffer } from './overlay';
 
 interface AbsenceAttestationPdfInput {
+  company: CompanyIdentity;
   driver: DriverRecord;
   input: GenerateAbsenceAttestationRequest;
 }
@@ -75,10 +73,10 @@ const wrapLines = (value: string, used: PDFFont, size: number, maxWidth: number)
 export const buildAbsenceAttestationPdf = async (
   params: AbsenceAttestationPdfInput,
 ): Promise<Buffer> => {
-  const { driver, input } = params;
+  const { company, driver, input } = params;
   const { pdf, fonts } = await createPdf();
   const page = pdf.addPage([PAGE_W, PAGE_H]);
-  const stamp = await embedCompanyStamp(pdf);
+  const stamp = await embedCompanyStamp(pdf, company.stamp);
   const name = driverFullName(driver);
   const { serif: font, serifBold: bold, serifItalic: italic, serifBoldItalic: boldItalic } = fonts;
 
@@ -207,15 +205,15 @@ export const buildAbsenceAttestationPdf = async (
   text('Part to be filled in by the undertaking / Popunjava prevoznik:', NUM_X, y, BODY, bold);
   line();
 
-  field('1.', 'Name of the undertaking / Naziv preduzeća / preduzetnika:', COMPANY.legalName);
+  field('1.', 'Name of the undertaking / Naziv preduzeća / preduzetnika:', company.legalName);
   field(
     '2.',
     'Street address, postal code, city / Ulica, poštanski broj, grad:',
-    `${COMPANY.streetAddressShort}, ${COMPANY.postalCode} ${COMPANY.city}, Srbija`,
+    `${company.streetAddress}, ${company.postalCode} ${company.city}, Srbija`,
   );
   line(10);
 
-  const country = `Country / Država: ${COMPANY.countryEn}/ ${COMPANY.country}`;
+  const country = `Country / Država: ${company.countryEn}/ ${company.country}`;
   const countryWidth = font.widthOfTextAtSize(country, BODY) + 14;
   const countryX = (PAGE_W - countryWidth) / 2;
   page.drawRectangle({
@@ -230,19 +228,15 @@ export const buildAbsenceAttestationPdf = async (
   line();
   line(12);
 
-  field(
-    '3.',
-    'Telephone number (including international prefix) / Broj telefona:',
-    COMPANY.phoneIntl,
-  );
-  field('4.', 'Fax number (including international prefix) / Broj faxa:', COMPANY.phoneIntl);
-  field('5.', 'Adresse courier electronique / Adresa elektronske pošte:', COMPANY.email);
+  field('3.', 'Telephone number (including international prefix) / Broj telefona:', company.phone);
+  field('4.', 'Fax number (including international prefix) / Broj faxa:', company.phone);
+  field('5.', 'Adresse courier electronique / Adresa elektronske pošte:', company.email);
 
   text('I, the undersigned / Ja dole potpisani:', TEXT_X, y, BODY, bold);
   line();
 
-  field('6.', 'Name and first name / Ime i prezime:', COMPANY.directorName);
-  field('7.', 'Position in the undertaking / na random mestu u preduzeću:', COMPANY.directorTitle);
+  field('6.', 'Name and first name / Ime i prezime:', company.directorName);
+  field('7.', 'Position in the undertaking / na random mestu u preduzeću:', company.directorTitle);
 
   text('declare that the driver / izjavljujem da je vozač:', TEXT_X, y, BODY, bold);
   line();
@@ -323,7 +317,7 @@ export const buildAbsenceAttestationPdf = async (
   line();
   text('Signature / Potpis:', TEXT_X, y, BODY, font);
 
-  page.drawImage(stamp, { x: 392, y: BOX_BOTTOM - 10, width: 132, height: 118 });
+  drawStamp(page, stamp, { x: 392, y: BOX_BOTTOM - 10, width: 132, height: 118 });
 
   const confirm =
     '21.  I, the driver, confirm that i have not been driving a vehicle falling under the scope of Regulation (EC) 561/2006 or AETR during the period mentioned above / Ja, vozač, potvrđujem da nisam upravljao vozilom iz oblasti AETR-a tokom gore pomenutog vremena.';

@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useFillCompanyDefaults } from '@/features/company-profile/hooks/use-fill-company-defaults';
 import { useGenerateMaForm } from '@/features/driver-documents/hooks/use-generate-ma-form';
 import {
   maFormSchema,
@@ -75,6 +76,16 @@ export function GenerateMaForm({
     defaultValues: maFormValues(driver, existing, { contractSignedAt, nextDocumentNumber }),
   });
   const errors = form.formState.errors;
+
+  useFillCompanyDefaults((company) => {
+    const fill = (name: 'workplace' | 'companyRegistrationNumber' | 'activity', value: string) => {
+      if (value && !form.getValues(name)) form.setValue(name, value);
+    };
+
+    fill('workplace', company.city ?? '');
+    fill('companyRegistrationNumber', company.registrationNumber ?? '');
+    fill('activity', company.activity ?? '');
+  });
 
   const onSubmit = form.handleSubmit(async (values) => {
     await mutation.mutateAsync(values);

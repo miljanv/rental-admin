@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { COMPANY } from '../company';
+import { COMPANY_COUNTRY } from '../company';
 import { JOB_TITLE_MAX_LENGTH } from '../types/driver';
 import { GENDERS, MA_EMPLOYMENT_KINDS, MA_REGISTRATION_TYPE } from '../types/generated-document';
 import { isoDateTimeLocalSchema } from './absence-attestation';
@@ -85,7 +85,7 @@ export const generateMaFormSchema = z.object({
   municipality: requiredText('Opština prebivališta', 80),
   residenceStreet: requiredText('Ulica i broj', 120),
   apartment: optionalText(40),
-  citizenship: requiredText('Državljanstvo', 80).default(COMPANY.country),
+  citizenship: requiredText('Državljanstvo', 80).default(COMPANY_COUNTRY),
   insuranceStartDate: isoDateSchema,
   occupation: requiredText('Zanimanje', JOB_TITLE_MAX_LENGTH),
   qualification: requiredText('Kvalifikacija', 80),
@@ -95,7 +95,7 @@ export const generateMaFormSchema = z.object({
   workplace: requiredText('Mesto rada', 160),
   companyRegistrationNumber: requiredText('Matični broj', 20),
   activityCode: requiredText('Šifra delatnosti', 20),
-  activity: requiredText('Delatnost', 120).default(COMPANY.activity),
+  activity: requiredText('Delatnost', 120),
   registrationType: z.literal(MA_REGISTRATION_TYPE).default(MA_REGISTRATION_TYPE),
   documentNumber: requiredText('Delovodni broj', 80),
   registeredAt: isoDateTimeLocalSchema,

@@ -39,7 +39,7 @@ const transliterate = (value: string): string =>
     .toUpperCase()
     .replace(/[А-ЯЂЈЉЊЋЏ]/g, (letter) => cyrillic[letter] ?? letter);
 
-/** Legal-form words a bank may add or drop: "RENTAL TRAVEL", "… DOO", "… D.O.O.". */
+/** Legal-form words a bank may add or drop: "PREVOZ", "… DOO", "… D.O.O.". */
 const LEGAL_FORMS = new Set(['DOO', 'AD', 'PR', 'SZR', 'STR', 'SUR', 'OD', 'KD', 'DOOEL']);
 
 export const normalizeStatementName = (value: string): string => {

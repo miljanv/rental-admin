@@ -1,14 +1,15 @@
 import {
-  COMPANY,
   DEFAULT_DRIVER_DUTIES,
   type GenerateEmploymentContractRequest,
 } from '@rental-admin/shared';
 import { rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { driverFullName, formatSerbianDate, formatSerbianMoney } from './format';
 import {
   createPdf,
+  drawStamp,
   drawUnderline,
   embedCompanyStamp,
   fromTop,
@@ -18,6 +19,7 @@ import {
 } from './overlay';
 
 interface EmploymentContractPdfInput {
+  company: CompanyIdentity;
   driver: DriverRecord;
   input: GenerateEmploymentContractRequest;
 }
@@ -50,11 +52,11 @@ const caption = (page: PDFPage, text: string, x: number, y1: number, font: PDFFo
 export const buildEmploymentContractPdf = async (
   params: EmploymentContractPdfInput,
 ): Promise<Buffer> => {
-  const { driver, input } = params;
+  const { company, driver, input } = params;
   const { pdf, fonts } = await createPdf();
   const page1 = pdf.addPage([595.3, 841.89]);
   const page2 = pdf.addPage([595.3, 841.89]);
-  const stamp = await embedCompanyStamp(pdf);
+  const stamp = await embedCompanyStamp(pdf, company.stamp);
   const name = driverFullName(driver);
   const isFixedTerm = input.employmentContractType === 'FIXED_TERM';
   const title = isFixedTerm
@@ -79,7 +81,7 @@ export const buildEmploymentContractPdf = async (
     size: 14,
   });
 
-  const employer = `„${COMPANY.legalName} “  ${COMPANY.streetAddress}, PIB: ${COMPANY.pib}`;
+  const employer = `„${company.legalName} “  ${company.streetAddress}, PIB: ${company.pib}`;
   draw(page1, employer, 146.6, bold);
   drawUnderline(page1, 65, 294, 146.05);
   drawUnderline(page1, 338, 530.5, 146.05);
@@ -160,7 +162,7 @@ export const buildEmploymentContractPdf = async (
   drawStaticArticlesPage1(page1, body, input);
 
   drawStaticArticlesPage2(page2, body, formatSerbianDate(input.signedAt));
-  page2.drawImage(stamp, { x: 321, y: 122, width: 190, height: 170 });
+  drawStamp(page2, stamp, { x: 321, y: 122, width: 190, height: 170 });
 
   return toBuffer(pdf);
 };

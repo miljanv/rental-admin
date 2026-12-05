@@ -1,7 +1,6 @@
 import {
   averageMonthlyEarnings,
   buildTravelHoursBreakdown,
-  COMPANY,
   DOMESTIC_PER_DIEM_RATE_RSD,
   FOREIGN_PER_DIEM_RATE_EUR,
   isDomesticCountry,
@@ -23,6 +22,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { badRequest, notFound } from '../utils/app-error';
 import type { XlsxCell, XlsxSheet } from '../utils/xlsx';
 import { buildXlsx } from '../utils/xlsx';
+import { loadCompanyIdentity, type CompanyIdentity } from './company-profile.service';
 import { driverFullName, formatSerbianDate, formatSerbianMoney } from './pdf/format';
 import { buildTravelDecisionPdf } from './pdf/travel-decision-pdf';
 
@@ -454,6 +454,7 @@ const hoursLabel = (hours: number): string => {
 };
 
 const buildOrderSheet = (params: {
+  company: CompanyIdentity;
   driverName: string;
   jobTitle: string;
   country: string;
@@ -468,9 +469,9 @@ const buildOrderSheet = (params: {
 }): XlsxSheet => ({
   name: params.documentNumber || 'Nalog',
   rows: [
-    [COMPANY.legalName],
-    [COMPANY.streetAddressShort.toUpperCase()],
-    [COMPANY.city.toUpperCase()],
+    [params.company.legalName],
+    [params.company.streetAddress.toUpperCase()],
+    [params.company.city.toUpperCase()],
     [],
     [null, null, null, null, 'N  A  L  O  G'],
     [null, null, null, params.isDomestic ? 'ZA SLUŽBENI PUT U ZEMLJI' : 'ZA SLUŽBENI PUT U INOSTRANSTVO'],
@@ -550,12 +551,13 @@ const buildOrderSheet = (params: {
     [],
     [],
     [],
-    [null, null, null, `U ${COMPANY.city}`, null, null, null, null, '___________________________'],
+    [null, null, null, `U ${params.company.city}`, null, null, null, null, '___________________________'],
     [null, null, null, null, null, null, null, null, 'Nalogodavac-ovlašćeno lice'],
   ],
 });
 
 const buildSettlementSheet = (params: {
+  company: CompanyIdentity;
   driverName: string;
   vehicleLabel: string;
   documentNumber: string;
@@ -641,7 +643,7 @@ const buildSettlementSheet = (params: {
       [`UKUPAN IZNOS RSD DNEVNICE:`, null, params.breakdown.domesticAmountRsd, 'dinara'],
       [`UKUPAN IZNOS INO DNEVNICE:`, null, params.breakdown.foreignAmountEur, 'eura'],
       [],
-      [`U ${COMPANY.city}`, null, null, `${params.year}. godine`],
+      [`U ${params.company.city}`, null, null, `${params.year}. godine`],
       [],
       [
         'Pravilo sati: 0–6h = 0 dnevnica, 6–12h = 0,5 dnevnica, 12–24h = 1 dnevnica (posebno za zemlju i inostranstvo).',
@@ -658,6 +660,7 @@ export const generateTravelDecision = async (
   input: GenerateDriverPerDiemDocumentRequest,
 ): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> => {
   const assignment = await loadTripForDriver(driverId, input.tripId);
+  const company = await loadCompanyIdentity();
   const trip = assignment.trip;
   const domestic = isDomesticCountry(trip.country);
   const documentNumber = input.documentNumber ?? '1';
@@ -675,6 +678,7 @@ export const generateTravelDecision = async (
   });
 
   const buffer = await buildTravelDecisionPdf({
+    company,
     driver: assignment.driver,
     trip,
     documentNumber,
@@ -695,6 +699,7 @@ export const generateTravelOrder = async (
   input: GenerateDriverPerDiemDocumentRequest,
 ): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> => {
   const assignment = await loadTripForDriver(driverId, input.tripId);
+  const company = await loadCompanyIdentity();
   const trip = assignment.trip;
   const documentNumber = input.documentNumber ?? '1';
   const year = trip.departureDate.toISOString().slice(0, 4);
@@ -713,6 +718,7 @@ export const generateTravelOrder = async (
 
   const buffer = buildXlsx([
     buildOrderSheet({
+      company,
       driverName: driverFullName(assignment.driver).toUpperCase(),
       jobTitle: assignment.driver.jobTitle,
       country: trip.country?.toUpperCase() ?? 'SRBIJA',
@@ -739,6 +745,7 @@ export const generateTravelSettlement = async (
   input: GenerateDriverPerDiemDocumentRequest,
 ): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> => {
   const assignment = await loadTripForDriver(driverId, input.tripId);
+  const company = await loadCompanyIdentity();
   const trip = assignment.trip;
   const documentNumber = input.documentNumber ?? '1';
   const year = trip.departureDate.toISOString().slice(0, 4);
@@ -764,6 +771,7 @@ export const generateTravelSettlement = async (
 
   const buffer = buildXlsx([
     buildSettlementSheet({
+      company,
       driverName: driverFullName(assignment.driver),
       vehicleLabel: plate,
       documentNumber,

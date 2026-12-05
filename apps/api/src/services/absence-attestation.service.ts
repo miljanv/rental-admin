@@ -11,6 +11,7 @@ import {
   type AbsenceAttestationRecord,
 } from '../utils/absence-attestation-mapper';
 import { logger } from '../utils/logger';
+import { loadCompanyIdentity } from './company-profile.service';
 import { buildAbsenceAttestationPdf } from './pdf/absence-attestation-pdf';
 import { driverFullName, formatSerbianDate, parseDateTimeLocal } from './pdf/format';
 import * as fileService from './file.service';
@@ -46,7 +47,11 @@ export const generateAbsenceAttestation = async (
   input: GenerateAbsenceAttestationRequest,
 ): Promise<GeneratedAbsenceAttestationResult> => {
   const driver = await loadDriver(driverId);
-  const body = await buildAbsenceAttestationPdf({ driver, input });
+  const body = await buildAbsenceAttestationPdf({
+    company: await loadCompanyIdentity(),
+    driver,
+    input,
+  });
   const originalName = `Potvrda o odsustvu ${driverFullName(driver)} ${formatSerbianDate(input.periodFrom)}.pdf`;
   const file = await fileService.storeGeneratedPdf({ originalName, body });
 

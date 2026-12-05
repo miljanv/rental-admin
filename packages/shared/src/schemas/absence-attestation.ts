@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { ABSENCE_REASONS } from '../types/absence-attestation';
-import { COMPANY } from '../company';
 import { driverIdSchema, isoDateSchema } from './driver';
 
 export const absenceReasonSchema = z.enum(ABSENCE_REASONS);
@@ -47,7 +46,7 @@ export const generateAbsenceAttestationSchema = z
     periodTo: isoDateTimeLocalSchema,
     reason: absenceReasonSchema,
     otherReason: optionalText(200),
-    place: requiredText('Mesto', 80).default(COMPANY.city),
+    place: requiredText('Mesto', 80),
     issuedAt: isoDateSchema,
     startedWorkAt: isoDateSchema,
     contractSignedAt: isoDateSchema,

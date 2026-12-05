@@ -65,6 +65,7 @@ import {
   buildFinanceExportDocument,
   financeExportSheets,
 } from './finance-export-document';
+import { getCompanyDisplayName } from './company-profile.service';
 import { buildFinanceReportPdf } from './pdf/finance-report-pdf';
 import {
   listVatReturnsByMonth,
@@ -3011,6 +3012,7 @@ export const exportFinanceReport = async (
   });
 
   const document = buildFinanceExportDocument({
+    companyName: await getCompanyDisplayName(),
     report,
     transactions: ledgerRecords.map((record) => toTransactionDto(record)),
     advances: await listUnsettledAdvances({ supplier: filters.supplier }),

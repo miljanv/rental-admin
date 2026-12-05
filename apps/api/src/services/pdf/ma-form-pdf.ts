@@ -1,29 +1,21 @@
 import fs from 'node:fs';
 
-import { COMPANY, MA_REGISTRATION_TYPE, type GenerateMaFormRequest } from '@rental-admin/shared';
+import { MA_REGISTRATION_TYPE, type GenerateMaFormRequest } from '@rental-admin/shared';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { FONT_PATHS } from './fonts';
 import { formatSlashDate, formatSlashDateTime, splitStreetAndNumber } from './format';
 import { loadTemplate, toBuffer } from './overlay';
 
 interface MaFormPdfInput {
+  company: CompanyIdentity;
   driver: DriverRecord;
   input: GenerateMaFormRequest;
 }
 
 const MA_INSURANCE_BASIS_101 =
   '101 - ЗАПОСЛЕНИ У ПРИВРЕДНОМ ДРУШТВУ, ДРУГОМ ПРАВНОМ ЛИЦУ, КОД ПРЕДУЗЕТНИКА, ЦИВИЛНА ЛИЦА НА СЛУЖБИ У ВОЈСЦИ';
-
-const MA_COMPANY = {
-  name: 'ПРИВРЕДНО ДРУШТВО ЗА САОБРАЋАЈ И УСЛУГЕ РЕНТАЛ ТРАВЕЛ ДОО НОВИ САД',
-  municipality: 'НОВИ САД',
-  city: 'НОВИ САД',
-  street: 'МОРНАРСКА',
-  number: '57',
-  ptt: '21107',
-  director: 'СТЕФАН ДУРАКОВИЋ',
-} as const;
 
 const toUpper = (value: string): string => value.trim().toLocaleUpperCase('sr-RS');
 
@@ -46,7 +38,7 @@ const maInsuranceBasis = (value: string): string =>
   value.trim() === '101' ? MA_INSURANCE_BASIS_101 : value.trim();
 
 export const buildMaFormPdf = async (params: MaFormPdfInput): Promise<Buffer> => {
-  const { driver, input } = params;
+  const { company, driver, input } = params;
   const pdf = await loadTemplate('maForm');
   const font = await pdf.embedFont(fs.readFileSync(FONT_PATHS.sansRegular), { subset: false });
   const form = pdf.getForm();
@@ -85,20 +77,21 @@ export const buildMaFormPdf = async (params: MaFormPdfInput): Promise<Buffer> =>
   set('VRSTA_ZAPOSLENJA', maEmploymentKind(input.employmentKind));
   set('ZAPOSLEN_KOD_VISE', 'не');
   set('OSNOV_PRESTANKA', '-');
-  set('NAZIV_OBVEZNIKA', MA_COMPANY.name);
-  set('OBVEZNIK_OPSTINA', MA_COMPANY.municipality);
-  set('OBVEZNIK_MESTO', MA_COMPANY.city);
-  set('OBVEZNIK_ULICA', MA_COMPANY.street);
-  set('OBVEZNIK_BROJ', MA_COMPANY.number);
-  set('PTT_ADRESA_OBVEZNIKA', MA_COMPANY.ptt);
+  const companyStreet = splitStreetAndNumber(company.streetAddress);
+  set('NAZIV_OBVEZNIKA', toUpper(company.fullLegalName));
+  set('OBVEZNIK_OPSTINA', toUpper(company.municipality));
+  set('OBVEZNIK_MESTO', toUpper(company.city));
+  set('OBVEZNIK_ULICA', toUpper(companyStreet.street));
+  set('OBVEZNIK_BROJ', companyStreet.number);
+  set('PTT_ADRESA_OBVEZNIKA', company.postalCode);
   set('POS_JED_MESTO', toUpper(input.workplace));
   set('DELATNOST', input.activity);
   set('MB', input.companyRegistrationNumber);
-  set('PIB', COMPANY.pib);
-  set('EMAIL', COMPANY.email);
+  set('PIB', company.pib);
+  set('EMAIL', company.email);
   set('DATUM_PODNOSENJA', start);
   set('DATUM_PRIJAVE', start);
-  set('PRIJAVU_PRIMIO', MA_COMPANY.director);
+  set('PRIJAVU_PRIMIO', toUpper(company.directorName));
   set('TIP_REGISTRACIJE', MA_REGISTRATION_TYPE);
   set('REGISTRATIONFORMID', input.documentNumber);
   set('STATUSUPDATEDATETIME', formatSlashDateTime(input.registeredAt));

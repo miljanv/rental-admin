@@ -15,7 +15,7 @@ const record: DriverRecord = {
   drivingLicenseNumber: 'NS-123456',
   drivingLicenseCategory: 'D',
   licenseNumber: 'LIC-001',
-  phone: '0692084860',
+  phone: '0601234567',
   email: 'marko@example.com',
   jobTitle: 'Vozač',
   status: 'ACTIVE',

@@ -1,9 +1,10 @@
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 
-import { COMPANY, DEFAULT_DRIVER_DUTIES } from '@rental-admin/shared';
+import { COMPANY_COUNTRY, DEFAULT_DRIVER_DUTIES } from '@rental-admin/shared';
 
 import type { DriverRecord } from '../../utils/driver-mapper';
+import type { CompanyIdentity } from '../company-profile.service';
 import { buildAbsenceAttestationPdf } from './absence-attestation-pdf';
 import { buildEmploymentContractPdf } from './employment-contract-pdf';
 import { buildMaFormPdf } from './ma-form-pdf';
@@ -30,6 +31,31 @@ const driver: DriverRecord = {
   updatedAt: new Date('2026-08-14T10:00:00.000Z'),
 };
 
+/** 1×1 PNG, enough to prove an uploaded stamp is embedded and scaled. */
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+const company: CompanyIdentity = {
+  legalName: 'PREVOZ TEST DOO',
+  fullLegalName: 'PRIVREDNO DRUŠTVO PREVOZ TEST DOO NOVI SAD',
+  streetAddress: 'Bulevar oslobođenja 100',
+  postalCode: '21000',
+  city: 'Novi Sad',
+  municipality: 'Novi Sad',
+  country: COMPANY_COUNTRY,
+  countryEn: 'Republic of Serbia',
+  pib: '100000001',
+  registrationNumber: '20000001',
+  phone: '021 000 000',
+  email: 'kontakt@prevoz.test',
+  directorName: 'Petar Petrović',
+  directorTitle: 'direktor',
+  activity: 'Prevoz putnika',
+  stamp: { bytes: TINY_PNG, mimeType: 'image/png' },
+};
+
 const isPdf = async (buffer: Buffer, pages: number): Promise<void> => {
   expect(buffer.subarray(0, 5).toString('latin1')).toBe('%PDF-');
   expect(buffer.length).toBeGreaterThan(20_000);
@@ -40,6 +66,7 @@ const isPdf = async (buffer: Buffer, pages: number): Promise<void> => {
 describe('generated PDFs', () => {
   it('builds an employment contract', async () => {
     const pdf = await buildEmploymentContractPdf({
+      company,
       driver,
       input: {
         employmentContractType: 'INDEFINITE',
@@ -50,7 +77,7 @@ describe('generated PDFs', () => {
         transportAllowance: 2296.5,
         mealAllowance: 500,
         holidayAllowance: 500,
-        workplace: `${COMPANY.city}, ${COMPANY.streetAddress}`,
+        workplace: `${company.city}, ${company.streetAddress}`,
         municipality: 'Novi Sad',
         residenceStreet: 'Devet Jugovića 50',
         trialPeriodDays: 5,
@@ -64,6 +91,7 @@ describe('generated PDFs', () => {
 
   it('builds an MA form', async () => {
     const pdf = await buildMaFormPdf({
+      company,
       driver,
       input: {
         gender: 'MALE',
@@ -71,17 +99,17 @@ describe('generated PDFs', () => {
         municipality: 'Novi Sad',
         residenceStreet: 'Devet Jugovića 50',
         apartment: null,
-        citizenship: COMPANY.country,
+        citizenship: COMPANY_COUNTRY,
         insuranceStartDate: '2026-06-16',
         occupation: driver.jobTitle,
         qualification: driver.educationLevel,
         weeklyHours: 40,
         insuranceBasis: '101',
         employmentKind: 'PERMANENT',
-        workplace: COMPANY.city,
+        workplace: company.city,
         companyRegistrationNumber: '12345678',
         activityCode: '4931',
-        activity: COMPANY.activity,
+        activity: company.activity,
         registrationType: 'PRIJAVA',
         documentNumber: '12',
         registeredAt: '2026-06-16T09:15',
@@ -93,13 +121,34 @@ describe('generated PDFs', () => {
 
   it('builds an AETR absence attestation', async () => {
     const pdf = await buildAbsenceAttestationPdf({
+      company,
       driver,
       input: {
         periodFrom: '2026-06-17T19:30',
         periodTo: '2026-06-20T10:00',
         reason: 'LEAVE_OR_REST',
         otherReason: null,
-        place: COMPANY.city,
+        place: company.city,
+        issuedAt: '2026-06-20',
+        startedWorkAt: '2026-04-03',
+        contractSignedAt: '2026-04-01',
+        passportNumber: null,
+      },
+    });
+
+    await isPdf(pdf, 1);
+  });
+
+  it('leaves the stamp off when the firm has not uploaded one', async () => {
+    const pdf = await buildAbsenceAttestationPdf({
+      company: { ...company, stamp: null },
+      driver,
+      input: {
+        periodFrom: '2026-06-17T19:30',
+        periodTo: '2026-06-20T10:00',
+        reason: 'LEAVE_OR_REST',
+        otherReason: null,
+        place: company.city,
         issuedAt: '2026-06-20',
         startedWorkAt: '2026-04-03',
         contractSignedAt: '2026-04-01',

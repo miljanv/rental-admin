@@ -223,6 +223,21 @@ model Organization {
   contactName        String?
   contactPhone       String?
   contactEmail       String?
+  /// Identity printed on the firm's documents (Podešavanja → Podaci firme). taxId,
+  /// registrationNumber and address above are shared with it.
+  legalName          String?
+  /// Full registered name (APR) for Obrazac M-A; falls back to legalName.
+  fullLegalName      String?
+  postalCode         String?
+  city               String?
+  municipality       String?
+  phone              String?
+  email              String?
+  directorName       String?
+  directorTitle      String?
+  activity           String?
+  /// FileObject id of the stamp image (PNG/JPEG) drawn on contracts and invoices.
+  stampFileId        String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

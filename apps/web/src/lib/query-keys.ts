@@ -308,6 +308,11 @@ export const queryKeys = {
     all: ['payment-cards'] as const,
     list: () => ['payment-cards', 'list'] as const,
   },
+  companyProfile: {
+    all: ['company-profile'] as const,
+    detail: () => ['company-profile', 'detail'] as const,
+    stampPreview: (fileId: string) => ['company-profile', 'stamp-preview', fileId] as const,
+  },
   driverPortal: {
     all: ['driver-portal'] as const,
     me: (token: string) => ['driver-portal', token, 'me'] as const,

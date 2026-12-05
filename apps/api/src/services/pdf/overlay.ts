@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 
+import type { CompanyIdentity } from '../company-profile.service';
 import { FONT_PATHS, TEMPLATE_PATHS, assertPdfAssetsExist } from './fonts';
 
 export interface PdfFonts {
@@ -43,8 +44,42 @@ export const embedFonts = async (pdf: PDFDocument): Promise<PdfFonts> => ({
   }),
 });
 
-export const embedCompanyStamp = async (pdf: PDFDocument) =>
-  pdf.embedPng(fs.readFileSync(TEMPLATE_PATHS.companyStamp));
+/** The issuing firm's stamp, or null when the firm has not uploaded one (it is then left off). */
+export const embedCompanyStamp = async (
+  pdf: PDFDocument,
+  stamp: CompanyIdentity['stamp'],
+): Promise<PDFImage | null> => {
+  if (!stamp) {
+    return null;
+  }
+
+  return stamp.mimeType === 'image/png' ? pdf.embedPng(stamp.bytes) : pdf.embedJpg(stamp.bytes);
+};
+
+/**
+ * Draws the stamp inside the given box, keeping the image's aspect ratio so an uploaded stamp
+ * of any shape is never stretched.
+ */
+export const drawStamp = (
+  page: PDFPage,
+  stamp: PDFImage | null,
+  box: { x: number; y: number; width: number; height: number },
+): void => {
+  if (!stamp) {
+    return;
+  }
+
+  const scale = Math.min(box.width / stamp.width, box.height / stamp.height);
+  const width = stamp.width * scale;
+  const height = stamp.height * scale;
+
+  page.drawImage(stamp, {
+    x: box.x + (box.width - width) / 2,
+    y: box.y + (box.height - height) / 2,
+    width,
+    height,
+  });
+};
 
 export const toBuffer = async (pdf: PDFDocument): Promise<Buffer> => Buffer.from(await pdf.save());
 

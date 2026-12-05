@@ -38,3 +38,4 @@ export * from './user-admin';
 export * from './finance-settlement';
 export * from './vat-return';
 export * from './workshop';
+export * from './company-profile';

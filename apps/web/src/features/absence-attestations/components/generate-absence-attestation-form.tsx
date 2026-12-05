@@ -30,6 +30,7 @@ import {
   absenceAttestationFormSchema,
   type AbsenceAttestationFormValues,
 } from '@/features/absence-attestations/schemas/absence-attestation-form-schema';
+import { useFillCompanyDefaults } from '@/features/company-profile/hooks/use-fill-company-defaults';
 import { useDriverDocuments } from '@/features/driver-documents/hooks/use-driver-documents';
 
 interface GenerateAbsenceAttestationFormProps {
@@ -67,6 +68,10 @@ export function GenerateAbsenceAttestationForm({
   });
   const reason = useWatch({ control: form.control, name: 'reason' });
   const errors = form.formState.errors;
+
+  useFillCompanyDefaults((company) => {
+    if (company.city && !form.getValues('place')) form.setValue('place', company.city);
+  });
 
   useEffect(() => {
     if (startsAt && !form.getValues('startedWorkAt')) {

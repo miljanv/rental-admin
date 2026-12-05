@@ -1,5 +1,4 @@
 import {
-  COMPANY,
   PAYMENT_METHOD_LABELS,
   TRANSACTION_CATEGORY_LABELS,
   TRANSACTION_SOURCE_TYPE_LABELS,
@@ -92,6 +91,7 @@ const filterParts = (query: Partial<Omit<FinanceExportQueryRequest, 'format'>>):
 };
 
 export const buildFinanceExportDocument = (input: {
+  companyName: string;
   report: FinanceReportDto;
   transactions: TransactionDto[];
   advances: UnsettledAdvancesDto;
@@ -258,7 +258,7 @@ export const buildFinanceExportDocument = (input: {
   return {
     fileStem: `finansije-${report.from}-${report.to}`,
     title: 'Finansijski izveštaj',
-    company: COMPANY.legalName,
+    company: input.companyName,
     periodLabel,
     filterSummary: filters.length > 0 ? filters.join(' · ') : 'Bez dodatnih filtera',
     truncated,

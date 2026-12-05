@@ -37,7 +37,6 @@ export const FONT_PATHS = {
 
 export const TEMPLATE_PATHS = {
   maForm: path.join(templatesDir, 'ma-form.pdf'),
-  companyStamp: path.join(templatesDir, 'company-stamp.png'),
 } as const;
 
 export const assertPdfAssetsExist = (): void => {

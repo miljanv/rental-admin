@@ -23,8 +23,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useFillCompanyDefaults } from '@/features/company-profile/hooks/use-fill-company-defaults';
 import { useGenerateEmploymentContract } from '@/features/driver-documents/hooks/use-generate-employment-contract';
 import {
+  companyWorkplace,
   employmentContractFormSchema,
   employmentContractFormValues,
   type EmploymentContractFormValues,
@@ -68,6 +70,11 @@ export function GenerateEmploymentContractForm({
   });
   const contractType = useWatch({ control: form.control, name: 'employmentContractType' });
   const errors = form.formState.errors;
+
+  useFillCompanyDefaults((company) => {
+    const workplace = companyWorkplace(company);
+    if (workplace && !form.getValues('workplace')) form.setValue('workplace', workplace);
+  });
 
   const onSubmit = form.handleSubmit(async (values) => {
     await mutation.mutateAsync(values);

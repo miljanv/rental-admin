@@ -9,15 +9,24 @@ const base = {
   issuedAt: '2026-06-20',
   startedWorkAt: '2026-04-03',
   contractSignedAt: '2026-04-01',
+  place: 'Novi Sad',
 } as const;
 
 describe('generateAbsenceAttestationSchema', () => {
-  it('accepts a rest period and defaults the place', () => {
+  it('accepts a rest period', () => {
     const result = generateAbsenceAttestationSchema.safeParse(base);
 
     expect(result.success).toBe(true);
     expect(result.data?.place).toBe('Novi Sad');
     expect(result.data?.otherReason).toBeNull();
+  });
+
+  it('requires the place, which comes from the firm profile', () => {
+    const withoutPlace = Object.fromEntries(
+      Object.entries(base).filter(([key]) => key !== 'place'),
+    );
+
+    expect(generateAbsenceAttestationSchema.safeParse(withoutPlace).success).toBe(false);
   });
 
   it('rejects a period that does not move forward', () => {

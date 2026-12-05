@@ -136,6 +136,30 @@ export const getObjectMetadata = async (
 };
 
 /**
+ * Reads a small object the API itself needs (the firm's stamp image for generated PDFs).
+ * Never used to relay file bytes to a browser; downloads stay presigned GETs.
+ */
+export const getObjectBytes = async (storageKey: string): Promise<Buffer | null> => {
+  try {
+    const result = await s3Client.send(
+      new GetObjectCommand({ Bucket: S3_BUCKET_NAME, Key: storageKey }),
+    );
+
+    if (!result.Body) {
+      return null;
+    }
+
+    return Buffer.from(await result.Body.transformToByteArray());
+  } catch (error) {
+    if (isNotFound(error)) {
+      return null;
+    }
+
+    throw toStorageError('get-object', storageKey, error);
+  }
+};
+
+/**
  * Writes bytes the API generated itself (PDF documents). Browser uploads still
  * go direct-to-S3 via a presigned PUT; this path is only for server-side files.
  */
