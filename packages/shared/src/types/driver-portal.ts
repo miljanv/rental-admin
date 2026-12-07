@@ -6,9 +6,12 @@ import type { TripKmSource } from './trip';
 /** Header the driver portal sends the personal link token in. */
 export const DRIVER_ACCESS_HEADER = 'X-Driver-Token';
 
-/** Driver portal sees trips this many days back and ahead of today. */
+/** A driver can still send a trip's report this many days after it ended. */
 export const DRIVER_PORTAL_DAYS_BACK = 7;
-export const DRIVER_PORTAL_DAYS_AHEAD = 7;
+/** Driver portal lists past trips this many days back, older than the report window read-only. */
+export const DRIVER_PORTAL_HISTORY_DAYS = 30;
+/** Driver portal lists upcoming trips this many days ahead. */
+export const DRIVER_PORTAL_DAYS_AHEAD = 30;
 
 /** Most expenses a driver can report on one trip. */
 export const MAX_DRIVER_REPORT_EXPENSES = 20;

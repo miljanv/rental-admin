@@ -34,6 +34,7 @@ import {
   odometerFloorIssues,
   odometerWarnings,
   portalTodayIso,
+  canSubmitPortalReport,
   portalTripGroup,
   submitDriverReport,
 } from './driver-portal.service';
@@ -109,7 +110,11 @@ describe('portalTodayIso', () => {
 });
 
 describe('portalTripGroup', () => {
-  const base = { returnDate: null, report: null } as unknown as DriverPortalTripDto;
+  const base = {
+    returnDate: null,
+    report: null,
+    canSubmit: true,
+  } as unknown as DriverPortalTripDto;
 
   it('sorts trips into today, upcoming, pending and submitted', () => {
     const today = '2026-11-10';
@@ -132,6 +137,25 @@ describe('portalTripGroup', () => {
         today,
       ),
     ).toBe('pending');
+    expect(portalTripGroup({ ...base, departureDate: '2026-10-25', canSubmit: false }, today)).toBe(
+      'submitted',
+    );
+  });
+});
+
+describe('canSubmitPortalReport', () => {
+  const today = '2026-11-10';
+  const trip = { departureDate: '2026-11-01', returnDate: null, reportStatus: null };
+
+  it('stays open for a week after the trip ended', () => {
+    expect(canSubmitPortalReport({ ...trip, departureDate: '2026-11-03' }, today)).toBe(true);
+    expect(canSubmitPortalReport({ ...trip, departureDate: '2026-11-02' }, today)).toBe(false);
+    expect(canSubmitPortalReport({ ...trip, returnDate: '2026-11-04' }, today)).toBe(true);
+    expect(canSubmitPortalReport({ ...trip, departureDate: '2026-11-11' }, today)).toBe(false);
+  });
+
+  it('reopens a returned report whatever its age', () => {
+    expect(canSubmitPortalReport({ ...trip, reportStatus: 'RETURNED' }, today)).toBe(true);
   });
 });
 

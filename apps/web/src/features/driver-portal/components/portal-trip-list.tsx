@@ -28,10 +28,18 @@ import {
 } from '@/features/driver-portal/lib/portal';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { localTodayIso } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 interface PortalTripListProps {
   token: string;
 }
+
+type TripTab = 'naredne' | 'odradjene';
+
+const TRIP_TABS: Array<{ id: TripTab; label: string }> = [
+  { id: 'naredne', label: 'Naredne' },
+  { id: 'odradjene', label: 'Odrađene' },
+];
 
 const tripSubtitle = (trip: DriverPortalTripDto, withDate: boolean): string =>
   [
@@ -200,9 +208,22 @@ function ShowMore<T>({
   );
 }
 
-/** Raspored: today, what still has to be sent, the coming days and the last week. */
+/** Empty tab of the schedule. */
+function EmptyTab({ children }: { children: string }) {
+  return (
+    <p className="bg-card text-muted-foreground rounded-2xl border px-4 py-10 text-center text-sm">
+      {children}
+    </p>
+  );
+}
+
+/**
+ * Raspored in two tabs: Naredne (today and the next 30 days) and Odrađene (what still has to be
+ * sent, then the last 30 days, newest first).
+ */
 export function PortalTripList({ token }: PortalTripListProps) {
   const query = usePortalTrips(token);
+  const [tab, setTab] = useState<TripTab>('naredne');
 
   if (query.isPending) {
     return (
@@ -236,73 +257,123 @@ export function PortalTripList({ token }: PortalTripListProps) {
     return (
       <PortalMessage
         title="Nemate vožnji"
-        description="U poslednjih i narednih 7 dana nemate dodeljenih vožnji."
+        description="Nemate vožnji ni u poslednjih ni u narednih 30 dana."
       />
     );
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {today.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <PortalSectionLabel>Danas</PortalSectionLabel>
-          {today.map((trip) => (
-            <TodayCard key={trip.id} token={token} trip={trip} today={todayIso} />
-          ))}
-        </section>
-      ) : null}
-
-      {pending.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <PortalSectionLabel>Čeka unos</PortalSectionLabel>
-          <ShowMore items={pending}>
-            {(visible) => (
-              <TripRows
-                token={token}
-                trips={visible}
-                chip={(trip) => reportChip(trip) ?? { tone: 'amber', label: 'Niste poslali' }}
-              />
+    <div className="flex flex-col gap-5">
+      <div
+        role="tablist"
+        aria-label="Vožnje"
+        className="bg-muted grid grid-cols-2 gap-1 rounded-[14px] p-1 dark:bg-white/5"
+      >
+        {TRIP_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className={cn(
+              'flex h-11 items-center justify-center gap-2 rounded-[11px] text-sm font-semibold transition-colors',
+              tab === item.id
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
             )}
-          </ShowMore>
-        </section>
-      ) : null}
+          >
+            {item.label}
+            {item.id === 'odradjene' && pending.length > 0 ? (
+              <span
+                className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
+                aria-label={`${pending.length} čeka unos`}
+              >
+                {pending.length}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
 
-      {upcoming.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <PortalSectionLabel>Naredne vožnje</PortalSectionLabel>
-          <ShowMore items={upcoming}>
-            {(visible) => {
-              // Of the next trips in date order, the unconfirmed ones come first as cards.
-              const toConfirm = visible.filter((trip) => !trip.assignment.confirmedAt);
-              const confirmed = visible.filter((trip) => trip.assignment.confirmedAt);
+      {tab === 'naredne' ? (
+        today.length + upcoming.length === 0 ? (
+          <EmptyTab>Nemate vožnji danas ni u narednih 30 dana.</EmptyTab>
+        ) : (
+          <>
+            {today.length > 0 ? (
+              <section className="flex flex-col gap-2.5">
+                <PortalSectionLabel>Danas</PortalSectionLabel>
+                {today.map((trip) => (
+                  <TodayCard key={trip.id} token={token} trip={trip} today={todayIso} />
+                ))}
+              </section>
+            ) : null}
 
-              return (
-                <>
-                  {toConfirm.map((trip) => (
-                    <ConfirmCard key={trip.id} token={token} trip={trip} />
-                  ))}
-                  {confirmed.length > 0 ? (
-                    <TripRows
-                      token={token}
-                      trips={confirmed}
-                      chip={() => ({ tone: 'neutral', label: 'Prihvaćeno' })}
-                    />
-                  ) : null}
-                </>
-              );
-            }}
-          </ShowMore>
-        </section>
-      ) : null}
+            {upcoming.length > 0 ? (
+              <section className="flex flex-col gap-2.5">
+                <PortalSectionLabel>Naredne vožnje</PortalSectionLabel>
+                <ShowMore items={upcoming}>
+                  {(visible) => {
+                    // Of the next trips in date order, the unconfirmed ones come first as cards.
+                    const toConfirm = visible.filter((trip) => !trip.assignment.confirmedAt);
+                    const confirmed = visible.filter((trip) => trip.assignment.confirmedAt);
 
-      {submitted.length > 0 ? (
-        <section className="flex flex-col gap-2.5">
-          <PortalSectionLabel>Prethodne vožnje</PortalSectionLabel>
-          <ShowMore items={submitted}>
-            {(visible) => <TripRows token={token} trips={visible} chip={reportChip} />}
-          </ShowMore>
-        </section>
-      ) : null}
+                    return (
+                      <>
+                        {toConfirm.map((trip) => (
+                          <ConfirmCard key={trip.id} token={token} trip={trip} />
+                        ))}
+                        {confirmed.length > 0 ? (
+                          <TripRows
+                            token={token}
+                            trips={confirmed}
+                            chip={() => ({ tone: 'neutral', label: 'Prihvaćeno' })}
+                          />
+                        ) : null}
+                      </>
+                    );
+                  }}
+                </ShowMore>
+              </section>
+            ) : null}
+          </>
+        )
+      ) : pending.length + submitted.length === 0 ? (
+        <EmptyTab>Nemate odrađenih vožnji u poslednjih 30 dana.</EmptyTab>
+      ) : (
+        <>
+          {pending.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <PortalSectionLabel>Čeka unos</PortalSectionLabel>
+              <ShowMore items={pending}>
+                {(visible) => (
+                  <TripRows
+                    token={token}
+                    trips={visible}
+                    chip={(trip) => reportChip(trip) ?? { tone: 'amber', label: 'Niste poslali' }}
+                  />
+                )}
+              </ShowMore>
+            </section>
+          ) : null}
+
+          {submitted.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <PortalSectionLabel>Prethodne vožnje</PortalSectionLabel>
+              <ShowMore items={submitted}>
+                {(visible) => (
+                  <TripRows
+                    token={token}
+                    trips={visible}
+                    chip={(trip) => reportChip(trip) ?? { tone: 'neutral', label: 'Bez unosa' }}
+                  />
+                )}
+              </ShowMore>
+            </section>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

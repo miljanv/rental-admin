@@ -2,6 +2,7 @@ import {
   DRIVER_KM_JUMP_WARNING,
   DRIVER_PORTAL_DAYS_AHEAD,
   DRIVER_PORTAL_DAYS_BACK,
+  DRIVER_PORTAL_HISTORY_DAYS,
   hasDriverJobTitle,
   hasMechanicJobTitle,
   isDriverReceiptMimeType,
@@ -60,6 +61,18 @@ export const addDays = (isoDate: string, days: number): string => {
 
 const toDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
 const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
+
+/**
+ * The driver can enter a report from the trip's day until a week after it ended, or any time
+ * the office returned it for rework.
+ */
+export const canSubmitPortalReport = (
+  trip: { departureDate: string; returnDate: string | null; reportStatus: string | null },
+  today: string,
+): boolean =>
+  trip.departureDate <= today &&
+  (trip.reportStatus === 'RETURNED' ||
+    (trip.returnDate ?? trip.departureDate) >= addDays(today, -DRIVER_PORTAL_DAYS_BACK));
 
 const kmFormatter = new Intl.NumberFormat('sr-RS', { maximumFractionDigits: 1 });
 
@@ -288,13 +301,20 @@ export const toPortalTripDto = (
       minKm: minKm.get(assignment.vehicle.id) ?? null,
     })),
     report: report ? toReportDto(report) : null,
-    canSubmit: toIsoDate(record.departureDate) <= today,
+    canSubmit: canSubmitPortalReport(
+      {
+        departureDate: toIsoDate(record.departureDate),
+        returnDate: record.returnDate ? toIsoDate(record.returnDate) : null,
+        reportStatus: report?.status ?? null,
+      },
+      today,
+    ),
   };
 };
 
-/** Trips of this driver that touch the portal window: a week back to a week ahead. */
+/** Trips of this driver that touch the portal window: 30 days back to 30 days ahead. */
 const portalTripWhere = (driverId: string, today: string) => {
-  const from = toDate(addDays(today, -DRIVER_PORTAL_DAYS_BACK));
+  const from = toDate(addDays(today, -DRIVER_PORTAL_HISTORY_DAYS));
   const to = toDate(addDays(today, DRIVER_PORTAL_DAYS_AHEAD));
 
   return {
@@ -315,6 +335,11 @@ export const portalTripGroup = (trip: DriverPortalTripDto, today: string): Porta
 
   if ((trip.returnDate ?? trip.departureDate) >= today) {
     return 'today';
+  }
+
+  // Past the report window a trip is history, sent or not.
+  if (!trip.canSubmit) {
+    return 'submitted';
   }
 
   return !trip.report || trip.report.status === 'RETURNED' ? 'pending' : 'submitted';
@@ -665,6 +690,19 @@ export const submitDriverReport = async (
 
   if (toIsoDate(trip.departureDate) > today) {
     throw badRequest('Podaci se unose na dan vožnje ili posle nje.');
+  }
+
+  if (
+    !canSubmitPortalReport(
+      {
+        departureDate: toIsoDate(trip.departureDate),
+        returnDate: trip.returnDate ? toIsoDate(trip.returnDate) : null,
+        reportStatus: trip.driverReports[0]?.status ?? null,
+      },
+      today,
+    )
+  ) {
+    throw badRequest('Rok za unos ove vožnje je istekao. Javite se kancelariji.');
   }
 
   const plates = new Map(trip.vehicles.map((row) => [row.vehicle.id, row.vehicle.licensePlate]));
