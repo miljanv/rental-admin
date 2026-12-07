@@ -1,6 +1,7 @@
 'use client';
 
-import { Bus, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 import { FOOTER_NAV_ITEMS, MAIN_NAV_ITEMS, filterNavItems } from '@/components/layout/nav-items';
@@ -35,9 +36,7 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
           onClick={onNavigate}
           className="flex items-center gap-3 outline-none focus-visible:underline"
         >
-          <span className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-lg">
-            <Bus className="size-4.5" aria-hidden />
-          </span>
+          <Image src="/logo.png" alt="" width={36} height={36} className="size-9 rounded-lg" />
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-semibold tracking-tight">{APP_NAME}</span>
             <span className="text-sidebar-foreground/55 text-xs">Admin panel</span>
