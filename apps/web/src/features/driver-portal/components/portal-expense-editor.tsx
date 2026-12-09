@@ -235,7 +235,7 @@ export function PortalExpenseEditor({
             </PortalFieldLabel>
             <Input
               id={`station-${index}`}
-              placeholder="npr. NIS Petrol Šid"
+              placeholder="Naziv i mesto pumpe"
               disabled={disabled}
               className={portalInputClass}
               {...form.register(`expenses.${index}.fuelStation`)}
@@ -354,7 +354,7 @@ export function PortalExpenseEditor({
         </PortalFieldLabel>
         <Input
           id={`note-${index}`}
-          placeholder="npr. NIS Petrol Šid"
+          placeholder="Šta kancelarija treba da zna o trošku"
           disabled={disabled}
           className={portalInputClass}
           {...form.register(`expenses.${index}.note`)}

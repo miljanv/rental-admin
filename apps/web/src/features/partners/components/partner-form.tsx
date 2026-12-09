@@ -184,7 +184,7 @@ export function PartnerForm({ partner }: PartnerFormProps) {
                 >
                   <Input
                     id="nickname"
-                    placeholder="npr. Tortilje"
+                    placeholder="Kraći naziv po kom ga prepoznajete"
                     disabled={isPending}
                     aria-invalid={Boolean(errors.nickname)}
                     {...form.register('nickname')}

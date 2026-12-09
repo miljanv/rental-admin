@@ -339,7 +339,7 @@ export function TripSeriesForm() {
             >
               <Input
                 id="name"
-                placeholder="npr. Čoka - OŠ Čoka"
+                placeholder="npr. Polazište – Odredište"
                 disabled={isPending}
                 {...form.register('name')}
               />
@@ -607,7 +607,7 @@ export function TripSeriesForm() {
             >
               <Input
                 id="origin"
-                placeholder="npr. Čoka"
+                placeholder="Mesto polaska"
                 disabled={isPending}
                 {...form.register('origin')}
               />
@@ -619,7 +619,7 @@ export function TripSeriesForm() {
             >
               <Input
                 id="destination"
-                placeholder="npr. OŠ Čoka"
+                placeholder="Mesto ili ustanova dolaska"
                 disabled={isPending}
                 {...form.register('destination')}
               />

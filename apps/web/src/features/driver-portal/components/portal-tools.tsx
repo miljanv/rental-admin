@@ -118,7 +118,7 @@ function LostForm({
         <PortalFieldLabel htmlFor={`lost-note-${tool.id}`}>Kako je izgubljen</PortalFieldLabel>
         <Input
           id={`lost-note-${tool.id}`}
-          placeholder="npr. ostao na pumpi u Šidu"
+          placeholder="npr. ostao na pumpi"
           disabled={mutation.isPending}
           aria-invalid={Boolean(errors.lostNote)}
           className={portalInputClass}

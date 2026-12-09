@@ -149,7 +149,7 @@ const optionalPhone = z
       .string()
       .trim()
       .max(40, 'Telefon sme imati najviše 40 karaktera.')
-      .regex(/^\+?[\d\s/()-]{6,}$/, 'Unesite ispravan broj telefona, npr. 063 115 5023.'),
+      .regex(/^\+?[\d\s/()-]{6,}$/, 'Unesite ispravan broj telefona, npr. +381 60 000 0000.'),
     z.literal(''),
     z.null(),
   ])

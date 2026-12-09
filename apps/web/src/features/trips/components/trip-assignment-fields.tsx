@@ -90,7 +90,7 @@ export function TripAssignmentFields<T extends AssignmentValues, TOut extends Fi
           Ulica, broj i grad su obavezni zajedno, da bi vozaču mapa pokazala tačno mesto.
         </p>
         <div className="grid gap-3 sm:grid-cols-[1fr_110px_1fr]">
-          {text('pickupStreet', 'Ulica', { placeholder: 'npr. Bulevar oslobođenja' })}
+          {text('pickupStreet', 'Ulica', { placeholder: 'Naziv ulice' })}
           {text('pickupStreetNumber', 'Broj', { placeholder: 'npr. 10a' })}
           {text('pickupCity', 'Grad', { placeholder: 'npr. Novi Sad' })}
         </div>
@@ -99,12 +99,12 @@ export function TripAssignmentFields<T extends AssignmentValues, TOut extends Fi
         })}
       </fieldset>
       {text('organizerName', 'Organizator putovanja (opciono)', {
-        placeholder: 'npr. Saška Petrović',
+        placeholder: 'Ime i prezime',
       })}
       {text('organizerPhone', 'Telefon organizatora (opciono)', {
         type: 'tel',
         inputMode: 'tel',
-        placeholder: 'npr. 063 115 5023',
+        placeholder: '+381 6x xxx xxxx',
       })}
       <div className="space-y-1.5 sm:col-span-2">
         <Label htmlFor={id('itinerary')}>Program putovanja (vozač ga vidi i potvrđuje)</Label>

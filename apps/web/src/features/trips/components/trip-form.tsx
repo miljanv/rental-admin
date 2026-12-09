@@ -580,7 +580,7 @@ export function TripForm({ trip }: TripFormProps) {
                 >
                   <Input
                     id="pickupStreet"
-                    placeholder="npr. Bulevar oslobođenja"
+                    placeholder="Naziv ulice"
                     autoComplete="off"
                     disabled={isPending}
                     aria-invalid={Boolean(errors.pickupStreet)}
@@ -637,7 +637,7 @@ export function TripForm({ trip }: TripFormProps) {
             >
               <Input
                 id="organizerName"
-                placeholder="npr. Saška Petrović"
+                placeholder="Ime i prezime"
                 autoComplete="off"
                 disabled={isPending}
                 aria-invalid={Boolean(errors.organizerName)}
@@ -653,7 +653,7 @@ export function TripForm({ trip }: TripFormProps) {
                 id="organizerPhone"
                 type="tel"
                 inputMode="tel"
-                placeholder="npr. 063 115 5023"
+                placeholder="+381 6x xxx xxxx"
                 autoComplete="off"
                 disabled={isPending}
                 aria-invalid={Boolean(errors.organizerPhone)}
@@ -682,8 +682,8 @@ export function TripForm({ trip }: TripFormProps) {
           <CardHeader>
             <CardTitle>Vozila i vozači</CardTitle>
             <CardDescription>
-              Unesite koliko vozila radi na ovoj vožnji (npr. Expo — 3 autobusa na istoj relaciji),
-              pa po želji izaberite tablice. Do {MAX_TRIP_DRIVERS} vozača.
+              Unesite koliko vozila radi na ovoj vožnji (npr. 3 autobusa na istoj relaciji), pa po
+              želji izaberite tablice. Do {MAX_TRIP_DRIVERS} vozača.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

@@ -172,7 +172,7 @@ export function QuickCreatePartnerSheet({ open, onOpenChange, onCreated }: Quick
               >
                 <Input
                   id="quick-nickname"
-                  placeholder="npr. Tortilje"
+                  placeholder="Kraći naziv po kom ga prepoznajete"
                   disabled={createMutation.isPending}
                   aria-invalid={Boolean(errors.nickname)}
                   {...form.register('nickname')}
