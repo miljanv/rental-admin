@@ -7,7 +7,7 @@ import {
   type VehicleFaultDto,
   type VehicleFaultStatus,
 } from '@rental-admin/shared';
-import { Eye, Pencil, Wrench } from 'lucide-react';
+import { Pencil, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -29,12 +29,12 @@ import {
 import { OfficeCorrections } from '@/features/driver-workplace/components/office-corrections';
 import { VehicleFaultEditDialog } from '@/features/driver-workplace/components/vehicle-fault-edit-dialog';
 import { VehicleOffRoadWarnings } from '@/features/driver-workplace/components/vehicle-off-road-warnings';
-import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import {
   useUpdateVehicleFault,
   useVehicleFaults,
 } from '@/features/driver-workplace/hooks/use-driver-workplace';
 import { faultCorrections } from '@/features/driver-workplace/lib/corrections';
+import { ScanViewButton } from '@/features/driver-workplace/components/scan-preview';
 import { formatDate, formatDateTime, formatKilometers } from '@/lib/format';
 
 const ALL = 'all';
@@ -48,7 +48,6 @@ const statusVariant = (status: VehicleFaultStatus) =>
 
 function FaultCard({ fault }: { fault: VehicleFaultDto }) {
   const mutation = useUpdateVehicleFault();
-  const preview = usePreviewDocumentScan();
   const [status, setStatus] = useState<VehicleFaultStatus>(fault.status);
   const [note, setNote] = useState(fault.officeNote ?? '');
   const [editing, setEditing] = useState(false);
@@ -104,23 +103,7 @@ function FaultCard({ fault }: { fault: VehicleFaultDto }) {
             Izmeni prijavu
           </Button>
           {fault.file ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={preview.isPending}
-              onClick={() => {
-                if (fault.file) {
-                  preview.mutate({
-                    fileId: fault.file.id,
-                    tab: window.open('about:blank', '_blank'),
-                  });
-                }
-              }}
-            >
-              <Eye className="size-4" aria-hidden />
-              Slika kvara
-            </Button>
+            <ScanViewButton file={fault.file} label="Slika kvara" title="Slika kvara" />
           ) : null}
         </div>
         <VehicleFaultEditDialog fault={fault} open={editing} onOpenChange={setEditing} />

@@ -8,7 +8,7 @@ import {
   type DriverFuelEntryDto,
   type DriverFuelEntryStatus,
 } from '@rental-admin/shared';
-import { Eye, Fuel, Pencil, TriangleAlert } from 'lucide-react';
+import { Fuel, Pencil, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -32,11 +32,11 @@ import {
   fuelEntryCorrections,
   fuelEntryPaymentLabel,
 } from '@/features/driver-workplace/lib/corrections';
-import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import {
   useDriverFuelEntries,
   useReviewDriverFuelEntry,
 } from '@/features/driver-workplace/hooks/use-driver-workplace';
+import { ScanViewButton } from '@/features/driver-workplace/components/scan-preview';
 import { formatDateTimeSr, formatKilometers, formatMoney } from '@/lib/format';
 
 const ALL = 'all';
@@ -50,7 +50,6 @@ const statusVariant = (status: DriverFuelEntryStatus) =>
 
 function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
   const mutation = useReviewDriverFuelEntry();
-  const preview = usePreviewDocumentScan();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [editing, setEditing] = useState(false);
@@ -118,23 +117,7 @@ function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
           {entry.file ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={preview.isPending}
-              onClick={() => {
-                if (entry.file) {
-                  preview.mutate({
-                    fileId: entry.file.id,
-                    tab: window.open('about:blank', '_blank'),
-                  });
-                }
-              }}
-            >
-              <Eye className="size-4" aria-hidden />
-              Račun
-            </Button>
+            <ScanViewButton file={entry.file} label="Račun" title="Račun za gorivo" />
           ) : (
             <span className="text-muted-foreground text-xs">Bez računa</span>
           )}

@@ -1,17 +1,24 @@
 'use client';
 
-import { ExternalLink, FileText } from 'lucide-react';
+import { ExternalLink, Eye, FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFilePreviewUrl } from '@/features/files/hooks/use-file-preview-url';
+import { cn } from '@/lib/utils';
 
 const isImageName = (name: string): boolean => /\.(jpe?g|png|webp|gif)$/i.test(name);
 
-function Frame({ children }: { children: React.ReactNode }) {
+function Frame({ children, large }: { children: React.ReactNode; large?: boolean }) {
   return (
-    <div className="bg-muted/40 flex h-64 items-center justify-center overflow-hidden rounded-lg border">
+    <div
+      className={cn(
+        'bg-muted/40 flex items-center justify-center overflow-hidden rounded-lg border',
+        large ? 'h-[65vh]' : 'h-64',
+      )}
+    >
       {children}
     </div>
   );
@@ -36,7 +43,13 @@ function SelectedFilePreview({ file }: { file: File }) {
 }
 
 /** The receipt or fault photo already attached to the entry, from a short-lived presigned URL. */
-function AttachedFilePreview({ file }: { file: { id: string; originalName: string } }) {
+function AttachedFilePreview({
+  file,
+  large,
+}: {
+  file: { id: string; originalName: string };
+  large?: boolean;
+}) {
   const preview = useFilePreviewUrl(file.id);
   const [broken, setBroken] = useState(false);
   const url = preview.data?.previewUrl ?? null;
@@ -45,7 +58,7 @@ function AttachedFilePreview({ file }: { file: { id: string; originalName: strin
   return (
     <div className="space-y-2">
       {showImage ? (
-        <Frame>
+        <Frame large={large}>
           {url ? (
             // eslint-disable-next-line @next/next/no-img-element -- private S3 object via presigned GET
             <img
@@ -66,20 +79,19 @@ function AttachedFilePreview({ file }: { file: { id: string; originalName: strin
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {file.originalName}
         </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!url}
-          onClick={() => {
-            if (url) {
-              window.open(url, '_blank', 'noopener,noreferrer');
-            }
-          }}
-        >
-          <ExternalLink className="size-4" aria-hidden />
-          Otvori u novom tabu
-        </Button>
+        {url ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="size-4" aria-hidden />
+              Otvori u novom tabu
+            </a>
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" size="sm" disabled>
+            <ExternalLink className="size-4" aria-hidden />
+            Otvori u novom tabu
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -98,4 +110,37 @@ export function ScanPreview({
   }
 
   return file ? <AttachedFilePreview file={file} /> : null;
+}
+
+/**
+ * A button ("Račun", "Slika kvara") that shows the attached file in a dialog on the page, so it
+ * does not depend on the browser letting a script fill in a new tab.
+ */
+export function ScanViewButton({
+  file,
+  label,
+  title,
+}: {
+  file: { id: string; originalName: string };
+  label: string;
+  title: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Eye className="size-4" aria-hidden />
+        {label}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 pb-6">{open ? <AttachedFilePreview file={file} large /> : null}</div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }

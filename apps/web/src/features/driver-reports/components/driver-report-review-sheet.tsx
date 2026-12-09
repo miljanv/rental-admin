@@ -17,7 +17,7 @@ import {
   type TripExpenseCategory,
   type TripExpensePaymentMethod,
 } from '@rental-admin/shared';
-import { Check, Eye, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -42,7 +42,6 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import { useAcceptDriverReport } from '@/features/driver-reports/hooks/use-accept-driver-report';
 import { useReturnDriverReport } from '@/features/driver-reports/hooks/use-return-driver-report';
 import {
@@ -50,6 +49,7 @@ import {
   formatReportKm,
   reviewedLabel,
 } from '@/features/driver-reports/lib/driver-report';
+import { ScanViewButton } from '@/features/driver-workplace/components/scan-preview';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { usePaymentCards } from '@/features/payment-cards/hooks/use-payment-cards';
 import { cn } from '@/lib/utils';
@@ -192,7 +192,6 @@ export function DriverReportReviewSheet({ report, onOpenChange }: DriverReportRe
 function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: () => void }) {
   const acceptMutation = useAcceptDriverReport();
   const returnMutation = useReturnDriverReport();
-  const previewMutation = usePreviewDocumentScan();
   const cards = usePaymentCards().data ?? [];
   const pending = report.expenses.filter((expense) => expense.status === 'PENDING');
   const handled = report.expenses.filter((expense) => expense.status !== 'PENDING');
@@ -674,23 +673,7 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="flex-1" />
                   {expense.file ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={previewMutation.isPending}
-                      onClick={() => {
-                        if (expense.file) {
-                          previewMutation.mutate({
-                            fileId: expense.file.id,
-                            tab: window.open('about:blank', '_blank'),
-                          });
-                        }
-                      }}
-                    >
-                      <Eye className="size-4" aria-hidden />
-                      Račun
-                    </Button>
+                    <ScanViewButton file={expense.file} label="Račun" title="Račun" />
                   ) : (
                     <span className="text-muted-foreground text-xs">Bez računa</span>
                   )}
