@@ -14,7 +14,7 @@ import {
   ScrollText,
   ShieldCheck,
   Store,
-  Truck,
+  Bus,
   UserRound,
   Users,
   Wallet,
@@ -79,7 +79,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Vozila',
     href: '/vehicles',
-    icon: Truck,
+    icon: Bus,
     description: 'Vozni park i osnovni podaci',
     badge: 'workshopUpdates',
   },

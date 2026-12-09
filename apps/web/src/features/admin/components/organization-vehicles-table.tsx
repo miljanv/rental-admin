@@ -1,6 +1,6 @@
 'use client';
 
-import { Truck } from 'lucide-react';
+import { Bus } from 'lucide-react';
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -49,7 +49,7 @@ export function OrganizationVehiclesTable({ organizationId }: { organizationId: 
   if (!query.isPending && vehicles.length === 0) {
     return (
       <EmptyState
-        icon={Truck}
+        icon={Bus}
         title="Nema vozila"
         description="Firma još nije unela nijedno vozilo."
       />

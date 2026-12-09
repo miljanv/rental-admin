@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, CalendarDays, CircleDollarSign, IdCard, Truck } from 'lucide-react';
+import { Building2, CalendarDays, CircleDollarSign, IdCard, Bus } from 'lucide-react';
 
 import { ErrorState } from '@/components/common/error-state';
 import { Card } from '@/components/ui/card';
@@ -108,7 +108,7 @@ export function DashboardOverview() {
               title="Rokovi vozila"
               description="Istekli i najbliži isteci pregleda, registracije i tahografa."
               data={query.data.expiredVehicleActivities}
-              icon={Truck}
+              icon={Bus}
             />
           </div>
 

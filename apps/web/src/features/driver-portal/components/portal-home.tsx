@@ -1,6 +1,7 @@
 'use client';
 
-import { Bus, ChevronRight, Fuel, Wrench } from 'lucide-react';
+import { ChevronRight, Fuel, Wrench } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -112,9 +113,14 @@ function DriverHome({ token }: PortalHomeProps) {
     <div className="pb-8">
       <header className="flex items-center justify-between px-5 pt-5 pb-2">
         <div className="flex items-center gap-2.5">
-          <span className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
-            <Bus className="size-6" aria-hidden />
-          </span>
+          <Image
+            src="/logo.png"
+            alt=""
+            width={40}
+            height={40}
+            priority
+            className="size-10 shrink-0 rounded-xl"
+          />
           <div className="leading-tight">
             {me.data ? (
               <p className="text-[15px] font-bold">{me.data.organizationName}</p>

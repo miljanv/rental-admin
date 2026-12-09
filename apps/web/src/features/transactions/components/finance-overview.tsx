@@ -1,7 +1,7 @@
 'use client';
 
 import { defaultFinanceReportRange } from '@rental-admin/shared';
-import { Building2, MapPin, RefreshCw, Store, Truck } from 'lucide-react';
+import { Building2, MapPin, RefreshCw, Store, Bus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { DateField } from '@/components/common/date-field';
@@ -165,7 +165,7 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
               ) : (
                 <ProfitTable
                   labelHeader="Vozilo"
-                  emptyIcon={Truck}
+                  emptyIcon={Bus}
                   emptyTitle="Nema knjiženja po vozilu"
                   emptyDescription="Povežite transakcije sa vozilom da biste videli profitabilnost flote."
                   rows={(report?.byVehicle ?? []).map((item) => ({

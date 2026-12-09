@@ -5,7 +5,7 @@ import {
   VEHICLE_FUEL_TYPE_LABELS,
   type VehicleDto,
 } from '@rental-admin/shared';
-import { MoreHorizontal, Pencil, Power, PowerOff, Trash2, Truck } from 'lucide-react';
+import { MoreHorizontal, Pencil, Power, PowerOff, Trash2, Bus } from 'lucide-react';
 import Link from 'next/link';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -55,13 +55,13 @@ export function VehiclesTable({
   if (!isLoading && vehicles.length === 0) {
     return hasSearch ? (
       <EmptyState
-        icon={Truck}
+        icon={Bus}
         title="Nema rezultata"
         description="Nijedno vozilo ne odgovara pretrazi. Pokušajte sa drugim pojmom."
       />
     ) : (
       <EmptyState
-        icon={Truck}
+        icon={Bus}
         title="Još nema vozila"
         description="Dodajte prvo vozilo da biste počeli evidenciju voznog parka."
         action={emptyAction}
@@ -125,7 +125,7 @@ export function VehiclesTable({
                   <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuItem asChild className="gap-2">
                       <Link href={`/vehicles/${vehicle.id}`}>
-                        <Truck className="size-4" aria-hidden />
+                        <Bus className="size-4" aria-hidden />
                         Detalji
                       </Link>
                     </DropdownMenuItem>

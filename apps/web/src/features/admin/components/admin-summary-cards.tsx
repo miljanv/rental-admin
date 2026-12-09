@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Building2, Truck, Users } from 'lucide-react';
+import { Ban, Building2, Bus, Users } from 'lucide-react';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,7 +10,7 @@ import { getApiErrorMessage } from '@/lib/api-error';
 const CARDS = [
   { key: 'activeOrganizations', label: 'Aktivne firme', icon: Building2 },
   { key: 'suspendedOrganizations', label: 'Suspendovane firme', icon: Ban },
-  { key: 'enabledVehicles', label: 'Aktivna vozila', icon: Truck },
+  { key: 'enabledVehicles', label: 'Aktivna vozila', icon: Bus },
   { key: 'activeUsers', label: 'Aktivni korisnici', icon: Users },
 ] as const;
 

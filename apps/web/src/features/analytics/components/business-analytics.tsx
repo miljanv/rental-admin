@@ -1,7 +1,7 @@
 'use client';
 
 import { defaultFinanceReportRange, type BusinessAnalyticsDto } from '@rental-admin/shared';
-import { BarChart3, Building2, RefreshCw, Store, Truck, UserRound } from 'lucide-react';
+import { BarChart3, Building2, RefreshCw, Store, Bus, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { DateField } from '@/components/common/date-field';
@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 
 const TABS = [
   { id: 'company', label: 'Firma', icon: BarChart3 },
-  { id: 'vehicles', label: 'Vozila', icon: Truck },
+  { id: 'vehicles', label: 'Vozila', icon: Bus },
   { id: 'partners', label: 'Kupci', icon: Building2 },
   { id: 'suppliers', label: 'Dobavljači', icon: Store },
   { id: 'drivers', label: 'Vozači', icon: UserRound },
