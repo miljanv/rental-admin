@@ -7,6 +7,7 @@ import {
   FUEL_LOG_FUEL_TYPES,
   TRIP_EXPENSE_PAYMENT_METHOD_LABELS,
   driverFuelEntryCreateSchema,
+  suspiciousFuelUnitPrice,
   type DriverFuelEntryCreateInput,
   type DriverFuelEntryCreateRequest,
   type DriverFuelEntryStatus,
@@ -98,6 +99,9 @@ export function PortalFuelEntry({
   const selectedVehicle = vehicles.data?.find((vehicle) => vehicle.id === vehicleId);
   const paymentMethod = useWatch({ control: form.control, name: 'paymentMethod' });
   const paymentCardId = useWatch({ control: form.control, name: 'paymentCardId' }) ?? '';
+  const liters = useWatch({ control: form.control, name: 'liters' });
+  const amount = useWatch({ control: form.control, name: 'amount' });
+  const oddUnitPrice = suspiciousFuelUnitPrice(liters, amount);
   const paymentOptions = [
     { method: 'CASH' as const, cardId: '', label: TRIP_EXPENSE_PAYMENT_METHOD_LABELS.CASH },
     ...(paymentCards.length > 0
@@ -266,6 +270,12 @@ export function PortalFuelEntry({
               {errors.odometerKm?.message ?? errors.liters?.message ?? errors.amount?.message}
             </p>
           ) : null}
+          {oddUnitPrice !== null ? (
+            <p className="-mt-2 rounded-[10px] bg-amber-500/15 px-3 py-2.5 text-[13px] font-medium text-amber-800 dark:text-amber-300">
+              Cena po litru izlazi {formatPortalAmount(oddUnitPrice)} RSD. Proverite da li ste dobro
+              upisali litre i iznos.
+            </p>
+          ) : null}
 
           <Controller
             control={form.control}
@@ -372,6 +382,11 @@ export function PortalFuelEntry({
                   <>
                     {entry.vehicle.licensePlate} · {formatDateTimeSr(entry.fueledAt)} ·{' '}
                     {formatKm(entry.odometerKm)}
+                    {entry.officeEditedAt ? (
+                      <span className="mt-1 block text-amber-700 dark:text-amber-400">
+                        Kancelarija je ispravila unos.
+                      </span>
+                    ) : null}
                     {entry.status === 'REJECTED' && entry.rejectionReason ? (
                       <span className="text-destructive mt-1 block">
                         Razlog: {entry.rejectionReason}

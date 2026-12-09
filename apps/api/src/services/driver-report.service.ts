@@ -1,10 +1,13 @@
 import {
   canRecordFuelLog,
   DRIVER_PORTAL_DAYS_BACK,
+  driverReportExpenseOriginalSchema,
+  TRIP_EXPENSE_PAYMENT_METHOD_LABELS,
   tripClientDisplayName,
   tripVehicleDistanceKm,
   type AcceptDriverReportRequest,
   type DriverReportAdminDto,
+  type DriverReportExpenseOriginalDto,
   type DriverReportMissingDto,
   type DriverReportPendingCountDto,
   type DriverReportExpenseStatus,
@@ -71,6 +74,13 @@ type ReportRecord = NonNullable<
 
 const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
 
+/** `originalValues` is free JSON in the database; anything that is not our snapshot reads as none. */
+const readOriginalExpense = (value: unknown): DriverReportExpenseOriginalDto | null => {
+  const parsed = driverReportExpenseOriginalSchema.safeParse(value);
+
+  return parsed.success ? parsed.data : null;
+};
+
 export const toDriverReportAdminDto = (record: ReportRecord): DriverReportAdminDto => {
   const plates = new Map(
     record.trip.vehicles.map((row) => [row.vehicleId, row.vehicle.licensePlate]),
@@ -131,6 +141,7 @@ export const toDriverReportAdminDto = (record: ReportRecord): DriverReportAdminD
       fuelOdometerKm: expense.fuelOdometerKm,
       fuelStation: expense.fuelStation,
       fuelLogId: expense.fuelLogId,
+      original: readOriginalExpense(expense.originalValues),
     })),
     pendingCount: pending.length,
     pendingTotal: Math.round(pending.reduce((sum, expense) => sum + expense.amount, 0) * 100) / 100,
@@ -296,6 +307,82 @@ export const reviewedReportStatus = (
   return statuses.includes('REJECTED') ? 'PARTIALLY_ACCEPTED' : 'ACCEPTED';
 };
 
+type ReportExpense = ReportRecord['expenses'][number];
+type AcceptDecision = AcceptDriverReportRequest['expenses'][number];
+
+const CORRECTABLE_FIELDS = [
+  'category',
+  'amount',
+  'paymentMethod',
+  'paymentCardId',
+  'note',
+  'vehicleId',
+  'fuelLiters',
+  'fuelType',
+  'fuelOdometerKm',
+  'fuelStation',
+] as const;
+
+type ExpenseValues = Pick<ReportExpense, (typeof CORRECTABLE_FIELDS)[number]>;
+
+const keep = <T>(next: T | undefined, current: T): T => (next === undefined ? current : next);
+
+/**
+ * The expense as it will be accepted: the driver's values with the office's corrections on top. A
+ * card only stays with a card payment and fill-up details only with a fuel expense.
+ */
+export const correctedExpense = (
+  expense: ReportExpense,
+  decision: AcceptDecision,
+): ExpenseValues => {
+  const category = decision.category ?? expense.category;
+  const paymentMethod = decision.paymentMethod ?? expense.paymentMethod;
+  const isFuel = category === 'FUEL';
+
+  return {
+    category,
+    amount: decision.amount ?? expense.amount,
+    paymentMethod,
+    paymentCardId:
+      paymentMethod === 'COMPANY_CARD' ? keep(decision.paymentCardId, expense.paymentCardId) : null,
+    note: keep(decision.note, expense.note) || null,
+    vehicleId: isFuel ? keep(decision.vehicleId, expense.vehicleId) : null,
+    fuelLiters: isFuel ? keep(decision.fuelLiters, expense.fuelLiters) : null,
+    fuelType: isFuel ? keep(decision.fuelType, expense.fuelType) : null,
+    fuelOdometerKm: isFuel ? keep(decision.fuelOdometerKm, expense.fuelOdometerKm) : null,
+    fuelStation: isFuel ? keep(decision.fuelStation, expense.fuelStation) || null : null,
+  };
+};
+
+/** Only what the office changed, so an untouched expense is written exactly as before. */
+const expenseChanges = (expense: ReportExpense, next: ExpenseValues): Partial<ExpenseValues> =>
+  Object.fromEntries(
+    CORRECTABLE_FIELDS.filter((field) => expense[field] !== next[field]).map((field) => [
+      field,
+      next[field],
+    ]),
+  );
+
+const originalExpense = (
+  report: ReportRecord,
+  expense: ReportExpense,
+): DriverReportExpenseOriginalDto => ({
+  category: expense.category,
+  amount: expense.amount,
+  payment:
+    expense.paymentMethod === 'COMPANY_CARD'
+      ? (expense.paymentCard?.name ?? TRIP_EXPENSE_PAYMENT_METHOD_LABELS.COMPANY_CARD)
+      : TRIP_EXPENSE_PAYMENT_METHOD_LABELS[expense.paymentMethod],
+  note: expense.note,
+  licensePlate:
+    report.trip.vehicles.find((row) => row.vehicleId === expense.vehicleId)?.vehicle.licensePlate ??
+    null,
+  fuelLiters: expense.fuelLiters,
+  fuelType: expense.fuelType,
+  fuelOdometerKm: expense.fuelOdometerKm,
+  fuelStation: expense.fuelStation,
+});
+
 /**
  * Accepts or rejects the report's expenses one by one. Each accepted row becomes
  * a trip expense (and, through it, a finance row) with the driver's receipt.
@@ -327,13 +414,36 @@ export const acceptDriverReport = async (
       throw conflict('Trošak je već obrađen. Osvežite stranicu.');
     }
 
-    if (
-      decision.accept &&
-      decision.addFuelLog &&
-      expense.status === 'PENDING' &&
-      !canRecordFuelLog({ ...expense, category: decision.category ?? expense.category })
-    ) {
+    if (!decision.accept || expense.status !== 'PENDING') {
+      continue;
+    }
+
+    const next = correctedExpense(expense, decision);
+
+    if (decision.addFuelLog && !canRecordFuelLog(next)) {
       throw badRequest('Za upis u evidenciju goriva nedostaju vozilo, litri ili kilometraža.');
+    }
+
+    if (next.vehicleId && next.vehicleId !== expense.vehicleId) {
+      const vehicle = await prisma.vehicle.findUnique({
+        where: { id: next.vehicleId },
+        select: { id: true },
+      });
+
+      if (!vehicle) {
+        throw badRequest('Vozilo nije pronađeno.');
+      }
+    }
+
+    if (next.paymentCardId && next.paymentCardId !== expense.paymentCardId) {
+      const card = await prisma.paymentCard.findUnique({
+        where: { id: next.paymentCardId },
+        select: { id: true },
+      });
+
+      if (!card) {
+        throw badRequest('Izabrana kartica nije pronađena.');
+      }
     }
   }
 
@@ -359,14 +469,20 @@ export const acceptDriverReport = async (
       continue;
     }
 
+    const next = correctedExpense(expense, decision);
+    const changes = expenseChanges(expense, next);
+    const corrected = Object.keys(changes).length > 0;
+
     const claimed = await prisma.driverTripReportExpense.updateMany({
       where: { id: decision.id, reportId: id, status: 'PENDING' },
       data: decision.accept
         ? {
             status: 'ACCEPTED',
-            ...(decision.category ? { category: decision.category } : {}),
-            ...(decision.amount !== undefined ? { amount: decision.amount } : {}),
-            ...(decision.paymentMethod ? { paymentMethod: decision.paymentMethod } : {}),
+            ...changes,
+            // What the driver sent stays beside the corrected expense.
+            ...(corrected && (expense.originalValues ?? null) === null
+              ? { originalValues: { ...originalExpense(report, expense) } }
+              : {}),
           }
         : { status: 'REJECTED', rejectionReason: decision.rejectionReason ?? null },
     });
@@ -382,11 +498,11 @@ export const acceptDriverReport = async (
 
     try {
       const created = await createTripExpense(report.tripId, {
-        category: decision.category ?? expense.category,
-        amount: decision.amount ?? expense.amount,
-        paymentMethod: decision.paymentMethod ?? expense.paymentMethod,
-        paymentCardId: expense.paymentCardId ?? null,
-        note: expense.note,
+        category: next.category,
+        amount: next.amount,
+        paymentMethod: next.paymentMethod,
+        paymentCardId: next.paymentCardId ?? null,
+        note: next.note,
         fileId: expense.fileId,
       });
 
@@ -397,12 +513,12 @@ export const acceptDriverReport = async (
 
       accepted += 1;
 
-      if ((decision.category ?? expense.category) === 'FUEL' && expense.fuelLiters !== null) {
-        acceptedLiters += expense.fuelLiters;
+      if (next.category === 'FUEL' && next.fuelLiters !== null) {
+        acceptedLiters += next.fuelLiters;
       }
 
       if (decision.addFuelLog) {
-        fuelLogs += await recordFuelLog(report, expense);
+        fuelLogs += await recordFuelLog(report, { ...expense, ...next });
       }
     } catch (error) {
       await prisma.driverTripReportExpense

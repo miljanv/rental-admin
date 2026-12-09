@@ -1506,6 +1506,8 @@ model DriverTripReportExpense {
   fuelOdometerKm  Int?
   fuelStation     String?
   fuelLogId       String?                   @unique
+  /// What the driver sent, kept when the office corrected the expense while accepting it.
+  originalValues  Json?
   createdAt       DateTime                  @default(now())
   updatedAt       DateTime                  @updatedAt
 
@@ -1694,12 +1696,14 @@ enum AuditAction {
   PAYMENT_CARD_SAVED
   VEHICLE_FAULT_REPORTED
   VEHICLE_FAULT_UPDATED
+  VEHICLE_FAULT_EDITED
   VEHICLE_FAULT_CHECKED
   VEHICLE_WORK_ORDER_SAVED
   DRIVER_TOOL_SAVED
   DRIVER_TOOL_RESPONDED
   DRIVER_FUEL_ENTRY_SUBMITTED
   DRIVER_FUEL_ENTRY_REVIEWED
+  DRIVER_FUEL_ENTRY_EDITED
 }
 
 /// Who did what and when, across every organization. Written and read only
@@ -1803,6 +1807,10 @@ model VehicleFault {
   /// What the office did or decided, shown to the driver.
   officeNote     String?
   resolvedAt     DateTime?
+  /// Set when the office corrected the report for the driver.
+  officeEditedAt DateTime?
+  /// What the driver sent, kept from the first office correction.
+  originalValues Json?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
@@ -1950,6 +1958,10 @@ model DriverFuelEntry {
   rejectionReason String?
   reviewedAt      DateTime?
   fuelLogId       String?                  @unique
+  /// Set when the office corrected the entry for the driver.
+  officeEditedAt  DateTime?
+  /// What the driver sent, kept from the first office correction.
+  originalValues  Json?
   createdAt       DateTime                 @default(now())
   updatedAt       DateTime                 @updatedAt
 

@@ -41,6 +41,8 @@ const expense = (overrides: Record<string, unknown> = {}) => ({
   category: 'TOLL',
   amount: 1_250,
   paymentMethod: 'CASH',
+  paymentCardId: null,
+  paymentCard: null,
   note: null,
   fileId: 'file_1',
   status: 'PENDING',
@@ -136,7 +138,11 @@ describe('acceptDriverReport', () => {
 
     expect(prismaMock.driverTripReportExpense.updateMany).toHaveBeenCalledWith({
       where: { id: 'exp_1', reportId: 'rep_1', status: 'PENDING' },
-      data: { status: 'ACCEPTED', amount: 1_840 },
+      data: {
+        status: 'ACCEPTED',
+        amount: 1_840,
+        originalValues: expect.objectContaining({ amount: 1_250, payment: 'Gotovina' }),
+      },
     });
     expect(createTripExpenseMock).toHaveBeenCalledWith('trip_1', {
       category: 'TOLL',
@@ -153,6 +159,54 @@ describe('acceptDriverReport', () => {
     expect(prismaMock.driverTripReport.update).toHaveBeenCalledWith({
       where: { id: 'rep_1' },
       data: expect.objectContaining({ status: 'ACCEPTED', reviewedById: 'user_1' }),
+    });
+  });
+
+  it('writes an untouched expense without a trace of a correction', async () => {
+    await acceptDriverReport('rep_1', {
+      expenses: [{ id: 'exp_1', accept: true, amount: 1_250, paymentMethod: 'CASH' }],
+      comment: null,
+    });
+
+    expect(prismaMock.driverTripReportExpense.updateMany).toHaveBeenCalledWith({
+      where: { id: 'exp_1', reportId: 'rep_1', status: 'PENDING' },
+      data: { status: 'ACCEPTED' },
+    });
+  });
+
+  it('accepts a fill-up with the liters and km the office corrected', async () => {
+    prismaMock.driverTripReport.findFirst.mockResolvedValue(
+      report([
+        expense({
+          category: 'FUEL',
+          vehicleId: 'veh_1',
+          fuelLiters: 512,
+          fuelType: 'DIESEL',
+          fuelOdometerKm: 352_899,
+        }),
+      ]),
+    );
+    prismaMock.trip.findFirst.mockResolvedValue({ fuelLiters: 0 });
+    createFuelLogMock.mockResolvedValue({ id: 'log_1' });
+
+    await acceptDriverReport('rep_1', {
+      expenses: [
+        { id: 'exp_1', accept: true, fuelLiters: 51.2, fuelOdometerKm: 352_900, addFuelLog: true },
+      ],
+      comment: null,
+    });
+
+    expect(prismaMock.driverTripReportExpense.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      fuelLiters: 51.2,
+      fuelOdometerKm: 352_900,
+      originalValues: expect.objectContaining({ fuelLiters: 512, licensePlate: 'BG-1' }),
+    });
+    expect(createFuelLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({ litersFilled: 51.2, odometerKm: 352_900 }),
+    );
+    expect(prismaMock.trip.update).toHaveBeenCalledWith({
+      where: { id: 'trip_1' },
+      data: { fuelLiters: 51.2 },
     });
   });
 

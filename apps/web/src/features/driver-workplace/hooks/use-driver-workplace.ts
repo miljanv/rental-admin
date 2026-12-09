@@ -1,10 +1,12 @@
 'use client';
 
 import type {
+  DriverFuelEntryOfficeEditRequest,
   DriverFuelEntryReviewRequest,
   DriverFuelEntryStatus,
   DriverToolOfficeActionRequest,
   DriverToolWriteRequest,
+  VehicleFaultOfficeEditRequest,
   VehicleFaultStatus,
   VehicleFaultUpdateRequest,
 } from '@rental-admin/shared';
@@ -15,6 +17,8 @@ import {
   applyDriverToolAction,
   createDriverTool,
   deleteDriverTool,
+  editDriverFuelEntry,
+  editVehicleFault,
   fetchDriverFuelEntries,
   fetchDriverTools,
   fetchToolsNeedingOffice,
@@ -99,12 +103,51 @@ export const useUpdateVehicleFault = () => {
   });
 };
 
+/** The office corrects what the driver reported. */
+export const useEditVehicleFault = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: VehicleFaultOfficeEditRequest }) =>
+      editVehicleFault(id, input),
+    onSuccess: async () => {
+      toast.success('Prijava kvara je ispravljena.');
+      await queryClient.invalidateQueries({ queryKey: queryKeys.driverWorkplace.all });
+    },
+    onError: showError,
+  });
+};
+
 export const useDriverFuelEntries = (status?: DriverFuelEntryStatus) =>
   useQuery({
     queryKey: queryKeys.driverWorkplace.fuelEntries(status),
     queryFn: ({ signal }) => fetchDriverFuelEntries(status, signal),
     placeholderData: (previous) => previous,
   });
+
+/** The office corrects a pending entry; `quiet` skips the toast when accepting follows. */
+export const useEditDriverFuelEntry = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: string;
+      input: DriverFuelEntryOfficeEditRequest;
+      quiet?: boolean;
+    }) => editDriverFuelEntry(id, input),
+    onSuccess: async (_entry, { quiet }) => {
+      if (!quiet) {
+        toast.success('Unos je ispravljen.');
+      }
+
+      await queryClient.invalidateQueries({ queryKey: queryKeys.driverWorkplace.all });
+    },
+    onError: showError,
+  });
+};
 
 export const useReviewDriverFuelEntry = () => {
   const queryClient = useQueryClient();

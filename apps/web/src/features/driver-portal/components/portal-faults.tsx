@@ -233,6 +233,11 @@ export function PortalFaults({
                   <>
                     {fault.vehicle.licensePlate} · {formatDate(fault.reportedAt)} ·{' '}
                     {formatKm(fault.odometerKm)}
+                    {fault.officeEditedAt ? (
+                      <span className="mt-1 block text-amber-700 dark:text-amber-400">
+                        Kancelarija je ispravila prijavu.
+                      </span>
+                    ) : null}
                     {fault.officeNote ? (
                       <span className="text-foreground mt-1 block">
                         {fault.status === 'NOT_A_FAULT' ? 'Nalaz majstora' : 'Napomena'}:{' '}

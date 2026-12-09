@@ -35,12 +35,14 @@ export const AUDIT_ACTIONS = [
   'DRIVER_REPORT_RETURNED',
   'VEHICLE_FAULT_REPORTED',
   'VEHICLE_FAULT_UPDATED',
+  'VEHICLE_FAULT_EDITED',
   'VEHICLE_FAULT_CHECKED',
   'VEHICLE_WORK_ORDER_SAVED',
   'DRIVER_TOOL_SAVED',
   'DRIVER_TOOL_RESPONDED',
   'DRIVER_FUEL_ENTRY_SUBMITTED',
   'DRIVER_FUEL_ENTRY_REVIEWED',
+  'DRIVER_FUEL_ENTRY_EDITED',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -81,12 +83,14 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   DRIVER_REPORT_RETURNED: 'Unos vraćen vozaču',
   VEHICLE_FAULT_REPORTED: 'Vozač prijavio kvar',
   VEHICLE_FAULT_UPDATED: 'Izmenjen status kvara',
+  VEHICLE_FAULT_EDITED: 'Kancelarija ispravila prijavu kvara',
   VEHICLE_FAULT_CHECKED: 'Majstor pregledao kvar',
   VEHICLE_WORK_ORDER_SAVED: 'Sačuvan radni nalog',
   DRIVER_TOOL_SAVED: 'Sačuvano zaduženje alata',
   DRIVER_TOOL_RESPONDED: 'Vozač odgovorio na zaduženje alata',
   DRIVER_FUEL_ENTRY_SUBMITTED: 'Vozač poslao slobodan unos dizela',
   DRIVER_FUEL_ENTRY_REVIEWED: 'Obrađen slobodan unos dizela',
+  DRIVER_FUEL_ENTRY_EDITED: 'Kancelarija ispravila slobodan unos dizela',
 };
 
 export const AUDIT_ENTITY_TYPES = [

@@ -1,8 +1,13 @@
 import {
   CLOSED_VEHICLE_FAULT_STATUSES,
+  TRIP_EXPENSE_PAYMENT_METHOD_LABELS,
+  driverFuelEntryOriginalSchema,
+  vehicleFaultOriginalSchema,
   type DriverFuelEntryCreateRequest,
   type DriverFuelEntryDto,
   type DriverFuelEntryListQuery,
+  type DriverFuelEntryOfficeEditRequest,
+  type DriverFuelEntryOriginalDto,
   type DriverFuelEntryReviewRequest,
   type DriverPortalToolCreateRequest,
   type DriverPortalVehicleChoiceDto,
@@ -17,6 +22,8 @@ import {
   type VehicleFaultCreateRequest,
   type VehicleFaultDto,
   type VehicleFaultListQuery,
+  type VehicleFaultOfficeEditRequest,
+  type VehicleFaultOriginalDto,
   type VehicleFaultUpdateRequest,
 } from '@rental-admin/shared';
 
@@ -27,6 +34,7 @@ import { isWorkshopEnabled } from '../middleware/require-workshop-feature';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
 import { assertReceipt, lastKnownOdometerKm, portalTodayIso } from './driver-portal.service';
+import { assertUploadedFile, deleteAttachedFile } from './file-attachment.service';
 import { createFuelLog } from './fuel-log.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -102,10 +110,22 @@ type FaultRecord = {
   officeNote: string | null;
   resolvedAt: Date | null;
   createdAt: Date;
+  officeEditedAt?: Date | null;
+  originalValues?: unknown;
   vehicle: DriverPortalVehicleOptionDto;
   driver: { id: string; firstName: string; lastName: string } | null;
   file: { id: string; originalName: string } | null;
   workOrder: VehicleFaultDto['workOrder'];
+};
+
+/** `originalValues` is free JSON in the database; anything that is not our snapshot reads as none. */
+const readOriginal = <T>(
+  schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false } },
+  value: unknown,
+): T | null => {
+  const parsed = schema.safeParse(value);
+
+  return parsed.success ? parsed.data : null;
 };
 
 export const toVehicleFaultDto = (record: FaultRecord): VehicleFaultDto => ({
@@ -121,6 +141,8 @@ export const toVehicleFaultDto = (record: FaultRecord): VehicleFaultDto => ({
   resolvedAt: record.resolvedAt?.toISOString() ?? null,
   createdAt: record.createdAt.toISOString(),
   workOrder: record.workOrder,
+  officeEditedAt: record.officeEditedAt?.toISOString() ?? null,
+  original: readOriginal(vehicleFaultOriginalSchema, record.originalValues),
 });
 
 export const listDriverFaults = async (driverId: string): Promise<VehicleFaultDto[]> => {
@@ -221,6 +243,98 @@ export const updateVehicleFault = async (
     entityType: 'VehicleFault',
     entityId: id,
     metadata: { from: existing.status, to: input.status },
+  });
+
+  return toVehicleFaultDto(record);
+};
+
+/**
+ * The office corrects a report for the driver (wrong vehicle, km, date, text or photo). What the
+ * driver sent is kept from the first correction, and the driver sees that the office changed it.
+ */
+export const editVehicleFault = async (
+  id: string,
+  input: VehicleFaultOfficeEditRequest,
+  now: Date = new Date(),
+): Promise<VehicleFaultDto> => {
+  const fault = await prisma.vehicleFault.findUnique({ where: { id }, include: faultInclude });
+
+  if (!fault) {
+    throw notFound('Prijava kvara nije pronađena.');
+  }
+
+  if (input.reportedAt > portalTodayIso(now)) {
+    throw badRequest('Datum prijave ne može biti u budućnosti.');
+  }
+
+  const current = {
+    vehicleId: fault.vehicleId,
+    driverId: fault.driverId,
+    reportedAt: toIsoDate(fault.reportedAt),
+    odometerKm: fault.odometerKm,
+    description: fault.description,
+    fileId: fault.fileId,
+  };
+  const changed = (Object.keys(current) as Array<keyof typeof current>).filter(
+    (field) => current[field] !== input[field],
+  );
+
+  if (changed.length === 0) {
+    return toVehicleFaultDto(fault);
+  }
+
+  if (changed.includes('vehicleId')) {
+    if (fault.workOrder) {
+      throw conflict('Za ovu prijavu je otvoren radni nalog, pa vozilo više ne može da se menja.');
+    }
+
+    await assertVehicle(input.vehicleId);
+  }
+
+  if (input.driverId && changed.includes('driverId')) {
+    await assertDriver(input.driverId);
+  }
+
+  if (changed.some((field) => ['vehicleId', 'reportedAt', 'odometerKm'].includes(field))) {
+    await assertOdometerNotBelowKnown(input.vehicleId, input.reportedAt, input.odometerKm);
+  }
+
+  if (input.fileId && changed.includes('fileId')) {
+    await assertUploadedFile(input.fileId);
+  }
+
+  const original: VehicleFaultOriginalDto = {
+    driverName: fault.driver ? personName(fault.driver) : null,
+    licensePlate: fault.vehicle.licensePlate,
+    reportedAt: current.reportedAt,
+    odometerKm: fault.odometerKm,
+    description: fault.description,
+  };
+
+  const record = await prisma.vehicleFault.update({
+    where: { id },
+    data: {
+      vehicleId: input.vehicleId,
+      driverId: input.driverId,
+      reportedAt: parseDate(input.reportedAt),
+      odometerKm: input.odometerKm,
+      description: input.description,
+      fileId: input.fileId,
+      officeEditedAt: now,
+      ...((fault.originalValues ?? null) === null ? { originalValues: { ...original } } : {}),
+    },
+    include: faultInclude,
+  });
+
+  if (fault.fileId && changed.includes('fileId')) {
+    await deleteAttachedFile(fault.fileId);
+  }
+
+  await recordAuditEvent({
+    action: 'VEHICLE_FAULT_EDITED',
+    entityType: 'VehicleFault',
+    entityId: id,
+    metadata: { changed },
   });
 
   return toVehicleFaultDto(record);
@@ -550,6 +664,8 @@ type FuelRecord = {
   rejectionReason: string | null;
   reviewedAt: Date | null;
   createdAt: Date;
+  officeEditedAt?: Date | null;
+  originalValues?: unknown;
   vehicle: DriverPortalVehicleOptionDto;
   driver: { id: string; firstName: string; lastName: string };
   paymentCard: { id: string; name: string } | null;
@@ -573,6 +689,8 @@ export const toDriverFuelEntryDto = (record: FuelRecord): DriverFuelEntryDto => 
   rejectionReason: record.rejectionReason,
   reviewedAt: record.reviewedAt?.toISOString() ?? null,
   createdAt: record.createdAt.toISOString(),
+  officeEditedAt: record.officeEditedAt?.toISOString() ?? null,
+  original: readOriginal(driverFuelEntryOriginalSchema, record.originalValues),
 });
 
 export const listPortalFuelEntries = async (driverId: string): Promise<DriverFuelEntryDto[]> => {
@@ -653,6 +771,132 @@ export const listDriverFuelEntries = async (
   });
 
   return records.map(toDriverFuelEntryDto);
+};
+
+/**
+ * The office corrects a pending entry for the driver: every field can change, the driver included
+ * (an entry sent from the wrong link). What the driver sent is kept from the first correction.
+ */
+export const editDriverFuelEntry = async (
+  id: string,
+  input: DriverFuelEntryOfficeEditRequest,
+  now: Date = new Date(),
+): Promise<DriverFuelEntryDto> => {
+  const entry = await prisma.driverFuelEntry.findUnique({ where: { id }, include: fuelInclude });
+
+  if (!entry) {
+    throw notFound('Unos nije pronađen.');
+  }
+
+  if (entry.status !== 'PENDING') {
+    throw conflict('Ovaj unos je već obrađen. Sipanje ispravite u evidenciji goriva.');
+  }
+
+  if (input.fueledAt.slice(0, 10) > portalTodayIso(now)) {
+    throw badRequest('Datum sipanja ne može biti u budućnosti.');
+  }
+
+  const current = {
+    driverId: entry.driverId,
+    vehicleId: entry.vehicleId,
+    fueledAt: entry.fueledAt,
+    odometerKm: entry.odometerKm,
+    liters: entry.liters,
+    amount: entry.amount,
+    fuelType: entry.fuelType,
+    paymentMethod: entry.paymentMethod,
+    paymentCardId: entry.paymentCardId,
+    fileId: entry.fileId,
+    note: entry.note,
+  };
+  const changed = (Object.keys(current) as Array<keyof typeof current>).filter(
+    (field) => current[field] !== input[field],
+  );
+
+  if (changed.length === 0) {
+    return toDriverFuelEntryDto(entry);
+  }
+
+  if (changed.includes('vehicleId')) {
+    await assertVehicle(input.vehicleId);
+  }
+
+  if (changed.includes('driverId')) {
+    await assertDriver(input.driverId);
+  }
+
+  if (changed.some((field) => ['vehicleId', 'fueledAt', 'odometerKm'].includes(field))) {
+    await assertOdometerNotBelowKnown(
+      input.vehicleId,
+      input.fueledAt.slice(0, 10),
+      input.odometerKm,
+    );
+  }
+
+  if (input.paymentCardId && changed.includes('paymentCardId')) {
+    const card = await prisma.paymentCard.findUnique({
+      where: { id: input.paymentCardId },
+      select: { isActive: true },
+    });
+
+    if (!card?.isActive) {
+      throw badRequest('Kartica nije pronađena.');
+    }
+  }
+
+  if (input.fileId && changed.includes('fileId')) {
+    await assertUploadedFile(input.fileId);
+  }
+
+  const original: DriverFuelEntryOriginalDto = {
+    driverName: personName(entry.driver),
+    licensePlate: entry.vehicle.licensePlate,
+    fueledAt: entry.fueledAt,
+    odometerKm: entry.odometerKm,
+    liters: entry.liters,
+    amount: entry.amount,
+    fuelType: entry.fuelType,
+    payment:
+      entry.paymentMethod === 'CASH'
+        ? TRIP_EXPENSE_PAYMENT_METHOD_LABELS.CASH
+        : (entry.paymentCard?.name ?? TRIP_EXPENSE_PAYMENT_METHOD_LABELS.COMPANY_CARD),
+    note: entry.note,
+    receiptName: entry.file?.originalName ?? null,
+  };
+
+  const record = await prisma.driverFuelEntry.update({
+    where: { id },
+    data: {
+      driverId: input.driverId,
+      vehicleId: input.vehicleId,
+      fueledAt: input.fueledAt,
+      odometerKm: input.odometerKm,
+      liters: input.liters,
+      amount: input.amount,
+      fuelType: input.fuelType,
+      paymentMethod: input.paymentMethod,
+      paymentCardId: input.paymentCardId,
+      fileId: input.fileId,
+      note: input.note,
+      officeEditedAt: now,
+      ...((entry.originalValues ?? null) === null ? { originalValues: { ...original } } : {}),
+    },
+    include: fuelInclude,
+  });
+
+  // The receipt the office replaced or removed is no longer attached to anything.
+  if (entry.fileId && changed.includes('fileId')) {
+    await deleteAttachedFile(entry.fileId);
+  }
+
+  await recordAuditEvent({
+    action: 'DRIVER_FUEL_ENTRY_EDITED',
+    entityType: 'DriverFuelEntry',
+    entityId: id,
+    metadata: { changed },
+  });
+
+  return toDriverFuelEntryDto(record);
 };
 
 const paymentLabel = (entry: {

@@ -1,6 +1,7 @@
 import type {
   DriverFuelEntryCreateRequest,
   DriverFuelEntryListQuery,
+  DriverFuelEntryOfficeEditRequest,
   DriverFuelEntryParams,
   DriverFuelEntryReviewRequest,
   DriverIdParams,
@@ -13,6 +14,7 @@ import type {
   DriverToolWriteRequest,
   VehicleFaultCreateRequest,
   VehicleFaultListQuery,
+  VehicleFaultOfficeEditRequest,
   VehicleFaultParams,
   VehicleFaultUpdateRequest,
 } from '@rental-admin/shared';
@@ -105,6 +107,13 @@ export const updateVehicleFault = async (req: Request, res: Response): Promise<v
   sendSuccess(res, await workplaceService.updateVehicleFault(id, body));
 };
 
+export const editVehicleFault = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<VehicleFaultParams>(req, 'params');
+  const body = validated<VehicleFaultOfficeEditRequest>(req, 'body');
+
+  sendSuccess(res, await workplaceService.editVehicleFault(id, body));
+};
+
 export const listDriverTools = async (req: Request, res: Response): Promise<void> => {
   const { id } = validated<DriverIdParams>(req, 'params');
 
@@ -143,6 +152,13 @@ export const listDriverFuelEntries = async (req: Request, res: Response): Promis
   const query = validated<DriverFuelEntryListQuery>(req, 'query');
 
   sendSuccess(res, await workplaceService.listDriverFuelEntries(query));
+};
+
+export const editDriverFuelEntry = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<DriverFuelEntryParams>(req, 'params');
+  const body = validated<DriverFuelEntryOfficeEditRequest>(req, 'body');
+
+  sendSuccess(res, await workplaceService.editDriverFuelEntry(id, body));
 };
 
 export const reviewDriverFuelEntry = async (req: Request, res: Response): Promise<void> => {

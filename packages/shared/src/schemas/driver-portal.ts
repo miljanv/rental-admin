@@ -201,6 +201,35 @@ export const acceptDriverReportSchema = z.object({
           .max(100_000_000, 'Iznos nije ispravan.')
           .optional(),
         paymentMethod: tripExpensePaymentMethodSchema.optional(),
+        /** Further corrections; a field left out stays as the driver sent it. */
+        paymentCardId: z.string().trim().min(1).max(64).nullable().optional(),
+        note: z
+          .string()
+          .trim()
+          .max(500, 'Napomena sme imati najviše 500 karaktera.')
+          .nullable()
+          .optional(),
+        vehicleId: z.string().trim().min(1).max(64).nullable().optional(),
+        fuelLiters: z
+          .number()
+          .positive('Broj litara mora biti veći od nule.')
+          .max(2_000, 'Broj litara nije ispravan.')
+          .nullable()
+          .optional(),
+        fuelType: z.enum(FUEL_LOG_FUEL_TYPES).nullable().optional(),
+        fuelOdometerKm: z
+          .number()
+          .int('Kilometraža na pumpi mora biti ceo broj.')
+          .min(0, 'Kilometraža ne može biti negativna.')
+          .max(9_999_999, 'Kilometraža nije ispravna.')
+          .nullable()
+          .optional(),
+        fuelStation: z
+          .string()
+          .trim()
+          .max(120, 'Pumpa sme imati najviše 120 karaktera.')
+          .nullable()
+          .optional(),
         /** Also record the fill-up in the fuel log (FUEL expenses with liters and km only). */
         addFuelLog: z.boolean().optional(),
         /** Why a rejected expense was rejected; the driver sees it. */
@@ -210,6 +239,19 @@ export const acceptDriverReportSchema = z.object({
     .max(MAX_DRIVER_REPORT_EXPENSES)
     .default([]),
   comment: optionalText(500, 'Komentar'),
+});
+
+/** Shape of `DriverTripReportExpense.originalValues`. */
+export const driverReportExpenseOriginalSchema = z.object({
+  category: tripExpenseCategorySchema,
+  amount: z.number(),
+  payment: z.string(),
+  note: z.string().nullable(),
+  licensePlate: z.string().nullable(),
+  fuelLiters: z.number().nullable(),
+  fuelType: z.enum(FUEL_LOG_FUEL_TYPES).nullable(),
+  fuelOdometerKm: z.number().nullable(),
+  fuelStation: z.string().nullable(),
 });
 
 export type AcceptDriverReportInput = z.input<typeof acceptDriverReportSchema>;

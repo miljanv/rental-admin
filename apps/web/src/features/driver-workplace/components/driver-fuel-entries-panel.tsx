@@ -4,11 +4,11 @@ import {
   DRIVER_FUEL_ENTRY_STATUS_LABELS,
   DRIVER_FUEL_ENTRY_STATUSES,
   FUEL_LOG_FUEL_TYPE_LABELS,
-  TRIP_EXPENSE_PAYMENT_METHOD_LABELS,
+  suspiciousFuelUnitPrice,
   type DriverFuelEntryDto,
   type DriverFuelEntryStatus,
 } from '@rental-admin/shared';
-import { Eye, Fuel } from 'lucide-react';
+import { Eye, Fuel, Pencil, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -26,6 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { DriverFuelEntryEditDialog } from '@/features/driver-workplace/components/driver-fuel-entry-edit-dialog';
+import { OfficeCorrections } from '@/features/driver-workplace/components/office-corrections';
+import {
+  fuelEntryCorrections,
+  fuelEntryPaymentLabel,
+} from '@/features/driver-workplace/lib/corrections';
 import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import {
   useDriverFuelEntries,
@@ -47,10 +53,10 @@ function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
   const preview = usePreviewDocumentScan();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const payment =
-    entry.paymentMethod === 'CASH'
-      ? TRIP_EXPENSE_PAYMENT_METHOD_LABELS.CASH
-      : (entry.paymentCard?.name ?? TRIP_EXPENSE_PAYMENT_METHOD_LABELS.COMPANY_CARD);
+  const [editing, setEditing] = useState(false);
+  const payment = fuelEntryPaymentLabel(entry);
+  const oddUnitPrice =
+    entry.status === 'PENDING' ? suspiciousFuelUnitPrice(entry.liters, entry.amount) : null;
 
   return (
     <Card className="shadow-none">
@@ -93,6 +99,19 @@ function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
           </div>
         </dl>
 
+        {oddUnitPrice !== null ? (
+          <p className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            Cena po litru izlazi {formatMoney(oddUnitPrice)}. Proverite litre i iznos pre
+            prihvatanja.
+          </p>
+        ) : null}
+
+        <OfficeCorrections
+          editedAt={entry.officeEditedAt}
+          corrections={fuelEntryCorrections(entry)}
+        />
+
         {entry.status === 'REJECTED' && entry.rejectionReason ? (
           <p className="text-destructive text-sm">Razlog odbijanja: {entry.rejectionReason}</p>
         ) : null}
@@ -122,6 +141,16 @@ function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
           <span className="flex-1" />
           {entry.status === 'PENDING' && !rejecting ? (
             <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={mutation.isPending}
+                onClick={() => setEditing(true)}
+              >
+                <Pencil className="size-4" aria-hidden />
+                Izmeni
+              </Button>
               <Button
                 type="button"
                 variant="destructive"
@@ -178,6 +207,8 @@ function FuelEntryCard({ entry }: { entry: DriverFuelEntryDto }) {
             </Button>
           </div>
         ) : null}
+
+        <DriverFuelEntryEditDialog entry={entry} open={editing} onOpenChange={setEditing} />
       </CardContent>
     </Card>
   );
@@ -233,7 +264,10 @@ export function DriverFuelEntriesPanel() {
       ) : (
         <div className="space-y-3">
           {query.data.map((entry) => (
-            <FuelEntryCard key={`${entry.id}:${entry.status}`} entry={entry} />
+            <FuelEntryCard
+              key={`${entry.id}:${entry.status}:${entry.officeEditedAt ?? ''}`}
+              entry={entry}
+            />
           ))}
         </div>
       )}

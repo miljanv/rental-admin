@@ -210,6 +210,20 @@ export const DRIVER_EXPENSE_CATEGORIES = [
 ] as const satisfies readonly TripExpenseCategory[];
 
 /** A driver report as the office reviews it. */
+/** An expense as the driver sent it, kept once the office corrects it while accepting. */
+export interface DriverReportExpenseOriginalDto {
+  category: TripExpenseCategory;
+  amount: number;
+  /** "Gotovina" or the name of the card. */
+  payment: string;
+  note: string | null;
+  licensePlate: string | null;
+  fuelLiters: number | null;
+  fuelType: FuelLogFuelType | null;
+  fuelOdometerKm: number | null;
+  fuelStation: string | null;
+}
+
 export interface DriverReportAdminExpenseDto extends DriverExpenseFuelDto {
   id: string;
   category: TripExpenseCategory;
@@ -224,6 +238,8 @@ export interface DriverReportAdminExpenseDto extends DriverExpenseFuelDto {
   tripExpenseId: string | null;
   /** The fuel log entry created with it, if the office chose to record the fill-up. */
   fuelLogId: string | null;
+  /** What the driver had sent, when the office corrected the expense. */
+  original: DriverReportExpenseOriginalDto | null;
 }
 
 /** A fuel expense has enough detail to be recorded in the fuel log as well. */

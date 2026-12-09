@@ -7,7 +7,7 @@ import {
   type VehicleFaultDto,
   type VehicleFaultStatus,
 } from '@rental-admin/shared';
-import { Eye, Wrench } from 'lucide-react';
+import { Eye, Pencil, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -26,12 +26,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { OfficeCorrections } from '@/features/driver-workplace/components/office-corrections';
+import { VehicleFaultEditDialog } from '@/features/driver-workplace/components/vehicle-fault-edit-dialog';
 import { VehicleOffRoadWarnings } from '@/features/driver-workplace/components/vehicle-off-road-warnings';
 import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import {
   useUpdateVehicleFault,
   useVehicleFaults,
 } from '@/features/driver-workplace/hooks/use-driver-workplace';
+import { faultCorrections } from '@/features/driver-workplace/lib/corrections';
 import { formatDate, formatDateTime, formatKilometers } from '@/lib/format';
 
 const ALL = 'all';
@@ -48,6 +51,7 @@ function FaultCard({ fault }: { fault: VehicleFaultDto }) {
   const preview = usePreviewDocumentScan();
   const [status, setStatus] = useState<VehicleFaultStatus>(fault.status);
   const [note, setNote] = useState(fault.officeNote ?? '');
+  const [editing, setEditing] = useState(false);
   const dirty = status !== fault.status || note.trim() !== (fault.officeNote ?? '');
 
   return (
@@ -78,6 +82,8 @@ function FaultCard({ fault }: { fault: VehicleFaultDto }) {
 
         <p className="text-sm whitespace-pre-wrap">{fault.description}</p>
 
+        <OfficeCorrections editedAt={fault.officeEditedAt} corrections={faultCorrections(fault)} />
+
         {fault.workOrder ? (
           <p className="text-muted-foreground text-sm">
             Radionica: radni nalog #{fault.workOrder.number} ·{' '}
@@ -92,25 +98,32 @@ function FaultCard({ fault }: { fault: VehicleFaultDto }) {
           </p>
         ) : null}
 
-        {fault.file ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={preview.isPending}
-            onClick={() => {
-              if (fault.file) {
-                preview.mutate({
-                  fileId: fault.file.id,
-                  tab: window.open('about:blank', '_blank'),
-                });
-              }
-            }}
-          >
-            <Eye className="size-4" aria-hidden />
-            Slika kvara
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Pencil className="size-4" aria-hidden />
+            Izmeni prijavu
           </Button>
-        ) : null}
+          {fault.file ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={preview.isPending}
+              onClick={() => {
+                if (fault.file) {
+                  preview.mutate({
+                    fileId: fault.file.id,
+                    tab: window.open('about:blank', '_blank'),
+                  });
+                }
+              }}
+            >
+              <Eye className="size-4" aria-hidden />
+              Slika kvara
+            </Button>
+          ) : null}
+        </div>
+        <VehicleFaultEditDialog fault={fault} open={editing} onOpenChange={setEditing} />
 
         <div className="grid gap-3 border-t pt-3 sm:grid-cols-[180px_1fr_auto] sm:items-end">
           <div className="space-y-1.5">
@@ -205,7 +218,7 @@ export function VehicleFaultsPanel() {
         <div className="space-y-3">
           {query.data.map((fault) => (
             <FaultCard
-              key={`${fault.id}:${fault.status}:${fault.officeNote ?? ''}`}
+              key={`${fault.id}:${fault.status}:${fault.officeNote ?? ''}:${fault.officeEditedAt ?? ''}`}
               fault={fault}
             />
           ))}

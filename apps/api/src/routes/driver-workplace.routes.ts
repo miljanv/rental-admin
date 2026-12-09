@@ -1,8 +1,10 @@
 import {
   driverFuelEntryListQuerySchema,
+  driverFuelEntryOfficeEditSchema,
   driverFuelEntryParamsSchema,
   driverFuelEntryReviewSchema,
   vehicleFaultListQuerySchema,
+  vehicleFaultOfficeEditSchema,
   vehicleFaultParamsSchema,
   vehicleFaultUpdateSchema,
 } from '@rental-admin/shared';
@@ -42,10 +44,22 @@ driverWorkplaceRouter.patch(
   asyncHandler(workplaceController.updateVehicleFault),
 );
 
+driverWorkplaceRouter.put(
+  '/faults/:id/report',
+  validateRequest({ params: vehicleFaultParamsSchema, body: vehicleFaultOfficeEditSchema }),
+  asyncHandler(workplaceController.editVehicleFault),
+);
+
 driverWorkplaceRouter.get(
   '/fuel-entries',
   validateRequest({ query: driverFuelEntryListQuerySchema }),
   asyncHandler(workplaceController.listDriverFuelEntries),
+);
+
+driverWorkplaceRouter.put(
+  '/fuel-entries/:id',
+  validateRequest({ params: driverFuelEntryParamsSchema, body: driverFuelEntryOfficeEditSchema }),
+  asyncHandler(workplaceController.editDriverFuelEntry),
 );
 
 driverWorkplaceRouter.post(

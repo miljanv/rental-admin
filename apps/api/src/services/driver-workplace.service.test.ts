@@ -1,25 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { prismaMock, auditMock, createFuelLogMock, assertReceiptMock, lastKnownMock } = vi.hoisted(
-  () => ({
-    prismaMock: {
-      vehicle: { findUnique: vi.fn() },
-      vehicleFault: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-      driverTool: {
-        findFirst: vi.fn(),
-        findMany: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        updateMany: vi.fn(),
-      },
-      driverFuelEntry: { findUnique: vi.fn(), update: vi.fn() },
+const {
+  prismaMock,
+  auditMock,
+  createFuelLogMock,
+  assertReceiptMock,
+  lastKnownMock,
+  assertUploadedFileMock,
+  deleteAttachedFileMock,
+} = vi.hoisted(() => ({
+  prismaMock: {
+    vehicle: { findUnique: vi.fn() },
+    vehicleFault: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    driverTool: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
     },
-    auditMock: vi.fn(),
-    createFuelLogMock: vi.fn(),
-    assertReceiptMock: vi.fn(),
-    lastKnownMock: vi.fn(),
-  }),
-);
+    driverFuelEntry: { findUnique: vi.fn(), update: vi.fn() },
+    driver: { findUnique: vi.fn() },
+    paymentCard: { findUnique: vi.fn() },
+  },
+  auditMock: vi.fn(),
+  createFuelLogMock: vi.fn(),
+  assertReceiptMock: vi.fn(),
+  lastKnownMock: vi.fn(),
+  assertUploadedFileMock: vi.fn(),
+  deleteAttachedFileMock: vi.fn(),
+}));
 
 vi.mock('../config/prisma', () => ({ prisma: prismaMock, prismaUnscoped: prismaMock }));
 vi.mock('./audit.service', () => ({ recordAuditEvent: auditMock }));
@@ -29,11 +39,17 @@ vi.mock('./driver-portal.service', () => ({
   lastKnownOdometerKm: lastKnownMock,
   portalTodayIso: () => '2026-11-27',
 }));
+vi.mock('./file-attachment.service', () => ({
+  assertUploadedFile: assertUploadedFileMock,
+  deleteAttachedFile: deleteAttachedFileMock,
+}));
 vi.mock('../utils/tenant-context', () => ({ requireOrganizationId: () => 'org_1' }));
 
 import {
   applyDriverToolAction,
   confirmAllTools,
+  editDriverFuelEntry,
+  editVehicleFault,
   reportToolLost,
   reportVehicleFault,
   respondToTool,
@@ -48,6 +64,10 @@ const vehicle = { id: 'veh_1', licensePlate: 'NS 754-RT', make: 'VDL', model: 'M
 
 const faultRecord = {
   id: 'fault_1',
+  vehicleId: 'veh_1',
+  driverId: 'drv_1',
+  fileId: null,
+  workOrder: null,
   reportedAt: new Date('2026-11-27T00:00:00.000Z'),
   odometerKm: 958120,
   description: 'Lampica motora svetli',
@@ -87,6 +107,8 @@ const fuelRecord = (overrides: Record<string, unknown> = {}) => ({
   amount: 9250,
   fuelType: 'DIESEL',
   paymentMethod: 'CASH',
+  paymentCardId: null,
+  fileId: null,
   note: null,
   status: 'PENDING',
   rejectionReason: null,
@@ -327,5 +349,113 @@ describe('reviewDriverFuelEntry', () => {
     await expect(
       reviewDriverFuelEntry('fuel_1', { action: 'ACCEPT', rejectionReason: null }, NOW),
     ).rejects.toThrow('već obrađen');
+  });
+});
+
+describe('editDriverFuelEntry', () => {
+  const input = {
+    driverId: 'drv_1',
+    vehicleId: 'veh_1',
+    fueledAt: '2026-11-26T11:00',
+    odometerKm: 958900,
+    liters: 50,
+    amount: 9250,
+    fuelType: 'DIESEL' as const,
+    paymentMethod: 'CASH' as const,
+    paymentCardId: null,
+    fileId: null,
+    note: null,
+  };
+
+  it('saves the correction and keeps what the driver sent', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord({ amount: 92.5 }));
+    prismaMock.driverFuelEntry.update.mockResolvedValue(fuelRecord());
+    prismaMock.paymentCard.findUnique.mockResolvedValue({ isActive: true });
+
+    await editDriverFuelEntry(
+      'fuel_1',
+      { ...input, paymentMethod: 'COMPANY_CARD', paymentCardId: 'card_1' },
+      NOW,
+    );
+
+    expect(prismaMock.driverFuelEntry.update.mock.calls[0]?.[0].data).toMatchObject({
+      amount: 9250,
+      paymentMethod: 'COMPANY_CARD',
+      paymentCardId: 'card_1',
+      officeEditedAt: NOW,
+      originalValues: expect.objectContaining({ amount: 92.5, payment: 'Gotovina' }),
+    });
+    expect(auditMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'DRIVER_FUEL_ENTRY_EDITED',
+        metadata: { changed: ['amount', 'paymentMethod', 'paymentCardId'] },
+      }),
+    );
+  });
+
+  it('does not overwrite the first snapshot on a second correction', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(
+      fuelRecord({ liters: 500, originalValues: { liters: 5 } }),
+    );
+    prismaMock.driverFuelEntry.update.mockResolvedValue(fuelRecord());
+
+    await editDriverFuelEntry('fuel_1', input, NOW);
+
+    expect(prismaMock.driverFuelEntry.update.mock.calls[0]?.[0].data).not.toHaveProperty(
+      'originalValues',
+    );
+  });
+
+  it('writes nothing when nothing changed, and refuses a reviewed entry', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord());
+    await editDriverFuelEntry('fuel_1', input, NOW);
+    expect(prismaMock.driverFuelEntry.update).not.toHaveBeenCalled();
+
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord({ status: 'ACCEPTED' }));
+    await expect(editDriverFuelEntry('fuel_1', input, NOW)).rejects.toThrow('već obrađen');
+  });
+
+  it('refuses a reading below what the vehicle already showed', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord());
+    lastKnownMock.mockResolvedValue(958800);
+
+    await expect(
+      editDriverFuelEntry('fuel_1', { ...input, odometerKm: 95890 }, NOW),
+    ).rejects.toThrow('Kilometraža');
+  });
+});
+
+describe('editVehicleFault', () => {
+  const input = {
+    vehicleId: 'veh_1',
+    driverId: 'drv_1',
+    reportedAt: '2026-11-27',
+    odometerKm: 958120,
+    description: 'Lampica motora svetli',
+    fileId: null,
+  };
+
+  it("saves the corrected report with the driver's version beside it", async () => {
+    prismaMock.vehicleFault.findUnique.mockResolvedValue(faultRecord);
+    prismaMock.vehicleFault.update.mockResolvedValue(faultRecord);
+
+    await editVehicleFault('fault_1', { ...input, odometerKm: 958210 }, NOW);
+
+    expect(prismaMock.vehicleFault.update.mock.calls[0]?.[0].data).toMatchObject({
+      odometerKm: 958210,
+      officeEditedAt: NOW,
+      originalValues: expect.objectContaining({ odometerKm: 958120, licensePlate: 'NS 754-RT' }),
+    });
+  });
+
+  it('keeps the vehicle once a work order is open for the report', async () => {
+    prismaMock.vehicleFault.findUnique.mockResolvedValue({
+      ...faultRecord,
+      workOrder: { id: 'wo_1', number: 3, status: 'IN_REPAIR' },
+    });
+
+    await expect(
+      editVehicleFault('fault_1', { ...input, vehicleId: 'veh_2' }, NOW),
+    ).rejects.toThrow('radni nalog');
   });
 });

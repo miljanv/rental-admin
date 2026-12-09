@@ -54,6 +54,15 @@ export interface VehicleFaultWorkOrderRefDto {
   status: VehicleWorkOrderStatus;
 }
 
+/** A fault report as the driver sent it, kept once the office corrects it. */
+export interface VehicleFaultOriginalDto {
+  driverName: string | null;
+  licensePlate: string;
+  reportedAt: string;
+  odometerKm: number;
+  description: string;
+}
+
 export interface VehicleFaultDto {
   id: string;
   vehicle: DriverPortalVehicleOptionDto;
@@ -67,6 +76,9 @@ export interface VehicleFaultDto {
   resolvedAt: string | null;
   createdAt: string;
   workOrder: VehicleFaultWorkOrderRefDto | null;
+  /** When the office corrected the report, and what the driver had sent. */
+  officeEditedAt: string | null;
+  original: VehicleFaultOriginalDto | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +145,41 @@ export const DRIVER_FUEL_ENTRY_STATUS_LABELS: Record<DriverFuelEntryStatus, stri
   REJECTED: 'Odbijeno',
 };
 
+/** A free diesel entry as the driver sent it, kept once the office corrects it. */
+export interface DriverFuelEntryOriginalDto {
+  driverName: string;
+  licensePlate: string;
+  /** Local "yyyy-mm-ddTHH:mm". */
+  fueledAt: string;
+  odometerKm: number;
+  liters: number;
+  amount: number;
+  fuelType: FuelLogFuelType;
+  /** "Gotovina" or the name of the card. */
+  payment: string;
+  note: string | null;
+  receiptName: string | null;
+}
+
+/** Pump prices per liter (diesel and AdBlue) stay well inside this range. */
+export const FUEL_UNIT_PRICE_RANGE_RSD = { min: 50, max: 500 } as const;
+
+/**
+ * The price per liter when it cannot be a real pump price, which means liters or the amount were
+ * mistyped; null when it looks right.
+ */
+export const suspiciousFuelUnitPrice = (liters: number, amount: number): number | null => {
+  if (!Number.isFinite(liters) || !Number.isFinite(amount) || liters <= 0 || amount <= 0) {
+    return null;
+  }
+
+  const unitPrice = amount / liters;
+
+  return unitPrice < FUEL_UNIT_PRICE_RANGE_RSD.min || unitPrice > FUEL_UNIT_PRICE_RANGE_RSD.max
+    ? Math.round(unitPrice * 100) / 100
+    : null;
+};
+
 export interface DriverFuelEntryDto {
   id: string;
   driver: { id: string; name: string };
@@ -151,6 +198,9 @@ export interface DriverFuelEntryDto {
   rejectionReason: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  /** When the office corrected the entry, and what the driver had sent. */
+  officeEditedAt: string | null;
+  original: DriverFuelEntryOriginalDto | null;
 }
 
 /** A tool that needs the office, with whose it is. */

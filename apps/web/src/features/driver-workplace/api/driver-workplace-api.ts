@@ -1,6 +1,7 @@
 import type {
   ApiResponse,
   DriverFuelEntryDto,
+  DriverFuelEntryOfficeEditRequest,
   DriverFuelEntryReviewRequest,
   DriverFuelEntryStatus,
   DriverToolAttentionDto,
@@ -9,6 +10,7 @@ import type {
   DriverToolWriteRequest,
   DriverWorkplacePendingDto,
   VehicleFaultDto,
+  VehicleFaultOfficeEditRequest,
   VehicleFaultStatus,
   VehicleFaultUpdateRequest,
   VehicleOffRoadWarningDto,
@@ -54,6 +56,19 @@ export const updateVehicleFault = async (
   return unwrap(response.data);
 };
 
+/** Corrects what the driver reported (vehicle, km, date, text, photo). */
+export const editVehicleFault = async (
+  id: string,
+  input: VehicleFaultOfficeEditRequest,
+): Promise<VehicleFaultDto> => {
+  const response = await apiClient.put<ApiResponse<VehicleFaultDto>>(
+    `/driver-workplace/faults/${encodeURIComponent(id)}/report`,
+    input,
+  );
+
+  return unwrap(response.data);
+};
+
 export const fetchDriverFuelEntries = async (
   status: DriverFuelEntryStatus | undefined,
   signal?: AbortSignal,
@@ -61,6 +76,19 @@ export const fetchDriverFuelEntries = async (
   const response = await apiClient.get<ApiResponse<DriverFuelEntryDto[]>>(
     '/driver-workplace/fuel-entries',
     { params: status ? { status } : {}, signal },
+  );
+
+  return unwrap(response.data);
+};
+
+/** Corrects a pending entry for the driver. */
+export const editDriverFuelEntry = async (
+  id: string,
+  input: DriverFuelEntryOfficeEditRequest,
+): Promise<DriverFuelEntryDto> => {
+  const response = await apiClient.put<ApiResponse<DriverFuelEntryDto>>(
+    `/driver-workplace/fuel-entries/${encodeURIComponent(id)}`,
+    input,
   );
 
   return unwrap(response.data);

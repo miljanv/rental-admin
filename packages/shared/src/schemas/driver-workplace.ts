@@ -67,6 +67,26 @@ export const vehicleFaultUpdateSchema = z.object({
 
 export type VehicleFaultUpdateRequest = z.output<typeof vehicleFaultUpdateSchema>;
 
+/** The office corrects what the driver reported (wrong vehicle, km, date or text). */
+export const vehicleFaultOfficeEditSchema = vehicleFaultCreateSchema.extend({
+  driverId: z
+    .union([driverIdSchema, z.literal(''), z.null()])
+    .optional()
+    .transform((value) => (value ? value : null)),
+});
+
+export type VehicleFaultOfficeEditInput = z.input<typeof vehicleFaultOfficeEditSchema>;
+export type VehicleFaultOfficeEditRequest = z.output<typeof vehicleFaultOfficeEditSchema>;
+
+/** Shape of `VehicleFault.originalValues`. */
+export const vehicleFaultOriginalSchema = z.object({
+  driverName: z.string().nullable(),
+  licensePlate: z.string(),
+  reportedAt: z.string(),
+  odometerKm: z.number(),
+  description: z.string(),
+});
+
 export const vehicleFaultListQuerySchema = z.object({
   status: z.enum(VEHICLE_FAULT_STATUSES).optional(),
   vehicleId: vehicleIdSchema.optional(),
@@ -149,36 +169,70 @@ export const driverToolStatusSchema = z.enum(DRIVER_TOOL_STATUSES);
 // Free diesel entries
 // ---------------------------------------------------------------------------
 
+const fuelEntryFields = {
+  vehicleId: vehicleIdSchema.min(1, 'Izaberite vozilo.'),
+  fueledAt: localDateTimeSchema,
+  odometerKm: odometerSchema,
+  liters: z
+    .number({ error: 'Unesite litre.' })
+    .positive('Litri moraju biti veći od nule.')
+    .max(2000, 'Litri nisu ispravni.'),
+  amount: z
+    .number({ error: 'Unesite iznos.' })
+    .positive('Iznos mora biti veći od nule.')
+    .max(10_000_000, 'Iznos nije ispravan.'),
+  fuelType: z.enum(FUEL_LOG_FUEL_TYPES).default('DIESEL'),
+  paymentMethod: z.enum(DRIVER_EXPENSE_PAYMENT_METHODS),
+  paymentCardId: z
+    .union([z.string().trim().min(1).max(64), z.literal(''), z.null()])
+    .optional()
+    .transform((value) => (value ? value : null)),
+  fileId: optionalFileId,
+  note: optionalText(500, 'Napomena'),
+};
+
+/** A card only counts when the fill-up was paid by card. */
+const cardOnlyForCardPayment = <
+  T extends {
+    paymentMethod: (typeof DRIVER_EXPENSE_PAYMENT_METHODS)[number];
+    paymentCardId: string | null;
+  },
+>(
+  value: T,
+): T => ({
+  ...value,
+  paymentCardId: value.paymentMethod === 'COMPANY_CARD' ? value.paymentCardId : null,
+});
+
 /** Diesel the driver filled outside an assigned trip. */
 export const driverFuelEntryCreateSchema = z
-  .object({
-    vehicleId: vehicleIdSchema.min(1, 'Izaberite vozilo.'),
-    fueledAt: localDateTimeSchema,
-    odometerKm: odometerSchema,
-    liters: z
-      .number({ error: 'Unesite litre.' })
-      .positive('Litri moraju biti veći od nule.')
-      .max(2000, 'Litri nisu ispravni.'),
-    amount: z
-      .number({ error: 'Unesite iznos.' })
-      .positive('Iznos mora biti veći od nule.')
-      .max(10_000_000, 'Iznos nije ispravan.'),
-    fuelType: z.enum(FUEL_LOG_FUEL_TYPES).default('DIESEL'),
-    paymentMethod: z.enum(DRIVER_EXPENSE_PAYMENT_METHODS),
-    paymentCardId: z
-      .union([z.string().trim().min(1).max(64), z.literal(''), z.null()])
-      .optional()
-      .transform((value) => (value ? value : null)),
-    fileId: optionalFileId,
-    note: optionalText(500, 'Napomena'),
-  })
-  .transform((value) => ({
-    ...value,
-    paymentCardId: value.paymentMethod === 'COMPANY_CARD' ? value.paymentCardId : null,
-  }));
+  .object(fuelEntryFields)
+  .transform(cardOnlyForCardPayment);
 
 export type DriverFuelEntryCreateInput = z.input<typeof driverFuelEntryCreateSchema>;
 export type DriverFuelEntryCreateRequest = z.output<typeof driverFuelEntryCreateSchema>;
+
+/** The office corrects a pending entry for the driver; every field can change. */
+export const driverFuelEntryOfficeEditSchema = z
+  .object({ ...fuelEntryFields, driverId: driverIdSchema })
+  .transform(cardOnlyForCardPayment);
+
+export type DriverFuelEntryOfficeEditInput = z.input<typeof driverFuelEntryOfficeEditSchema>;
+export type DriverFuelEntryOfficeEditRequest = z.output<typeof driverFuelEntryOfficeEditSchema>;
+
+/** Shape of `DriverFuelEntry.originalValues`. */
+export const driverFuelEntryOriginalSchema = z.object({
+  driverName: z.string(),
+  licensePlate: z.string(),
+  fueledAt: z.string(),
+  odometerKm: z.number(),
+  liters: z.number(),
+  amount: z.number(),
+  fuelType: z.enum(FUEL_LOG_FUEL_TYPES),
+  payment: z.string(),
+  note: z.string().nullable(),
+  receiptName: z.string().nullable(),
+});
 
 export const driverFuelEntryReviewSchema = z
   .object({

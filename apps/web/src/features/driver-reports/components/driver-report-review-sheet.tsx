@@ -2,6 +2,7 @@
 
 import {
   canRecordFuelLog,
+  suspiciousFuelUnitPrice,
   DRIVER_REPORT_EXPENSE_STATUS_LABELS,
   FUEL_LOG_FUEL_TYPE_LABELS,
   DRIVER_REPORT_STATUS_LABELS,
@@ -12,6 +13,7 @@ import {
   TRIP_KM_SOURCE_LABELS,
   type DriverReportAdminDto,
   type DriverReportAdminExpenseDto,
+  type DriverReportExpenseOriginalDto,
   type TripExpenseCategory,
   type TripExpensePaymentMethod,
 } from '@rental-admin/shared';
@@ -49,6 +51,7 @@ import {
   reviewedLabel,
 } from '@/features/driver-reports/lib/driver-report';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { usePaymentCards } from '@/features/payment-cards/hooks/use-payment-cards';
 import { cn } from '@/lib/utils';
 
 type Decision = 'accept' | 'reject';
@@ -59,9 +62,33 @@ interface ExpenseDraft {
   category: TripExpenseCategory;
   amount: string;
   paymentMethod: TripExpensePaymentMethod;
+  paymentCardId: string;
+  note: string;
+  /** Fill-up details, used while the category is fuel. */
+  vehicleId: string;
+  fuelLiters: string;
+  fuelOdometerKm: string;
+  fuelStation: string;
   addFuelLog: boolean;
   rejectionReason: string;
 }
+
+const NONE = 'none';
+
+/** A number typed into a draft field; null when it is blank or not a number. */
+const draftNumber = (value: string): number | null => {
+  const parsed = Number(value.replace(',', '.'));
+
+  return value.trim() !== '' && Number.isFinite(parsed) ? parsed : null;
+};
+
+/** The fill-up as the draft has it now, in the shape `canRecordFuelLog` checks. */
+const draftFuel = (draft: ExpenseDraft) => ({
+  category: draft.category,
+  vehicleId: draft.vehicleId || null,
+  fuelLiters: draftNumber(draft.fuelLiters),
+  fuelOdometerKm: draftNumber(draft.fuelOdometerKm),
+});
 
 const DECISION_LABELS: Record<Decision, string> = {
   accept: 'Prihvati',
@@ -90,6 +117,12 @@ const draftFor = (expense: DriverReportAdminExpenseDto): ExpenseDraft => ({
   category: expense.category,
   amount: String(expense.amount),
   paymentMethod: expense.paymentMethod,
+  paymentCardId: expense.paymentCard?.id ?? '',
+  note: expense.note ?? '',
+  vehicleId: expense.vehicleId ?? '',
+  fuelLiters: expense.fuelLiters === null ? '' : String(expense.fuelLiters),
+  fuelOdometerKm: expense.fuelOdometerKm === null ? '' : String(expense.fuelOdometerKm),
+  fuelStation: expense.fuelStation ?? '',
   addFuelLog: canRecordFuelLog(expense),
   rejectionReason: '',
 });
@@ -111,6 +144,28 @@ const fuelSummary = (expense: DriverReportAdminExpenseDto): string | null => {
   ]
     .filter(Boolean)
     .join(' · ');
+};
+
+/** What the driver had sent before the office corrected the expense, in one line. */
+const originalSummary = (original: DriverReportExpenseOriginalDto): string =>
+  [
+    TRIP_EXPENSE_CATEGORY_LABELS[original.category],
+    formatMoney(original.amount),
+    original.payment,
+    original.licensePlate,
+    original.fuelLiters !== null ? `${litersFormatter.format(original.fuelLiters)} l` : null,
+    original.fuelOdometerKm !== null ? formatReportKm(original.fuelOdometerKm) : null,
+    original.fuelStation,
+    original.note,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+const oddUnitPrice = (draft: ExpenseDraft): number | null => {
+  const liters = draftNumber(draft.fuelLiters);
+  const amount = draftNumber(draft.amount);
+
+  return liters !== null && amount !== null ? suspiciousFuelUnitPrice(liters, amount) : null;
 };
 
 interface DriverReportReviewSheetProps {
@@ -138,6 +193,7 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
   const acceptMutation = useAcceptDriverReport();
   const returnMutation = useReturnDriverReport();
   const previewMutation = usePreviewDocumentScan();
+  const cards = usePaymentCards().data ?? [];
   const pending = report.expenses.filter((expense) => expense.status === 'PENDING');
   const handled = report.expenses.filter((expense) => expense.status !== 'PENDING');
   const [drafts, setDrafts] = useState<Record<string, ExpenseDraft>>(() =>
@@ -184,6 +240,18 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
         return;
       }
 
+      const fuel = draftFuel(draft);
+
+      if (
+        draft.decision === 'accept' &&
+        draft.category === 'FUEL' &&
+        fuel.fuelOdometerKm !== null &&
+        !Number.isInteger(fuel.fuelOdometerKm)
+      ) {
+        setError('Kilometraža na pumpi mora biti ceo broj.');
+        return;
+      }
+
       decisions.push(
         draft.decision === 'accept'
           ? {
@@ -192,8 +260,13 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
               category: draft.category,
               amount,
               paymentMethod: draft.paymentMethod,
-              addFuelLog:
-                draft.addFuelLog && canRecordFuelLog({ ...expense, category: draft.category }),
+              paymentCardId: draft.paymentCardId || null,
+              note: draft.note.trim() || null,
+              vehicleId: fuel.vehicleId,
+              fuelLiters: fuel.fuelLiters,
+              fuelOdometerKm: fuel.fuelOdometerKm,
+              fuelStation: draft.fuelStation.trim() || null,
+              addFuelLog: draft.addFuelLog && canRecordFuelLog(fuel),
             }
           : {
               id: expense.id,
@@ -438,32 +511,145 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
                         ))}
                       </SelectContent>
                     </Select>
-                    {draft.paymentMethod === 'COMPANY_CARD' && expense.paymentCard ? (
-                      <p className="text-muted-foreground text-xs">{expense.paymentCard.name}</p>
-                    ) : null}
                   </div>
                 </div>
-                {fuelSummary(expense) ? (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {draft.paymentMethod === 'COMPANY_CARD' && cards.length > 0 ? (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Kartica</Label>
+                      <Select
+                        value={draft.paymentCardId || NONE}
+                        onValueChange={(value) =>
+                          updateDraft(expense.id, { paymentCardId: value === NONE ? '' : value })
+                        }
+                        disabled={isPending || isRejecting}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Nije navedeno</SelectItem>
+                          {cards
+                            .filter((card) => card.isActive || card.id === expense.paymentCard?.id)
+                            .map((card) => (
+                              <SelectItem key={card.id} value={card.id}>
+                                {card.name}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
+                  <div
+                    className={cn(
+                      'space-y-1',
+                      draft.paymentMethod === 'COMPANY_CARD' && cards.length > 0
+                        ? 'sm:col-span-2'
+                        : 'sm:col-span-3',
+                    )}
+                  >
+                    <Label className="text-xs" htmlFor={`note-${expense.id}`}>
+                      Napomena
+                    </Label>
+                    <Input
+                      id={`note-${expense.id}`}
+                      maxLength={500}
+                      value={draft.note}
+                      onChange={(event) => updateDraft(expense.id, { note: event.target.value })}
+                      disabled={isPending || isRejecting}
+                    />
+                  </div>
+                </div>
+                {draft.category === 'FUEL' ? (
                   <div className="space-y-2 text-sm">
-                    <p>Točenje: {fuelSummary(expense)}</p>
+                    <div className="grid gap-2 sm:grid-cols-4">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Vozilo</Label>
+                        <Select
+                          value={draft.vehicleId || NONE}
+                          onValueChange={(value) =>
+                            updateDraft(expense.id, { vehicleId: value === NONE ? '' : value })
+                          }
+                          disabled={isPending || isRejecting}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Nije navedeno</SelectItem>
+                            {report.vehicles.map((vehicle) => (
+                              <SelectItem key={vehicle.vehicleId} value={vehicle.vehicleId}>
+                                {vehicle.licensePlate}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs" htmlFor={`liters-${expense.id}`}>
+                          Litara
+                        </Label>
+                        <Input
+                          id={`liters-${expense.id}`}
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          value={draft.fuelLiters}
+                          onChange={(event) =>
+                            updateDraft(expense.id, { fuelLiters: event.target.value })
+                          }
+                          disabled={isPending || isRejecting}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs" htmlFor={`fuel-km-${expense.id}`}>
+                          Km na pumpi
+                        </Label>
+                        <Input
+                          id={`fuel-km-${expense.id}`}
+                          type="number"
+                          inputMode="numeric"
+                          value={draft.fuelOdometerKm}
+                          onChange={(event) =>
+                            updateDraft(expense.id, { fuelOdometerKm: event.target.value })
+                          }
+                          disabled={isPending || isRejecting}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs" htmlFor={`station-${expense.id}`}>
+                          Pumpa
+                        </Label>
+                        <Input
+                          id={`station-${expense.id}`}
+                          maxLength={120}
+                          value={draft.fuelStation}
+                          onChange={(event) =>
+                            updateDraft(expense.id, { fuelStation: event.target.value })
+                          }
+                          disabled={isPending || isRejecting}
+                        />
+                      </div>
+                    </div>
+                    {oddUnitPrice(draft) !== null ? (
+                      <p className="text-amber-700 dark:text-amber-400">
+                        Cena po litru izlazi {formatMoney(oddUnitPrice(draft))}. Proverite litre i
+                        iznos.
+                      </p>
+                    ) : null}
                     <label className="flex items-center gap-2">
                       <Checkbox
-                        checked={
-                          draft.addFuelLog &&
-                          canRecordFuelLog({ ...expense, category: draft.category })
-                        }
+                        checked={draft.addFuelLog && canRecordFuelLog(draftFuel(draft))}
                         onCheckedChange={(checked) =>
                           updateDraft(expense.id, { addFuelLog: checked === true })
                         }
-                        disabled={
-                          isPending ||
-                          isRejecting ||
-                          !canRecordFuelLog({ ...expense, category: draft.category })
-                        }
+                        disabled={isPending || isRejecting || !canRecordFuelLog(draftFuel(draft))}
                       />
                       <span>
                         Upiši i u evidenciju goriva
-                        {canRecordFuelLog(expense) ? '' : ' (nedostaje vozilo ili km na pumpi)'}
+                        {canRecordFuelLog(draftFuel(draft))
+                          ? ''
+                          : ' (nedostaje vozilo, litri ili km na pumpi)'}
                       </span>
                     </label>
                   </div>
@@ -486,11 +672,7 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
                   </div>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {expense.note ? (
-                    <span className="text-muted-foreground min-w-0 flex-1">{expense.note}</span>
-                  ) : (
-                    <span className="flex-1" />
-                  )}
+                  <span className="flex-1" />
                   {expense.file ? (
                     <Button
                       type="button"
@@ -531,9 +713,19 @@ function ReviewBody({ report, onDone }: { report: DriverReportAdminDto; onDone: 
               <Badge variant={expense.status === 'ACCEPTED' ? 'secondary' : 'destructive'}>
                 {DRIVER_REPORT_EXPENSE_STATUS_LABELS[expense.status]}
               </Badge>
+              {fuelSummary(expense) ? (
+                <span className="text-muted-foreground w-full text-xs">
+                  Točenje: {fuelSummary(expense)}
+                </span>
+              ) : null}
               {expense.fuelLogId ? (
                 <span className="text-muted-foreground w-full text-xs">
                   Upisano i u evidenciju goriva.
+                </span>
+              ) : null}
+              {expense.original ? (
+                <span className="w-full text-xs text-amber-700 dark:text-amber-400">
+                  Kancelarija ispravila. Vozač je uneo: {originalSummary(expense.original)}
                 </span>
               ) : null}
               {expense.status === 'REJECTED' && expense.rejectionReason ? (
