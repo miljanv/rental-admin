@@ -290,6 +290,7 @@ export const queryKeys = {
   files: {
     all: ['files'] as const,
     list: (params: FileListQueryParams) => ['files', 'list', params] as const,
+    preview: (fileId: string) => ['files', 'preview', fileId] as const,
   },
   dashboard: {
     all: ['dashboard'] as const,

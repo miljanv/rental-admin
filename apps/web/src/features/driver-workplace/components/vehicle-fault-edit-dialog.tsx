@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { ScanPreview } from '@/features/driver-workplace/components/scan-preview';
 import { EntryEditField } from '@/features/driver-workplace/components/entry-edit-field';
 import { useEditVehicleFault } from '@/features/driver-workplace/hooks/use-driver-workplace';
 import { useEntryPickers } from '@/features/driver-workplace/hooks/use-entry-pickers';
@@ -201,11 +202,11 @@ function EditForm({ fault, onDone }: { fault: VehicleFaultDto; onDone: () => voi
             />
           </EntryEditField>
         </div>
-        <div className="sm:col-span-2">
+        <div className="space-y-2 sm:col-span-2">
+          <ScanPreview file={fault.file} selectedFile={selectedFile} />
           <ScanUploadField
             id="fault-edit-photo"
             label={fault.file ? 'Zameni sliku kvara (opciono)' : 'Dodaj sliku kvara (opciono)'}
-            currentFileName={fault.file?.originalName}
             selectedFile={selectedFile}
             onSelectFile={selectFile}
             onRemoveFile={clearFile}

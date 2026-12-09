@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { ScanPreview } from '@/features/driver-workplace/components/scan-preview';
 import { EntryEditField } from '@/features/driver-workplace/components/entry-edit-field';
 import {
   useEditDriverFuelEntry,
@@ -316,11 +317,11 @@ function EditForm({ entry, onDone }: { entry: DriverFuelEntryDto; onDone: () => 
             />
           </EntryEditField>
         </div>
-        <div className="sm:col-span-2">
+        <div className="space-y-2 sm:col-span-2">
+          <ScanPreview file={entry.file} selectedFile={selectedFile} />
           <ScanUploadField
             id="fuel-edit-receipt"
             label={entry.file ? 'Zameni sliku računa (opciono)' : 'Dodaj sliku računa (opciono)'}
-            currentFileName={entry.file?.originalName}
             selectedFile={selectedFile}
             onSelectFile={selectFile}
             onRemoveFile={clearFile}
