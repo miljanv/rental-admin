@@ -7,9 +7,6 @@ ALTER TABLE "organizations"
   ADD COLUMN "sefBankAccount" TEXT,
   ADD COLUMN "sefPaymentDays" INTEGER NOT NULL DEFAULT 15;
 
--- JBKJS of a public institution buyer.
-ALTER TABLE "partners" ADD COLUMN "jbkjs" TEXT;
-
 CREATE TYPE "SefInvoiceTargetType" AS ENUM ('TRIP', 'TRIP_SERIES_MONTH');
 
 CREATE TYPE "SefInvoiceStatus" AS ENUM (
@@ -40,9 +37,6 @@ CREATE TABLE "sef_invoices" (
     "cancelComment" TEXT,
     "stornoNumber" TEXT,
     "stornoComment" TEXT,
-    "partnerId" TEXT,
-    "contractNumber" TEXT,
-    "orderNumber" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -51,7 +45,6 @@ CREATE TABLE "sef_invoices" (
 
 CREATE UNIQUE INDEX "sef_invoices_requestId_key" ON "sef_invoices"("requestId");
 CREATE INDEX "sef_invoices_organizationId_targetType_targetId_idx" ON "sef_invoices"("organizationId", "targetType", "targetId");
-CREATE INDEX "sef_invoices_organizationId_partnerId_idx" ON "sef_invoices"("organizationId", "partnerId");
 
 ALTER TABLE "sef_invoices" ADD CONSTRAINT "sef_invoices_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "sef_invoices" ADD CONSTRAINT "sef_invoices_sentById_fkey" FOREIGN KEY ("sentById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

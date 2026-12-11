@@ -25,6 +25,8 @@ export const useInvoiceTrip = (tripId: string) => {
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.partners.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all }),
+        // The SEF card offers "Pošalji na SEF" only once the trip is invoiced.
+        queryClient.invalidateQueries({ queryKey: queryKeys.sef.all }),
       ]);
     },
     onError: (error, variables) => {

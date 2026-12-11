@@ -70,14 +70,14 @@ export function SefInvoiceActionDialog({ invoice, action, onClose }: SefInvoiceA
       open={action !== null}
       onOpenChange={(open) => !open && !mutation.isPending && onClose()}
     >
-      <DialogContent>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{copy?.title}</DialogTitle>
           <DialogDescription>
             Račun {invoice.invoiceNumber}. {copy?.description}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <form onSubmit={onSubmit} noValidate className="space-y-4 px-6 pb-6">
           <div className="space-y-1.5">
             <Label htmlFor="sef-action-comment">Razlog</Label>
             <Textarea

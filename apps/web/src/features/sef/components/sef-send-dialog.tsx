@@ -242,7 +242,7 @@ export function SefSendDialog({ tripId, open, onOpenChange }: SefSendDialogProps
 
   return (
     <Dialog open={open} onOpenChange={(next) => !send.isPending && onOpenChange(next)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             Slanje računa na SEF
@@ -260,51 +260,55 @@ export function SefSendDialog({ tripId, open, onOpenChange }: SefSendDialogProps
           </DialogDescription>
         </DialogHeader>
 
-        {preview.isError ? (
-          <ErrorState
-            error={preview.error}
-            title="Pregled računa nije učitan"
-            retryLabel="Pokušaj ponovo"
-            retryingLabel="Učitavanje…"
-            onRetry={() => void preview.refetch()}
-            isRetrying={preview.isFetching}
-          />
-        ) : !preview.data ? (
-          <div className="space-y-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-16 w-1/2" />
-          </div>
-        ) : (
-          <>
-            <PreviewBody preview={preview.data} />
-            <ReferenceFields
-              form={form}
-              required={referencesRequired}
-              missing={referencesMissing}
-              disabled={send.isPending}
+        <div className="space-y-5 overflow-y-auto px-6 pb-6">
+          {preview.isError ? (
+            <ErrorState
+              error={preview.error}
+              title="Pregled računa nije učitan"
+              retryLabel="Pokušaj ponovo"
+              retryingLabel="Učitavanje…"
+              onRetry={() => void preview.refetch()}
+              isRetrying={preview.isFetching}
             />
-          </>
-        )}
+          ) : !preview.data ? (
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-16 w-1/2" />
+            </div>
+          ) : (
+            <>
+              <PreviewBody preview={preview.data} />
+              <div className="border-t pt-4">
+                <ReferenceFields
+                  form={form}
+                  required={referencesRequired}
+                  missing={referencesMissing}
+                  disabled={send.isPending}
+                />
+              </div>
+            </>
+          )}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={send.isPending}
-            onClick={() => onOpenChange(false)}
-          >
-            Zatvori
-          </Button>
-          <Button
-            type="button"
-            disabled={!canSend || send.isPending}
-            variant={preview.data?.environment === 'PRODUCTION' ? 'destructive' : 'default'}
-            onClick={() => void onSubmit()}
-          >
-            <Send className="size-4" aria-hidden />
-            {send.isPending ? 'Slanje…' : 'Pošalji na SEF'}
-          </Button>
+          <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={send.isPending}
+              onClick={() => onOpenChange(false)}
+            >
+              Zatvori
+            </Button>
+            <Button
+              type="button"
+              disabled={!canSend || send.isPending}
+              variant={preview.data?.environment === 'PRODUCTION' ? 'destructive' : 'default'}
+              onClick={() => void onSubmit()}
+            >
+              <Send className="size-4" aria-hidden />
+              {send.isPending ? 'Slanje…' : 'Pošalji na SEF'}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
