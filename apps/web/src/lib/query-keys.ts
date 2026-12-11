@@ -309,6 +309,13 @@ export const queryKeys = {
     all: ['payment-cards'] as const,
     list: () => ['payment-cards', 'list'] as const,
   },
+  /** The firm's SEF (Sistem e-faktura) connection. */
+  sef: {
+    all: ['sef'] as const,
+    settings: () => ['sef', 'settings'] as const,
+    trip: (tripId: string) => ['sef', 'trip', tripId] as const,
+    preview: (tripId: string) => ['sef', 'preview', tripId] as const,
+  },
   companyProfile: {
     all: ['company-profile'] as const,
     detail: () => ['company-profile', 'detail'] as const,

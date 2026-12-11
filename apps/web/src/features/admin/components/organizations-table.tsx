@@ -163,6 +163,7 @@ export function OrganizationsTable({
                   {organization.features.workshop ? (
                     <Badge variant="outline">Radionica</Badge>
                   ) : null}
+                  {organization.features.sef ? <Badge variant="outline">SEF</Badge> : null}
                 </div>
               </TableCell>
               <TableCell>

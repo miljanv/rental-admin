@@ -46,7 +46,7 @@ export const organizationWriteSchema = z.object({
 export type OrganizationWriteRequest = z.infer<typeof organizationWriteSchema>;
 
 /** Superadmin switches paid extras on or off for one organization. */
-export const organizationFeaturesSchema = z.object({ workshop: z.boolean() });
+export const organizationFeaturesSchema = z.object({ workshop: z.boolean(), sef: z.boolean() });
 
 export type OrganizationFeaturesRequest = z.infer<typeof organizationFeaturesSchema>;
 

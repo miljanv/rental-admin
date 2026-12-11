@@ -7,9 +7,11 @@ import type { UserRole } from './auth';
 export interface OrganizationFeaturesDto {
   /** Workshop portal for mechanics: faults, work orders, vehicle off-road warnings. */
   workshop: boolean;
+  /** SEF (Sistem e-faktura): the firm enters its own API key and sends invoices to SEF. */
+  sef: boolean;
 }
 
-export const ORGANIZATION_FEATURES = ['workshop'] as const;
+export const ORGANIZATION_FEATURES = ['workshop', 'sef'] as const;
 export type OrganizationFeature = (typeof ORGANIZATION_FEATURES)[number];
 
 export const ORGANIZATION_FEATURE_LABELS: Record<
@@ -20,6 +22,11 @@ export const ORGANIZATION_FEATURE_LABELS: Record<
     title: 'Radionica (portal za majstora)',
     description:
       'Automehaničar kroz svoj link obrađuje prijave kvarova i vodi radne naloge; kancelarija vidi naloge i upozorenja za vozila van upotrebe.',
+  },
+  sef: {
+    title: 'SEF (Sistem e-faktura)',
+    description:
+      'Firma u Podešavanjima unosi svoj SEF API ključ i šalje račune na SEF direktno iz aplikacije.',
   },
 };
 

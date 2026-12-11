@@ -25,7 +25,7 @@ export interface AuditEventInput {
   metadata?: Record<string, unknown>;
 }
 
-const SECRET_KEY = /password|token|secret|storagekey|hash/i;
+const SECRET_KEY = /password|token|secret|storagekey|hash|apikey/i;
 
 /** Drops anything that looks like a credential or storage key, at any depth. */
 export const sanitizeAuditMetadata = (value: unknown): unknown => {

@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   isLegalEntityPartnerType,
+  JBKJS_LENGTH,
   JMBG_LENGTH,
   PARTNER_TYPE_LABELS,
   PARTNER_TYPES,
@@ -96,6 +97,7 @@ export function PartnerForm({ partner }: PartnerFormProps) {
   const pib = useWatch({ control: form.control, name: 'pib' });
   const registrationNumber = useWatch({ control: form.control, name: 'registrationNumber' });
   const personalId = useWatch({ control: form.control, name: 'personalId' });
+  const jbkjs = useWatch({ control: form.control, name: 'jbkjs' });
   const isLegalEntity = isLegalEntityPartnerType(type);
 
   return (
@@ -136,6 +138,7 @@ export function PartnerForm({ partner }: PartnerFormProps) {
                         form.setValue('companyName', '');
                         form.setValue('pib', '');
                         form.setValue('registrationNumber', '');
+                        form.setValue('jbkjs', '');
                       }
                     }}
                     disabled={isPending}
@@ -224,6 +227,25 @@ export function PartnerForm({ partner }: PartnerFormProps) {
                     aria-invalid={Boolean(errors.registrationNumber)}
                     {...form.register('registrationNumber')}
                   />
+                </Field>
+                <Field
+                  id="jbkjs"
+                  label="JBKJS (samo javne ustanove)"
+                  error={errors.jbkjs?.message}
+                  hint={<CharacterCounter current={(jbkjs ?? '').length} max={JBKJS_LENGTH} />}
+                >
+                  <Input
+                    id="jbkjs"
+                    inputMode="numeric"
+                    maxLength={JBKJS_LENGTH}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.jbkjs)}
+                    {...form.register('jbkjs')}
+                  />
+                  <p className="text-muted-foreground text-xs">
+                    Škola, vrtić, opština, dom zdravlja… Ako ga ne znate, ostavite prazno: pri
+                    slanju na SEF aplikacija ga sama pronađe.
+                  </p>
                 </Field>
               </>
             ) : (

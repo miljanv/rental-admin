@@ -1,6 +1,11 @@
 'use client';
 
-import type { OrganizationFeaturesRequest } from '@rental-admin/shared';
+import {
+  ORGANIZATION_FEATURE_LABELS,
+  ORGANIZATION_FEATURES,
+  type OrganizationDto,
+  type OrganizationFeaturesRequest,
+} from '@rental-admin/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -13,11 +18,19 @@ export const useUpdateOrganizationFeatures = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (variables: { id: string; body: OrganizationFeaturesRequest }) =>
-      updateOrganizationFeatures(variables.id, variables.body),
-    onSuccess: async (organization) => {
+    mutationFn: (variables: {
+      id: string;
+      body: OrganizationFeaturesRequest;
+      before: OrganizationDto['features'];
+    }) => updateOrganizationFeatures(variables.id, variables.body),
+    onSuccess: async (organization, { before }) => {
+      const changed = ORGANIZATION_FEATURES.find(
+        (feature) => before[feature] !== organization.features[feature],
+      );
       toast.success(
-        organization.features.workshop ? 'Radionica je uključena.' : 'Radionica je isključena.',
+        changed
+          ? `${ORGANIZATION_FEATURE_LABELS[changed].title}: ${organization.features[changed] ? 'uključeno' : 'isključeno'}.`
+          : 'Dodatne opcije su sačuvane.',
         { description: organization.name },
       );
       await Promise.all([

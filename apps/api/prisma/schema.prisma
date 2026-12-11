@@ -200,6 +200,12 @@ model DriverAbsenceAttestation {
   @@map("driver_absence_attestations")
 }
 
+/// SEF host the firm's API key belongs to: demoefaktura (testing) or efaktura (real invoices).
+enum SefEnvironment {
+  DEMO
+  PRODUCTION
+}
+
 enum UserRole {
   SUPERADMIN
   USER
@@ -208,14 +214,25 @@ enum UserRole {
 /// A customer company (tenant). Every business record belongs to exactly one
 /// organization; users of the same organization share all of its data.
 model Organization {
-  id                 String   @id @default(cuid())
-  name               String   @unique
-  isActive           Boolean  @default(true)
+  id                 String         @id @default(cuid())
+  name               String         @unique
+  isActive           Boolean        @default(true)
   /// Most vehicles / active users the organization may have. Null means no limit.
   maxVehicles        Int?
   maxUsers           Int?
   /// Paid extra: workshop portal for mechanics. Off by default; the superadmin switches it.
-  workshopEnabled    Boolean  @default(false)
+  workshopEnabled    Boolean        @default(false)
+  /// Paid extra: SEF (Sistem e-faktura). Off by default; the superadmin switches it.
+  sefEnabled         Boolean        @default(false)
+  /// The firm's own SEF API key, AES-256-GCM encrypted with SECRETS_ENCRYPTION_KEY. Never sent
+  /// to the browser and never exported.
+  sefApiKeyEncrypted String?
+  sefApiKeyUpdatedAt DateTime?
+  sefEnvironment     SefEnvironment @default(DEMO)
+  /// Seller's bank account printed on SEF invoices (PaymentMeans), e.g. 160-0000000123456-78.
+  sefBankAccount     String?
+  /// Days from the invoice date to the due date on SEF invoices.
+  sefPaymentDays     Int            @default(15)
   /// PIB (9 digits) and matični broj (8 digits).
   taxId              String?
   registrationNumber String?
@@ -238,8 +255,8 @@ model Organization {
   activity           String?
   /// FileObject id of the stamp image (PNG/JPEG) drawn on contracts and invoices.
   stampFileId        String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   openingBalances      OpeningBalance[]
   vatReturns           VatReturn[]
@@ -251,6 +268,7 @@ model Organization {
   driverTripReports    DriverTripReport[]
   vehicleFaults        VehicleFault[]
   vehicleWorkOrders    VehicleWorkOrder[]
+  sefInvoices          SefInvoice[]
   driverTools          DriverTool[]
   driverFuelEntries    DriverFuelEntry[]
   transportPermits     TransportPermit[]
@@ -294,6 +312,7 @@ model User {
 
   createdOpeningBalances OpeningBalance[]
   createdVatReturns      VatReturn[]
+  sentSefInvoices        SefInvoice[]            @relation("SefInvoiceSentBy")
   financeAuditEvents     FinanceAuditEvent[]
   auditEvents            AuditEvent[]
   createdAnnouncements   Announcement[]
@@ -724,6 +743,8 @@ model Partner {
   pib                String?
   registrationNumber String?
   personalId         String?
+  /// JBKJS of a public institution (5 digits): required on its SEF invoices.
+  jbkjs              String?
   /// Partners the office works with most; listed first in every partner picker.
   isFavorite         Boolean     @default(false)
   createdAt          DateTime    @default(now())
@@ -1704,6 +1725,84 @@ enum AuditAction {
   DRIVER_FUEL_ENTRY_SUBMITTED
   DRIVER_FUEL_ENTRY_REVIEWED
   DRIVER_FUEL_ENTRY_EDITED
+  SEF_SETTINGS_CHANGED
+  SEF_INVOICE_SENT
+  SEF_INVOICE_CANCELLED
+  SEF_INVOICE_STORNO
+}
+
+/// What a SEF invoice bills: one invoiced trip, or the monthly invoice of a trip series
+/// (`targetId` is then the trips' shared `invoiceGroupId`).
+enum SefInvoiceTargetType {
+  TRIP
+  TRIP_SERIES_MONTH
+}
+
+/// PENDING/FAILED are ours (before SEF accepted the invoice); the rest mirror SEF's
+/// SalesInvoiceStatus (public API v1).
+enum SefInvoiceStatus {
+  PENDING
+  FAILED
+  NEW
+  DRAFT
+  SENDING
+  SENT
+  APPROVED
+  REJECTED
+  CANCELLED
+  STORNO
+  PAID
+  OVERDUE
+  ARCHIVED
+  DELETED
+  MISTAKE
+  UNKNOWN
+}
+
+/// One attempt to issue an outgoing invoice through SEF (Sistem e-faktura). A FAILED/PENDING
+/// row is retried with the same `requestId`, so SEF never gets the invoice twice; a cancelled,
+/// storno or rejected invoice keeps its row and a new send creates a new one.
+model SefInvoice {
+  id                   String               @id @default(cuid())
+  organizationId       String
+  targetType           SefInvoiceTargetType
+  targetId             String
+  invoiceNumber        String
+  environment          SefEnvironment
+  /// Idempotency key sent to SEF as `requestId`.
+  requestId            String               @unique
+  status               SefInvoiceStatus     @default(PENDING)
+  /// SEF ids (int64 on SEF), kept as text.
+  sefInvoiceId         String?
+  sefSalesInvoiceId    String?
+  sefPurchaseInvoiceId String?
+  /// SEF's reason when sending or a later action failed. Never contains the API key.
+  lastError            String?
+  netAmount            Float
+  vatAmount            Float
+  grossAmount          Float
+  /// The UBL document as sent, for support and audits.
+  ublXml               String
+  sentById             String?
+  sentAt               DateTime?
+  statusCheckedAt      DateTime?
+  cancelComment        String?
+  stornoNumber         String?
+  stornoComment        String?
+  /// Buyer the invoice went to; prefills the contract / order number of the next one.
+  partnerId            String?
+  /// Buyer's contract / order number (a public institution needs at least one).
+  contractNumber       String?
+  orderNumber          String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sentBy       User?        @relation("SefInvoiceSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, targetType, targetId])
+  @@index([organizationId, partnerId])
+  @@map("sef_invoices")
 }
 
 /// Who did what and when, across every organization. Written and read only

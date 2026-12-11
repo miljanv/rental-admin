@@ -30,6 +30,7 @@ import { toTripDto, type TripRecord } from '../utils/trip-mapper';
 import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { deleteAttachedFile } from './file-attachment.service';
+import { assertNoActiveSefInvoice } from './sef-invoice-lock';
 import { deleteOperationalTransaction } from './transaction.service';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
@@ -405,6 +406,18 @@ export const updateTrip = async (id: string, input: TripWriteRequest): Promise<T
       'Vožnja je na mesečnoj fakturi serije i ne može preći u drugi mesec. Ceo period pomerite kroz izmenu serije (Početak serije).',
     );
   }
+  if (
+    current.partnerId !== input.partnerId ||
+    current.clientName !== input.clientName ||
+    current.price !== input.price ||
+    current.paymentMethod !== input.paymentMethod ||
+    current.departureDate !== input.departureDate ||
+    current.returnDate !== input.returnDate ||
+    current.origin !== input.origin ||
+    current.destination !== input.destination
+  ) {
+    await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [current.invoiceGroupId] });
+  }
   // An individually invoiced trip whose supply date was its last day keeps following that day.
   const supplyDateFollowsTrip =
     current.invoiceSupplyDate !== null &&
@@ -506,6 +519,11 @@ const invoiceSeriesMonth = async (
     throw badRequest('U tom mesecu nema neplaćenih vožnji ove serije.');
   }
 
+  await assertNoActiveSefInvoice({
+    tripIds: records.map((row) => row.id),
+    groupIds: [groupId, ...records.map((row) => row.invoiceGroupId)],
+  });
+
   await assertDocumentHasNoAllocations(
     records.flatMap((row) => [
       { targetType: 'TRIP_INVOICE' as const, targetId: row.id },
@@ -543,6 +561,7 @@ const invoiceSeriesMonth = async (
 export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): Promise<TripDto> => {
   const current = await getTrip(id);
   const previousGroupId = current.invoiceGroupId;
+  await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [previousGroupId] });
   await assertDocumentHasNoAllocations([
     { targetType: 'TRIP_INVOICE', targetId: id },
     ...(previousGroupId
@@ -828,6 +847,7 @@ export const deleteTripCashPayment = async (
 
 export const deleteTrip = async (id: string): Promise<DeleteTripResult> => {
   const existing = await getTrip(id);
+  await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [existing.invoiceGroupId] });
   await assertDocumentHasNoAllocations([
     { targetType: 'TRIP_INVOICE', targetId: id },
     ...(existing.invoiceGroupId

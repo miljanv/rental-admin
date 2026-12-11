@@ -20,6 +20,7 @@ export const toPartnerFormValues = (partner: PartnerDto): PartnerWriteRequest =>
   pib: partner.pib,
   registrationNumber: partner.registrationNumber,
   personalId: partner.personalId,
+  jbkjs: partner.jbkjs,
   bankAccounts: partner.bankAccounts.map((account) => ({ accountNumber: account.accountNumber })),
 });
 

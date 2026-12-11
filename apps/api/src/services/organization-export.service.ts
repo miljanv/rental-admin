@@ -14,7 +14,7 @@ import { recordAuditEvent } from './audit.service';
 export const EXPORT_BATCH_SIZE = 500;
 
 /** Never leaves the API, whatever the model. */
-const EXCLUDED_COLUMNS = /password|token|secret|storagekey/i;
+const EXCLUDED_COLUMNS = /password|token|secret|storagekey|apikey/i;
 
 type ExportRow = Record<string, unknown> & { id: string };
 

@@ -53,6 +53,28 @@ const nextDocumentNumber = async (type: TripBillingDocumentType, issuedAt: Date)
   return `${NUMBER_PREFIX[type]}-${year}-${String(count + 1).padStart(4, '0')}`;
 };
 
+/**
+ * The trip's Račun number (RC-GGGG-NNNN), assigned now when the trip has none yet. Takes the same
+ * counter as the Račun PDF, so a PDF generated later keeps this number. Used by SEF invoices.
+ */
+export const ensureRacunNumber = async (tripId: string, issuedAt: Date): Promise<string> => {
+  const existing = await prisma.tripBillingDocument.findFirst({
+    where: { tripId, type: 'RACUN' },
+    select: { documentNumber: true },
+  });
+
+  if (existing) {
+    return existing.documentNumber;
+  }
+
+  const documentNumber = await nextDocumentNumber('RACUN', issuedAt);
+  await prisma.tripBillingDocument.create({
+    data: { tripId, type: 'RACUN', documentNumber, issuedAt },
+  });
+
+  return documentNumber;
+};
+
 export const listTripBillingDocuments = async (tripId: string): Promise<TripBillingDocumentDto[]> => {
   await loadTrip(tripId);
 

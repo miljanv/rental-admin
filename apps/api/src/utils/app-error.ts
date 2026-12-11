@@ -103,4 +103,8 @@ export const uploadNotCompleted = (message: string, options?: AppErrorOptions): 
 export const storageError = (message: string, options?: AppErrorOptions): AppError =>
   new AppError(502, API_ERROR_CODES.STORAGE_ERROR, message, options);
 
+/** SEF answered with an error or did not answer; the message is safe to show. */
+export const sefError = (message: string, options?: AppErrorOptions): AppError =>
+  new AppError(502, API_ERROR_CODES.SEF_ERROR, message, options);
+
 export const isAppError = (error: unknown): error is AppError => error instanceof AppError;

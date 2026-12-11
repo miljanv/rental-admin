@@ -8,6 +8,7 @@ const ENTITY_LABELS: Record<string, string> = {
   Vehicle: 'Vozilo',
   TripBillingDocument: 'Faktura',
   CompanyExpense: 'Trošak',
+  SefInvoice: 'SEF račun',
 };
 
 const LOGIN_FAILURE_REASONS: Record<string, string> = {
@@ -38,6 +39,7 @@ export const describeAuditSubject = (event: AuditEventDto): AuditSubject => {
     text(metadata.name) ??
     text(metadata.licensePlate) ??
     text(metadata.documentNumber) ??
+    text(metadata.invoiceNumber) ??
     (typeof metadata.amount === 'number' ? formatMoney(metadata.amount) : null);
 
   return {
@@ -70,8 +72,32 @@ export const describeAuditDetails = (event: AuditEventDto): string | null => {
     }
     case 'ORGANIZATION_FEATURES_CHANGED': {
       const workshop = metadata.workshop as { from?: unknown; to?: unknown } | undefined;
+      const sef = metadata.sef as { from?: unknown; to?: unknown } | undefined;
+      const parts = [
+        workshop ? `radionica ${workshop.to ? 'uključena' : 'isključena'}` : null,
+        sef ? `SEF ${sef.to ? 'uključen' : 'isključen'}` : null,
+      ].filter((part) => part !== null);
 
-      return workshop ? `radionica ${workshop.to ? 'uključena' : 'isključena'}` : null;
+      return parts.length > 0 ? parts.join(', ') : null;
+    }
+    case 'SEF_INVOICE_SENT': {
+      return metadata.environment === 'PRODUCTION' ? 'produkcija' : 'demo';
+    }
+    case 'SEF_INVOICE_CANCELLED':
+    case 'SEF_INVOICE_STORNO':
+      return text(metadata.comment);
+    case 'SEF_SETTINGS_CHANGED': {
+      const environment = metadata.environment as { to?: unknown } | undefined;
+      const parts = [
+        metadata.keyReplaced ? 'unet novi API ključ' : null,
+        metadata.keyRemoved ? 'uklonjen API ključ' : null,
+        'bankAccount' in metadata ? 'izmenjen tekući račun ili rok plaćanja' : null,
+        environment
+          ? `okruženje: ${environment.to === 'PRODUCTION' ? 'produkcija' : 'demo'}`
+          : null,
+      ].filter((part) => part !== null);
+
+      return parts.length > 0 ? parts.join(', ') : null;
     }
     case 'ORGANIZATION_LIMITS_CHANGED': {
       const vehicles = metadata.maxVehicles as { from?: unknown; to?: unknown } | undefined;

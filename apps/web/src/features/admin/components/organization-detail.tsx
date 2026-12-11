@@ -340,6 +340,7 @@ function OrganizationDetailScreen({
             <Badge variant="secondary">Izabrana u zaglavlju</Badge>
           ) : null}
           {organization.features.workshop ? <Badge variant="outline">Radionica</Badge> : null}
+          {organization.features.sef ? <Badge variant="outline">SEF</Badge> : null}
         </div>
       ) : null}
 

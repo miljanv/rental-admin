@@ -15,6 +15,8 @@ export const API_ERROR_CODES = {
   LIMIT_REACHED: 'LIMIT_REACHED',
   VEHICLE_DISABLED: 'VEHICLE_DISABLED',
   DRIVER_LINK_INVALID: 'DRIVER_LINK_INVALID',
+  /** SEF (Sistem e-faktura) refused a request or could not be reached. */
+  SEF_ERROR: 'SEF_ERROR',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 

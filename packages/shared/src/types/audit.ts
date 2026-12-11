@@ -43,6 +43,10 @@ export const AUDIT_ACTIONS = [
   'DRIVER_FUEL_ENTRY_SUBMITTED',
   'DRIVER_FUEL_ENTRY_REVIEWED',
   'DRIVER_FUEL_ENTRY_EDITED',
+  'SEF_SETTINGS_CHANGED',
+  'SEF_INVOICE_SENT',
+  'SEF_INVOICE_CANCELLED',
+  'SEF_INVOICE_STORNO',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -91,6 +95,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   DRIVER_FUEL_ENTRY_SUBMITTED: 'Vozač poslao slobodan unos dizela',
   DRIVER_FUEL_ENTRY_REVIEWED: 'Obrađen slobodan unos dizela',
   DRIVER_FUEL_ENTRY_EDITED: 'Kancelarija ispravila slobodan unos dizela',
+  SEF_SETTINGS_CHANGED: 'Promena SEF podešavanja',
+  SEF_INVOICE_SENT: 'Račun poslat na SEF',
+  SEF_INVOICE_CANCELLED: 'Račun otkazan na SEF-u',
+  SEF_INVOICE_STORNO: 'Račun storniran na SEF-u',
 };
 
 export const AUDIT_ENTITY_TYPES = [
@@ -106,6 +114,7 @@ export const AUDIT_ENTITY_TYPES = [
   'VehicleWorkOrder',
   'DriverTool',
   'DriverFuelEntry',
+  'SefInvoice',
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

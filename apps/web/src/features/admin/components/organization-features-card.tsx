@@ -51,6 +51,7 @@ export function OrganizationFeaturesCard({ organization }: { organization: Organ
                   mutation.mutate({
                     id: organization.id,
                     body: { ...organization.features, [feature]: !enabled },
+                    before: organization.features,
                   })
                 }
                 className={cn(

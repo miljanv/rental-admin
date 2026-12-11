@@ -1,0 +1,779 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  COMPANY_PROFILE_FIELD_LABELS,
+  isSefInvoiceActive,
+  missingCompanyProfileFields,
+  SEF_INVOICE_CANCELLABLE_STATUSES,
+  SEF_INVOICE_STATUSES,
+  SEF_INVOICE_STORNO_STATUSES,
+  type SefInvoiceDto,
+  type SefInvoicePreviewDto,
+  type SefInvoiceReferences,
+  type SefInvoiceStatus,
+  type SefInvoiceTargetType,
+  type TripSefStateDto,
+} from '@rental-admin/shared';
+
+import { prisma } from '../config/prisma';
+import { badRequest, conflict, notFound, sefError } from '../utils/app-error';
+import { logger } from '../utils/logger';
+import { toSefInvoiceDto, type SefInvoiceRecord } from '../utils/sef-invoice-mapper';
+import { buildSefUbl, calculateSefInvoice } from '../utils/sef-ubl';
+import { getTenantContext, requireOrganizationId } from '../utils/tenant-context';
+import { recordAuditEvent } from './audit.service';
+import { getCompanyProfile } from './company-profile.service';
+import { findJbkjs } from './sef-budget-register';
+import {
+  cancelSalesInvoice,
+  checkSefCompany,
+  getSalesInvoice,
+  SefApiError,
+  stornoSalesInvoice,
+  uploadSalesInvoiceUbl,
+  type SefConnection,
+} from './sef-client';
+import {
+  buildSefDraft,
+  type SefDraft,
+  type SefDraftBudgetBuyer,
+  type SefDraftSupplier,
+} from './sef-invoice-draft';
+import { loadSefConfiguration, type SefConfiguration } from './sef.service';
+import { ensureRacunNumber } from './trip-billing-document.service';
+
+const tripSelect = {
+  id: true,
+  departureDate: true,
+  returnDate: true,
+  origin: true,
+  destination: true,
+  status: true,
+  paymentMethod: true,
+  invoicedAt: true,
+  invoiceSupplyDate: true,
+  invoiceDescription: true,
+  priceIncludesVat: true,
+  invoiceDomesticAmount: true,
+  invoiceForeignAmount: true,
+  invoiceExtraAmount: true,
+  invoiceExtraDescription: true,
+  invoiceNetAmount: true,
+  invoiceVatAmount: true,
+  invoiceGrossAmount: true,
+  invoiceCurrency: true,
+  invoiceGroupId: true,
+  partnerId: true,
+} as const;
+
+const sefInvoiceInclude = { sentBy: { select: { username: true } } } as const;
+
+/** A second click while a send is still in flight must not start another one. */
+const IN_FLIGHT_MS = 60_000;
+/**
+ * How long a request waits for SEF's register of public institutions (about 30 s to download).
+ * Kept under the web client's 20 s timeout; the preview then says to ask again.
+ */
+const REGISTER_WAIT_MS = 12_000;
+
+interface Target {
+  type: SefInvoiceTargetType;
+  id: string;
+  trips: Awaited<ReturnType<typeof loadTargetTrips>>;
+}
+
+const loadTargetTrips = (where: { id: string } | { invoiceGroupId: string }) =>
+  prisma.trip.findMany({ where, select: tripSelect, orderBy: { departureDate: 'asc' } });
+
+/** A trip on a monthly series invoice is billed with its whole month; otherwise on its own. */
+const resolveTarget = async (tripId: string): Promise<Target> => {
+  const trip = await prisma.trip.findUnique({
+    where: { id: tripId },
+    select: { id: true, invoiceGroupId: true },
+  });
+
+  if (!trip) {
+    throw notFound('Vožnja nije pronađena.');
+  }
+
+  if (trip.invoiceGroupId) {
+    return {
+      type: 'TRIP_SERIES_MONTH',
+      id: trip.invoiceGroupId,
+      trips: await loadTargetTrips({ invoiceGroupId: trip.invoiceGroupId }),
+    };
+  }
+
+  return { type: 'TRIP', id: trip.id, trips: await loadTargetTrips({ id: trip.id }) };
+};
+
+const listTargetInvoices = (target: Pick<Target, 'type' | 'id'>): Promise<SefInvoiceRecord[]> =>
+  prisma.sefInvoice.findMany({
+    where: { targetType: target.type, targetId: target.id },
+    include: sefInvoiceInclude,
+    orderBy: { createdAt: 'desc' },
+  });
+
+/** Not yet on SEF (or unknown): the next send reuses this row instead of adding one. */
+const isRetryable = (status: SefInvoiceStatus): boolean =>
+  status === 'PENDING' || status === 'FAILED';
+
+/** SEF's SalesInvoiceStatus ("OverDue", "Sent"…) as our enum. */
+export const toSefInvoiceStatus = (value: string | null): SefInvoiceStatus | null => {
+  if (!value) {
+    return null;
+  }
+
+  const normalized = value.replace(/[^a-z]/gi, '').toUpperCase();
+
+  return (SEF_INVOICE_STATUSES as readonly string[]).includes(normalized)
+    ? (normalized as SefInvoiceStatus)
+    : 'UNKNOWN';
+};
+
+/** Today's date in Serbia, where SEF checks the issue date. */
+export const belgradeToday = (now: Date = new Date()): string =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Belgrade',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+const toConnection = (configuration: SefConfiguration): SefConnection | null =>
+  configuration.apiKey
+    ? { environment: configuration.environment, apiKey: configuration.apiKey }
+    : null;
+
+const requireConnection = (configuration: SefConfiguration): SefConnection => {
+  const connection = toConnection(configuration);
+
+  if (!connection) {
+    throw badRequest(configuration.keyProblem ?? 'Prvo unesite i sačuvajte SEF API ključ.');
+  }
+
+  return connection;
+};
+
+const loadSupplier = async (): Promise<{
+  supplier: SefDraftSupplier | null;
+  problem: string | null;
+}> => {
+  const profile = await getCompanyProfile();
+  const missing = missingCompanyProfileFields(profile);
+
+  if (missing.length > 0) {
+    return {
+      supplier: null,
+      problem: `Podaci firme nisu potpuni (${missing
+        .map((field) => COMPANY_PROFILE_FIELD_LABELS[field])
+        .join(', ')}). Unesite ih u Podešavanja → Podaci firme.`,
+    };
+  }
+
+  const text = (value: string | null): string => value?.trim() ?? '';
+
+  return {
+    supplier: {
+      legalName: text(profile.legalName),
+      fullLegalName: text(profile.fullLegalName) || text(profile.legalName),
+      streetAddress: text(profile.address),
+      postalCode: text(profile.postalCode),
+      city: text(profile.city),
+      pib: text(profile.taxId),
+      registrationNumber: text(profile.registrationNumber),
+      email: text(profile.email),
+    },
+    problem: null,
+  };
+};
+
+const loadPartner = async (partnerId: string | null) =>
+  partnerId
+    ? prisma.partner.findUnique({
+        where: { id: partnerId },
+        select: {
+          id: true,
+          type: true,
+          companyName: true,
+          firstName: true,
+          lastName: true,
+          address: true,
+          city: true,
+          pib: true,
+          registrationNumber: true,
+          jbkjs: true,
+        },
+      })
+    : null;
+
+type DraftPartner = Awaited<ReturnType<typeof loadPartner>>;
+
+interface BuyerCheck {
+  /** Null when SEF could not be asked. */
+  registeredOnSef: boolean | null;
+  /** Set when the buyer is a public institution. */
+  budgetBuyer: SefDraftBudgetBuyer | null;
+  /** The JBKJS came from SEF's register, not from the partner: saved on it after sending. */
+  jbkjsFromRegister: boolean;
+  jbkjsLookupPending: boolean;
+}
+
+const UNCHECKED: BuyerCheck = {
+  registeredOnSef: null,
+  budgetBuyer: null,
+  jbkjsFromRegister: false,
+  jbkjsLookupPending: false,
+};
+
+const editPartnerHint = 'Upišite ga na partneru (Partneri → izmena → JBKJS).';
+
+/**
+ * Asks SEF whether the buyer can receive e-invoices and whether it is a public institution, whose
+ * invoice needs its JBKJS. A missing JBKJS is looked up in SEF's register by PIB and MB.
+ */
+const checkBuyer = async (
+  connection: SefConnection | null,
+  partner: DraftPartner,
+  waitMs: number,
+): Promise<BuyerCheck> => {
+  const partnerJbkjs = partner?.jbkjs ?? null;
+  // Without SEF the partner's JBKJS is all there is to go by.
+  const fallback: BuyerCheck = partnerJbkjs
+    ? { ...UNCHECKED, budgetBuyer: { jbkjs: partnerJbkjs, problem: null } }
+    : UNCHECKED;
+
+  if (!connection || !partner?.pib || !/^\d{9}$/.test(partner.pib)) {
+    return fallback;
+  }
+
+  const buyer = { taxId: partner.pib, registrationNumber: partner.registrationNumber };
+  let check;
+
+  try {
+    check = await checkSefCompany(connection, { ...buyer, jbkjs: partnerJbkjs });
+  } catch (error) {
+    logger.warn('SEF company check failed', {
+      status: error instanceof SefApiError ? error.status : null,
+      code: error instanceof SefApiError ? error.errorCode : null,
+    });
+    return fallback;
+  }
+
+  if (partnerJbkjs) {
+    return check === 'REGISTERED'
+      ? { ...fallback, registeredOnSef: true }
+      : {
+          ...UNCHECKED,
+          budgetBuyer: {
+            jbkjs: partnerJbkjs,
+            problem: `SEF ne prepoznaje kupca sa JBKJS ${partnerJbkjs}. Proverite JBKJS na partneru.`,
+          },
+        };
+  }
+
+  if (check !== 'BUDGET_USER') {
+    return { ...UNCHECKED, registeredOnSef: check === 'REGISTERED' };
+  }
+
+  // Every company in SEF's register has an account there.
+  const lookup = await findJbkjs(connection, buyer, waitMs);
+  const budget = (jbkjs: string | null, problem: string | null): BuyerCheck => ({
+    registeredOnSef: true,
+    budgetBuyer: { jbkjs, problem },
+    jbkjsFromRegister: jbkjs !== null,
+    jbkjsLookupPending: false,
+  });
+
+  switch (lookup.kind) {
+    case 'FOUND':
+      return budget(lookup.jbkjs, null);
+    case 'LOADING':
+      return {
+        ...budget(null, 'Kupac je javna ustanova. Tražim njegov JBKJS na SEF-u…'),
+        jbkjsLookupPending: true,
+      };
+    case 'AMBIGUOUS':
+      return budget(
+        null,
+        `Kupac je javna ustanova, a na SEF-u isti PIB ima više JBKJS brojeva: ${lookup.options
+          .map((option) => `${option.jbkjs} (${option.name})`)
+          .join(', ')}. ${editPartnerHint}`,
+      );
+    case 'NOT_FOUND':
+      return budget(null, `Kupac je javna ustanova, a SEF nema njegov JBKJS. ${editPartnerHint}`);
+    case 'UNAVAILABLE':
+      return budget(
+        null,
+        `Kupac je javna ustanova. Spisak JBKJS brojeva sa SEF-a trenutno nije dostupan. ${editPartnerHint}`,
+      );
+  }
+};
+
+/** Contract / order number of the last invoice sent to this buyer, to prefill the next one. */
+const lastReferences = async (partnerId: string | null): Promise<SefInvoiceReferences> => {
+  const last = partnerId
+    ? await prisma.sefInvoice.findFirst({
+        where: {
+          partnerId,
+          OR: [{ contractNumber: { not: null } }, { orderNumber: { not: null } }],
+        },
+        select: { contractNumber: true, orderNumber: true },
+        orderBy: { createdAt: 'desc' },
+      })
+    : null;
+
+  return { contractNumber: last?.contractNumber ?? null, orderNumber: last?.orderNumber ?? null };
+};
+
+/** The number the next SEF invoice of this target gets: the trip's RC number, `-2`, `-3` after a cancelled one. */
+const nextInvoiceNumber = (baseNumber: string, closedAttempts: number): string =>
+  closedAttempts === 0 ? baseNumber : `${baseNumber}-${closedAttempts + 1}`;
+
+const existingRacunNumber = async (tripId: string): Promise<string | null> =>
+  (
+    await prisma.tripBillingDocument.findFirst({
+      where: { tripId, type: 'RACUN' },
+      select: { documentNumber: true },
+    })
+  )?.documentNumber ?? null;
+
+interface PreparedDraft {
+  target: Target;
+  configuration: SefConfiguration;
+  draft: SefDraft;
+  invoices: SefInvoiceRecord[];
+  retryable: SefInvoiceRecord | null;
+  closedAttempts: number;
+  partner: DraftPartner;
+  buyer: BuyerCheck;
+}
+
+const prepareDraft = async (
+  tripId: string,
+  invoiceNumber: string,
+  references: SefInvoiceReferences | null,
+): Promise<PreparedDraft> => {
+  const target = await resolveTarget(tripId);
+  const [configuration, invoices, supplier] = await Promise.all([
+    loadSefConfiguration(),
+    listTargetInvoices(target),
+    loadSupplier(),
+  ]);
+  const partner = await loadPartner(target.trips[0]?.partnerId ?? null);
+  const buyer = await checkBuyer(toConnection(configuration), partner, REGISTER_WAIT_MS);
+  const retryable = invoices.find((invoice) => isRetryable(invoice.status)) ?? null;
+  const closedAttempts = invoices.filter(
+    (invoice) => !isRetryable(invoice.status) && !isSefInvoiceActive(invoice.status),
+  ).length;
+
+  const draft = buildSefDraft({
+    trips: target.trips,
+    isSeriesMonth: target.type === 'TRIP_SERIES_MONTH',
+    partner,
+    supplier: supplier.supplier,
+    supplierProblem: supplier.problem,
+    bankAccount: configuration.bankAccount,
+    paymentDays: configuration.paymentDays,
+    keyProblem: configuration.keyProblem,
+    buyerRegisteredOnSef: buyer.registeredOnSef,
+    budgetBuyer: buyer.budgetBuyer,
+    references,
+    invoiceNumber,
+    today: belgradeToday(),
+  });
+
+  return {
+    target,
+    configuration,
+    draft,
+    invoices,
+    retryable,
+    closedAttempts,
+    partner,
+    buyer,
+  };
+};
+
+const activeInvoice = (invoices: SefInvoiceRecord[]): SefInvoiceRecord | null =>
+  invoices.find((invoice) => isSefInvoiceActive(invoice.status) && invoice.status !== 'PENDING') ??
+  null;
+
+export const getTripSefState = async (tripId: string): Promise<TripSefStateDto> => {
+  const target = await resolveTarget(tripId);
+  const invoices = await listTargetInvoices(target);
+  const [current, ...history] = invoices;
+
+  return {
+    invoiced: target.trips.every(
+      (trip) => trip.paymentMethod === 'ACCOUNT' && trip.invoicedAt !== null,
+    ),
+    targetType: target.type,
+    current: current ? toSefInvoiceDto(current) : null,
+    history: history.map(toSefInvoiceDto),
+  };
+};
+
+export const previewTripSefInvoice = async (tripId: string): Promise<SefInvoicePreviewDto> => {
+  const prepared = await prepareDraft(tripId, 'PREVIEW', null);
+  const { draft, target, configuration, retryable, closedAttempts } = prepared;
+  const firstTripId = target.trips[0]?.id;
+  const baseNumber = firstTripId ? await existingRacunNumber(firstTripId) : null;
+  const calculation = calculateSefInvoice(draft.ubl.lines);
+  const active = activeInvoice(prepared.invoices);
+
+  return {
+    targetType: target.type,
+    tripCount: target.trips.length,
+    invoiceNumber: retryable
+      ? retryable.invoiceNumber
+      : baseNumber
+        ? nextInvoiceNumber(baseNumber, closedAttempts)
+        : null,
+    environment: configuration.environment,
+    issueDate: draft.issueDate,
+    supplyDate: draft.supplyDate,
+    dueDate: draft.dueDate,
+    buyer: {
+      name: draft.buyerName,
+      taxId: draft.ubl.buyer.taxId || null,
+      registrationNumber: draft.ubl.buyer.registrationNumber || null,
+      registeredOnSef: prepared.buyer.registeredOnSef,
+      budgetUser: prepared.buyer.budgetBuyer !== null,
+      jbkjs: prepared.buyer.budgetBuyer?.jbkjs ?? null,
+      jbkjsLookupPending: prepared.buyer.jbkjsLookupPending,
+    },
+    references: await lastReferences(prepared.partner?.id ?? null),
+    lines: calculation.lines,
+    totals: calculation.totals,
+    appTotals: draft.appTotals,
+    warnings: [
+      ...draft.warnings,
+      ...(Math.abs(calculation.totals.grossAmount - draft.appTotals.grossAmount) >= 0.005
+        ? [
+            `SEF računa PDV na zbir stavki, pa je ukupno ${calculation.totals.grossAmount.toFixed(2)} RSD umesto ${draft.appTotals.grossAmount.toFixed(2)} RSD na fakturi u aplikaciji (zaokruživanje).`,
+          ]
+        : []),
+    ],
+    problems: active
+      ? [`Račun ${active.invoiceNumber} je već na SEF-u.`, ...draft.problems]
+      : draft.problems,
+  };
+};
+
+/**
+ * Where a failed upload leaves the row: FAILED when SEF refused it (nothing was created, the
+ * next try gets a new requestId), PENDING when the outcome is unknown.
+ */
+const errorAfterUpload = (error: unknown): { status: SefInvoiceStatus; message: string } => {
+  if (error instanceof SefApiError) {
+    // No answer, or SEF failed itself: the invoice may exist. Retrying with the same requestId is safe.
+    if (error.status === null || error.status >= 500) {
+      return {
+        status: 'PENDING',
+        message: `${error.message} Pošaljite ponovo: SEF neće dobiti isti račun dvaput.`,
+      };
+    }
+
+    return { status: 'FAILED', message: error.message };
+  }
+
+  return { status: 'PENDING', message: 'Slanje nije završeno. Pošaljite ponovo.' };
+};
+
+/**
+ * Sends the trip's invoice (or its series month) to SEF. The row is written before the call, so
+ * an answer lost on the way still leaves a PENDING row whose `requestId` the next try reuses.
+ */
+export const sendTripSefInvoice = async (
+  tripId: string,
+  references: SefInvoiceReferences,
+): Promise<SefInvoiceDto> => {
+  const probe = await prepareDraft(tripId, 'PENDING-NUMBER', references);
+  const { target, configuration, retryable, invoices, closedAttempts } = probe;
+  const connection = requireConnection(configuration);
+  const active = activeInvoice(invoices);
+
+  if (active) {
+    throw conflict(`Račun ${active.invoiceNumber} je već na SEF-u.`);
+  }
+
+  if (
+    retryable?.status === 'PENDING' &&
+    Date.now() - retryable.updatedAt.getTime() < IN_FLIGHT_MS &&
+    retryable.lastError === null
+  ) {
+    throw conflict('Račun se upravo šalje na SEF. Sačekajte trenutak i osvežite status.');
+  }
+
+  if (probe.draft.problems.length > 0) {
+    throw badRequest(probe.draft.problems.join(' '), {
+      details: { problems: probe.draft.problems },
+    });
+  }
+
+  const firstTrip = target.trips[0];
+
+  if (!firstTrip?.invoicedAt) {
+    throw badRequest('Vožnja nije fakturisana preko računa. Prvo je fakturišite.');
+  }
+
+  const invoiceNumber =
+    retryable?.invoiceNumber ??
+    nextInvoiceNumber(await ensureRacunNumber(firstTrip.id, firstTrip.invoicedAt), closedAttempts);
+  const { xml, calculation } = buildSefUbl({ ...probe.draft.ubl, invoiceNumber });
+  // An unanswered send keeps its requestId; a refused one never reached SEF, so it gets a new one.
+  const requestId =
+    retryable?.status === 'PENDING' && retryable.environment === configuration.environment
+      ? retryable.requestId
+      : randomUUID();
+  const userId = getTenantContext()?.userId ?? null;
+  const rowData = {
+    invoiceNumber,
+    environment: configuration.environment,
+    requestId,
+    status: 'PENDING' as const,
+    lastError: null,
+    netAmount: calculation.totals.netAmount,
+    vatAmount: calculation.totals.vatAmount,
+    grossAmount: calculation.totals.grossAmount,
+    ublXml: xml,
+    sentById: userId,
+    partnerId: probe.partner?.id ?? null,
+    contractNumber: references.contractNumber,
+    orderNumber: references.orderNumber,
+  };
+
+  const row = retryable
+    ? await prisma.sefInvoice.update({ where: { id: retryable.id }, data: rowData })
+    : await prisma.sefInvoice.create({
+        data: {
+          ...rowData,
+          organizationId: requireOrganizationId(),
+          targetType: target.type,
+          targetId: target.id,
+        },
+      });
+
+  let upload;
+
+  try {
+    upload = await uploadSalesInvoiceUbl(connection, {
+      xml,
+      requestId,
+      // Public institutions pay through the central invoice register (CRF).
+      sendToCir: probe.buyer.budgetBuyer !== null,
+    });
+  } catch (error) {
+    const failure = errorAfterUpload(error);
+    logger.warn('SEF invoice upload failed', {
+      sefInvoiceId: row.id,
+      invoiceNumber,
+      environment: configuration.environment,
+      status: error instanceof SefApiError ? error.status : null,
+      response: error instanceof SefApiError ? error.responseBody : String(error),
+    });
+    await prisma.sefInvoice.update({
+      where: { id: row.id },
+      data: { status: failure.status, lastError: failure.message },
+    });
+    throw sefError(failure.message);
+  }
+
+  if (probe.buyer.jbkjsFromRegister && probe.partner && probe.buyer.budgetBuyer?.jbkjs) {
+    // Next time the partner's own JBKJS is used, without asking SEF's register.
+    await prisma.partner
+      .update({ where: { id: probe.partner.id }, data: { jbkjs: probe.buyer.budgetBuyer.jbkjs } })
+      .catch((error: unknown) =>
+        logger.warn('Saving JBKJS on partner failed', { partnerId: probe.partner?.id, error }),
+      );
+  }
+
+  const state = upload.salesInvoiceId
+    ? await getSalesInvoice(connection, upload.salesInvoiceId).catch(() => null)
+    : null;
+  const now = new Date();
+  const saved = await prisma.sefInvoice.update({
+    where: { id: row.id },
+    data: {
+      status: toSefInvoiceStatus(state?.status ?? null) ?? 'SENT',
+      sefInvoiceId: upload.invoiceId,
+      sefSalesInvoiceId: upload.salesInvoiceId,
+      sefPurchaseInvoiceId: upload.purchaseInvoiceId,
+      sentAt: now,
+      statusCheckedAt: state ? now : null,
+    },
+    include: sefInvoiceInclude,
+  });
+
+  logger.info('SEF invoice sent', {
+    sefInvoiceId: saved.id,
+    invoiceNumber,
+    environment: configuration.environment,
+    salesInvoiceId: upload.salesInvoiceId,
+    status: saved.status,
+  });
+  await recordAuditEvent({
+    action: 'SEF_INVOICE_SENT',
+    entityType: 'SefInvoice',
+    entityId: saved.id,
+    metadata: {
+      invoiceNumber,
+      environment: configuration.environment,
+      targetType: target.type,
+      tripId,
+      grossAmount: calculation.totals.grossAmount,
+    },
+  });
+
+  return toSefInvoiceDto(saved);
+};
+
+const loadInvoice = async (id: string): Promise<SefInvoiceRecord> => {
+  const invoice = await prisma.sefInvoice.findUnique({ where: { id }, include: sefInvoiceInclude });
+
+  if (!invoice) {
+    throw notFound('SEF račun nije pronađen.');
+  }
+
+  return invoice;
+};
+
+/** SEF-side actions use the environment the invoice was sent to, whatever is set now. */
+const connectionFor = async (invoice: SefInvoiceRecord): Promise<SefConnection> => {
+  const configuration = await loadSefConfiguration();
+  const connection = requireConnection(configuration);
+
+  if (configuration.environment !== invoice.environment) {
+    throw badRequest(
+      'Račun je poslat u drugo SEF okruženje od onog koje je sada podešeno. Vratite okruženje u Podešavanja → SEF.',
+    );
+  }
+
+  return connection;
+};
+
+const requireSalesInvoiceId = (invoice: SefInvoiceRecord): string => {
+  if (!invoice.sefSalesInvoiceId) {
+    throw badRequest(
+      'Nije poznato da li je SEF primio ovaj račun. Pošaljite ga ponovo – SEF ga neće dobiti dvaput.',
+    );
+  }
+
+  return invoice.sefSalesInvoiceId;
+};
+
+const toSefFailure = (error: unknown): never => {
+  if (error instanceof SefApiError) {
+    logger.warn('SEF request failed', { status: error.status, response: error.responseBody });
+    throw sefError(error.message);
+  }
+
+  throw error;
+};
+
+export const refreshSefInvoiceStatus = async (id: string): Promise<SefInvoiceDto> => {
+  const invoice = await loadInvoice(id);
+  const salesInvoiceId = requireSalesInvoiceId(invoice);
+  const connection = await connectionFor(invoice);
+  const state = await getSalesInvoice(connection, salesInvoiceId).catch(toSefFailure);
+  const status = toSefInvoiceStatus(state.status) ?? invoice.status;
+
+  const saved = await prisma.sefInvoice.update({
+    where: { id },
+    data: {
+      status,
+      statusCheckedAt: new Date(),
+      lastError: status === 'REJECTED' || status === 'MISTAKE' ? state.comment : null,
+    },
+    include: sefInvoiceInclude,
+  });
+
+  if (saved.status !== invoice.status) {
+    logger.info('SEF invoice status changed', {
+      sefInvoiceId: id,
+      from: invoice.status,
+      to: status,
+    });
+  }
+
+  return toSefInvoiceDto(saved);
+};
+
+export const cancelSefInvoice = async (id: string, comment: string): Promise<SefInvoiceDto> => {
+  const invoice = await loadInvoice(id);
+
+  if (!SEF_INVOICE_CANCELLABLE_STATUSES.includes(invoice.status)) {
+    throw badRequest(
+      'Otkazati se može samo račun koji kupac još nije prihvatio ni odbio. Prihvaćen račun se stornira.',
+    );
+  }
+
+  const salesInvoiceId = requireSalesInvoiceId(invoice);
+  const connection = await connectionFor(invoice);
+  const state = await cancelSalesInvoice(connection, { salesInvoiceId, comment }).catch(
+    toSefFailure,
+  );
+
+  const saved = await prisma.sefInvoice.update({
+    where: { id },
+    data: {
+      status: toSefInvoiceStatus(state.status) ?? 'CANCELLED',
+      statusCheckedAt: new Date(),
+      cancelComment: comment,
+      lastError: null,
+    },
+    include: sefInvoiceInclude,
+  });
+
+  logger.info('SEF invoice cancelled', { sefInvoiceId: id, status: saved.status });
+  await recordAuditEvent({
+    action: 'SEF_INVOICE_CANCELLED',
+    entityType: 'SefInvoice',
+    entityId: id,
+    metadata: { invoiceNumber: invoice.invoiceNumber, comment },
+  });
+
+  return toSefInvoiceDto(saved);
+};
+
+export const stornoSefInvoice = async (id: string, comment: string): Promise<SefInvoiceDto> => {
+  const invoice = await loadInvoice(id);
+
+  if (!SEF_INVOICE_STORNO_STATUSES.includes(invoice.status)) {
+    throw badRequest(
+      'Stornirati se može samo račun koji je kupac prihvatio. Račun koji još čeka odgovor se otkazuje.',
+    );
+  }
+
+  const salesInvoiceId = requireSalesInvoiceId(invoice);
+  const connection = await connectionFor(invoice);
+  const stornoNumber = `${invoice.invoiceNumber}-S`;
+  const state = await stornoSalesInvoice(connection, {
+    salesInvoiceId,
+    stornoNumber,
+    comment,
+  }).catch(toSefFailure);
+
+  const saved = await prisma.sefInvoice.update({
+    where: { id },
+    data: {
+      status: toSefInvoiceStatus(state.status) ?? 'STORNO',
+      statusCheckedAt: new Date(),
+      stornoNumber,
+      stornoComment: comment,
+      lastError: null,
+    },
+    include: sefInvoiceInclude,
+  });
+
+  logger.info('SEF invoice storno', { sefInvoiceId: id, status: saved.status });
+  await recordAuditEvent({
+    action: 'SEF_INVOICE_STORNO',
+    entityType: 'SefInvoice',
+    entityId: id,
+    metadata: { invoiceNumber: invoice.invoiceNumber, stornoNumber, comment },
+  });
+
+  return toSefInvoiceDto(saved);
+};

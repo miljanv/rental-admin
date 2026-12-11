@@ -7,6 +7,7 @@ export interface OrganizationRecord {
   maxVehicles: number | null;
   maxUsers: number | null;
   workshopEnabled: boolean;
+  sefEnabled: boolean;
   taxId: string | null;
   registrationNumber: string | null;
   address: string | null;
@@ -48,13 +49,13 @@ export const toOrganizationDto = (
     contactPhone: record.contactPhone,
     contactEmail: record.contactEmail,
   },
-  features: { workshop: record.workshopEnabled },
+  features: { workshop: record.workshopEnabled, sef: record.sefEnabled },
   usage: {
     vehicles: record._count.vehicles,
     maxVehicles: record.maxVehicles,
     users: record._count.users,
     maxUsers: record.maxUsers,
-    features: { workshop: record.workshopEnabled },
+    features: { workshop: record.workshopEnabled, sef: record.sefEnabled },
   },
   userCount: record._count.users,
   vehicleCount: record._count.vehicles,

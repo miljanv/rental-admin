@@ -41,6 +41,7 @@ const toWriteData = (input: PartnerWriteRequest) => ({
   pib: input.pib,
   registrationNumber: input.registrationNumber,
   personalId: input.personalId,
+  jbkjs: input.jbkjs,
 });
 
 const MONEY_EPSILON = 0.005;

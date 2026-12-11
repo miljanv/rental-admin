@@ -24,6 +24,7 @@ import { transportPermitLabel } from '@/features/transport-permits/lib/transport
 import { DeleteTripDialog } from '@/features/trips/components/delete-trip-dialog';
 import { TripInvoiceSheet } from '@/features/trips/components/trip-invoice-sheet';
 import { TripDriverReportsCard } from '@/features/driver-reports/components/trip-driver-reports-card';
+import { SefInvoiceCard } from '@/features/sef/components/sef-invoice-card';
 import { TripSettlementSection } from '@/features/trips/components/trip-settlement-section';
 import { TripStatusBadge } from '@/features/trips/components/trip-status-badge';
 import { useTrip } from '@/features/trips/hooks/use-trip';
@@ -252,6 +253,8 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
           </CardContent>
         ) : null}
       </Card>
+
+      <SefInvoiceCard trip={trip} />
 
       {trip.itinerary ? (
         <Card className="shadow-none">

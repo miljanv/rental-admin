@@ -1,10 +1,11 @@
-import type {
-  DeleteOrganizationResult,
-  OrganizationDto,
-  OrganizationOverviewDto,
-  OrganizationFeaturesRequest,
-  OrganizationProfileRequest,
-  OrganizationWriteRequest,
+import {
+  ORGANIZATION_FEATURES,
+  type DeleteOrganizationResult,
+  type OrganizationDto,
+  type OrganizationOverviewDto,
+  type OrganizationFeaturesRequest,
+  type OrganizationProfileRequest,
+  type OrganizationWriteRequest,
 } from '@rental-admin/shared';
 
 import { prisma, prismaUnscoped } from '../config/prisma';
@@ -212,12 +213,16 @@ export const updateOrganizationFeatures = async (
 
   const record = await prismaUnscoped.organization.update({
     where: { id },
-    data: { workshopEnabled: input.workshop },
+    data: { workshopEnabled: input.workshop, sefEnabled: input.sef },
     include: organizationInclude,
   });
 
-  if (before.features.workshop !== input.workshop) {
-    logger.info('Organization features updated', { organizationId: id, workshop: input.workshop });
+  const changes = ORGANIZATION_FEATURES.filter(
+    (feature) => before.features[feature] !== input[feature],
+  );
+
+  if (changes.length > 0) {
+    logger.info('Organization features updated', { organizationId: id, ...input });
     await recordAuditEvent({
       action: 'ORGANIZATION_FEATURES_CHANGED',
       entityType: 'Organization',
@@ -225,7 +230,12 @@ export const updateOrganizationFeatures = async (
       organizationId: id,
       metadata: {
         name: record.name,
-        workshop: { from: before.features.workshop, to: input.workshop },
+        ...Object.fromEntries(
+          changes.map((feature) => [
+            feature,
+            { from: before.features[feature], to: input[feature] },
+          ]),
+        ),
       },
     });
   }

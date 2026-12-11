@@ -5,6 +5,7 @@ import { driverPortalIpRateLimiter, driverPortalTokenRateLimiter } from '../midd
 import { requireAuth, requireRole } from '../middleware/require-auth';
 import { requireDriverToken } from '../middleware/require-driver-token';
 import { requireMechanic } from '../middleware/require-mechanic';
+import { requireSefFeature } from '../middleware/require-sef-feature';
 import { requireWorkshopFeature } from '../middleware/require-workshop-feature';
 import { adminRouter } from './admin.routes';
 import { alarmRouter } from './alarm.routes';
@@ -25,6 +26,7 @@ import { healthRouter } from './health.routes';
 import { organizationRouter } from './organization.routes';
 import { partnerRouter } from './partner.routes';
 import { paymentCardRouter } from './payment-card.routes';
+import { sefRouter } from './sef.routes';
 import { supplierRouter } from './supplier.routes';
 import { transactionRouter } from './transaction.routes';
 import { transportPermitRouter } from './transport-permit.routes';
@@ -74,6 +76,7 @@ apiRouter.use('/organizations', requireAuth, requireRole('SUPERADMIN'), organiza
 apiRouter.use('/opening-balances', requireAuth, openingBalanceRouter);
 apiRouter.use('/partners', requireAuth, partnerRouter);
 apiRouter.use('/payment-cards', requireAuth, paymentCardRouter);
+apiRouter.use('/sef', requireAuth, requireSefFeature, sefRouter);
 apiRouter.use('/suppliers', requireAuth, supplierRouter);
 apiRouter.use('/transactions', requireAuth, transactionRouter);
 apiRouter.use('/transport-permits', requireAuth, transportPermitRouter);

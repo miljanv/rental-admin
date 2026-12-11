@@ -1,0 +1,478 @@
+import type { SefEnvironment } from '@rental-admin/shared';
+
+/**
+ * Thin client for the SEF public API (Sistem e-faktura, Ministry of Finance). Paths, parameters
+ * and payloads follow the OpenAPI spec the SEF host publishes at /swagger/public_v1/swagger.json
+ * ("Public API V1", SEF 4.3.0). Every call is authenticated with the firm's own key in the
+ * `ApiKey` header. Only the API talks to SEF; the key never reaches the browser or the logs.
+ */
+const SEF_BASE_URLS: Record<SefEnvironment, string> = {
+  DEMO: 'https://demoefaktura.mfin.gov.rs',
+  PRODUCTION: 'https://efaktura.mfin.gov.rs',
+};
+
+const REQUEST_TIMEOUT_MS = 30_000;
+const PING_TIMEOUT_MS = 15_000;
+const MAX_ERROR_LENGTH = 600;
+
+export interface SefConnection {
+  environment: SefEnvironment;
+  apiKey: string;
+}
+
+export type SefPingResult =
+  | { kind: 'ok' }
+  | { kind: 'rejected'; status: number }
+  | { kind: 'error'; status: number }
+  | { kind: 'unreachable' };
+
+/**
+ * SEF answered with an error status (`status` set) or did not answer at all (`status` null —
+ * timeout or network: SEF may or may not have processed the request).
+ */
+export class SefApiError extends Error {
+  constructor(
+    readonly status: number | null,
+    message: string,
+    /** SEF's own text, for the server log only. */
+    readonly responseBody: string | null = null,
+  ) {
+    super(message);
+    this.name = 'SefApiError';
+  }
+
+  /** SEF's `ErrorCode`, e.g. "CompanyWithVATRegistrationCodeIsBudgetUser". */
+  get errorCode(): string | null {
+    return extractSefErrorCode(this.responseBody ?? '');
+  }
+}
+
+/** The `ErrorCode` of a SEF error body, when there is one. */
+export const extractSefErrorCode = (body: string): string | null => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const code =
+      parsed && typeof parsed === 'object'
+        ? ((parsed as Record<string, unknown>).ErrorCode ??
+          (parsed as Record<string, unknown>).errorCode)
+        : null;
+
+    return typeof code === 'string' && code.trim() ? code.trim() : null;
+  } catch {
+    return null;
+  }
+};
+
+export const sefUrl = (environment: SefEnvironment, path: string): string =>
+  `${SEF_BASE_URLS[environment]}/api/publicApi/${path}`;
+
+/** SEF errors come as JSON (`Message`, `ErrorCode`, `FieldErrors`…) or plain text. */
+export const extractSefErrorMessage = (body: string): string | null => {
+  const trimmed = body.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    const parts: string[] = [];
+    const visit = (value: unknown, key = ''): void => {
+      if (typeof value === 'string' && value.trim()) {
+        if (
+          (/message|error|title|detail|description|reason/i.test(key) && !/code$/i.test(key)) ||
+          key === ''
+        ) {
+          parts.push(value.trim());
+        }
+      } else if (Array.isArray(value)) {
+        value.forEach((entry) => visit(entry, key));
+      } else if (value && typeof value === 'object') {
+        Object.entries(value).forEach(([childKey, entry]) => visit(entry, childKey));
+      }
+    };
+    visit(parsed);
+    const unique = [...new Set(parts)];
+
+    return unique.length > 0 ? unique.join(' ').slice(0, MAX_ERROR_LENGTH) : null;
+  } catch {
+    return trimmed.startsWith('<') ? null : trimmed.slice(0, MAX_ERROR_LENGTH);
+  }
+};
+
+const statusMessage = (status: number, detail: string | null): string => {
+  if (status === 401 || status === 403) {
+    return 'SEF je odbio API ključ. Proverite ključ i okruženje u Podešavanja → SEF.';
+  }
+
+  if (status === 429) {
+    return 'SEF trenutno prima previše zahteva. Pokušajte ponovo za minut.';
+  }
+
+  if (status >= 500) {
+    return detail
+      ? `SEF je vratio grešku: ${detail}`
+      : `SEF je vratio grešku (${status}). Pokušajte ponovo kasnije.`;
+  }
+
+  return detail ? `SEF je odbio zahtev: ${detail}` : `SEF je odbio zahtev (${status}).`;
+};
+
+interface SefRequest {
+  method: 'GET' | 'POST';
+  path: string;
+  query?: Record<string, string>;
+  json?: unknown;
+  xml?: string;
+}
+
+const sefRequest = async <T>(
+  connection: SefConnection,
+  request: SefRequest,
+  fetchImpl: typeof fetch,
+): Promise<T> => {
+  const url = new URL(sefUrl(connection.environment, request.path));
+  Object.entries(request.query ?? {}).forEach(([key, value]) => url.searchParams.set(key, value));
+
+  const headers: Record<string, string> = { ApiKey: connection.apiKey, Accept: 'application/json' };
+  let body: string | undefined;
+
+  if (request.xml !== undefined) {
+    headers['Content-Type'] = 'application/xml';
+    body = request.xml;
+  } else if (request.json !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(request.json);
+  }
+
+  let response: Response;
+
+  try {
+    response = await fetchImpl(url, {
+      method: request.method,
+      headers,
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new SefApiError(null, 'SEF nije odgovorio na vreme. Pokušajte ponovo.');
+  }
+
+  const text = await response.text().catch(() => '');
+
+  if (!response.ok) {
+    throw new SefApiError(
+      response.status,
+      statusMessage(response.status, extractSefErrorMessage(text)),
+      text.slice(0, 4000),
+    );
+  }
+
+  if (!text.trim()) {
+    return null as T;
+  }
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new SefApiError(
+      response.status,
+      'SEF je vratio odgovor koji ne može da se pročita.',
+      text,
+    );
+  }
+};
+
+/**
+ * Calls a cheap authenticated endpoint (the unit-of-measure list) to see whether SEF accepts the
+ * key. 401/403 means the key is wrong or belongs to the other environment.
+ */
+export const pingSef = async (
+  environment: SefEnvironment,
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefPingResult> => {
+  try {
+    const response = await fetchImpl(sefUrl(environment, 'get-unit-measures'), {
+      method: 'GET',
+      headers: { ApiKey: apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(PING_TIMEOUT_MS),
+    });
+
+    if (response.ok) {
+      return { kind: 'ok' };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      return { kind: 'rejected', status: response.status };
+    }
+
+    return { kind: 'error', status: response.status };
+  } catch {
+    return { kind: 'unreachable' };
+  }
+};
+
+/** SEF serializes ids as int64 numbers; we keep them as text. */
+const idText = (value: unknown): string | null =>
+  typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
+    ? String(value)
+    : null;
+
+/** Property by name in either casing: SEF answers in PascalCase, the spec says camelCase. */
+const field = (record: unknown, name: string): unknown => {
+  if (!record || typeof record !== 'object') {
+    return undefined;
+  }
+
+  const entries = record as Record<string, unknown>;
+
+  return entries[name] ?? entries[name.charAt(0).toUpperCase() + name.slice(1)];
+};
+
+export interface SefUploadResult {
+  invoiceId: string | null;
+  salesInvoiceId: string | null;
+  purchaseInvoiceId: string | null;
+}
+
+/**
+ * POST /api/publicApi/sales-invoice/ubl — imports and sends the invoice. `requestId` makes the
+ * call idempotent: resending the same id never creates a second invoice.
+ */
+export const uploadSalesInvoiceUbl = async (
+  connection: SefConnection,
+  input: { xml: string; requestId: string; sendToCir: boolean },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefUploadResult> => {
+  const result = await sefRequest<unknown>(
+    connection,
+    {
+      method: 'POST',
+      path: 'sales-invoice/ubl',
+      // Invoices to public institutions are also registered in the central invoice register (CRF).
+      query: { requestId: input.requestId, sendToCir: input.sendToCir ? 'Yes' : 'No' },
+      xml: input.xml,
+    },
+    fetchImpl,
+  );
+
+  return {
+    invoiceId: idText(field(result, 'invoiceId')),
+    salesInvoiceId: idText(field(result, 'salesInvoiceId')),
+    purchaseInvoiceId: idText(field(result, 'purchaseInvoiceId')),
+  };
+};
+
+export interface SefSalesInvoiceState {
+  /** SEF's SalesInvoiceStatus, e.g. "Sent", "Approved". */
+  status: string | null;
+  comment: string | null;
+}
+
+const toState = (result: unknown): SefSalesInvoiceState => {
+  const status = field(result, 'status');
+  const comment = field(result, 'comment') ?? field(result, 'cancelComment');
+
+  return {
+    status: typeof status === 'string' ? status : null,
+    comment: typeof comment === 'string' && comment.trim() ? comment.trim() : null,
+  };
+};
+
+/** GET /api/publicApi/sales-invoice?invoiceId= (the SalesInvoiceId). */
+export const getSalesInvoice = async (
+  connection: SefConnection,
+  salesInvoiceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceState> =>
+  toState(
+    await sefRequest<unknown>(
+      connection,
+      { method: 'GET', path: 'sales-invoice', query: { invoiceId: salesInvoiceId } },
+      fetchImpl,
+    ),
+  );
+
+/** POST /api/publicApi/sales-invoice/cancel — CancelInvoiceMessageDto. */
+export const cancelSalesInvoice = async (
+  connection: SefConnection,
+  input: { salesInvoiceId: string; comment: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceState> =>
+  toState(
+    await sefRequest<unknown>(
+      connection,
+      {
+        method: 'POST',
+        path: 'sales-invoice/cancel',
+        json: { invoiceId: Number(input.salesInvoiceId), cancelComments: input.comment },
+      },
+      fetchImpl,
+    ),
+  );
+
+/** POST /api/publicApi/sales-invoice/storno — StornoInvoiceMessageDto. */
+export const stornoSalesInvoice = async (
+  connection: SefConnection,
+  input: { salesInvoiceId: string; stornoNumber: string; comment: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceState> =>
+  toState(
+    await sefRequest<unknown>(
+      connection,
+      {
+        method: 'POST',
+        path: 'sales-invoice/storno',
+        json: {
+          invoiceId: Number(input.salesInvoiceId),
+          stornoNumber: input.stornoNumber,
+          stornoComment: input.comment,
+        },
+      },
+      fetchImpl,
+    ),
+  );
+
+export type SefCompanyCheck = 'REGISTERED' | 'NOT_REGISTERED' | 'BUDGET_USER';
+
+/**
+ * POST /api/publicApi/Company/CheckIfCompanyRegisteredOnEfaktura — CompanyAccountIdentificationDto
+ * in, `{ eFakturaRegisteredCompany }` out. Asked without a JBKJS about a public institution, SEF
+ * answers 400 CompanyWithVATRegistrationCodeIsBudgetUser; with a JBKJS that is not the buyer's,
+ * it answers "not registered".
+ */
+export const checkSefCompany = async (
+  connection: SefConnection,
+  input: { taxId: string; registrationNumber: string | null; jbkjs: string | null },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefCompanyCheck> => {
+  let result: unknown;
+
+  try {
+    result = await sefRequest<unknown>(
+      connection,
+      {
+        method: 'POST',
+        path: 'Company/CheckIfCompanyRegisteredOnEfaktura',
+        json: {
+          vatNumber: input.taxId,
+          ...(input.registrationNumber ? { registrationNumber: input.registrationNumber } : {}),
+          ...(input.jbkjs ? { jbkjs: input.jbkjs } : {}),
+        },
+      },
+      fetchImpl,
+    );
+  } catch (error) {
+    if (
+      error instanceof SefApiError &&
+      error.errorCode === 'CompanyWithVATRegistrationCodeIsBudgetUser'
+    ) {
+      return 'BUDGET_USER';
+    }
+
+    throw error;
+  }
+
+  return field(result, 'eFakturaRegisteredCompany') === true ? 'REGISTERED' : 'NOT_REGISTERED';
+};
+
+export interface SefBudgetUser {
+  jbkjs: string;
+  taxId: string;
+  registrationNumber: string;
+  name: string;
+}
+
+const REGISTER_TIMEOUT_MS = 120_000;
+
+/** One company of GET getAllCompanies (MiniCompanyDto), if it is a public institution. */
+const toBudgetUser = (json: string): SefBudgetUser | null => {
+  try {
+    const record: unknown = JSON.parse(json);
+    const jbkjs = field(record, 'bugetCompanyNumber');
+    const taxId = field(record, 'vatRegistrationCode');
+
+    if (typeof jbkjs !== 'string' || !jbkjs.trim() || typeof taxId !== 'string') {
+      return null;
+    }
+
+    const registrationNumber = field(record, 'registrationCode');
+    const name = field(record, 'name');
+
+    return {
+      jbkjs: jbkjs.trim(),
+      taxId: taxId.trim(),
+      registrationNumber: typeof registrationNumber === 'string' ? registrationNumber.trim() : '',
+      name: typeof name === 'string' ? name.trim() : '',
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * GET /api/publicApi/getAllCompanies — every company on SEF (about 45 MB, 225,000 rows), of which
+ * only public institutions (those with a JBKJS) are kept. Read as a stream, one flat JSON object
+ * at a time, so the whole list is never held in memory.
+ */
+export const fetchSefBudgetUsers = async (
+  connection: SefConnection,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefBudgetUser[]> => {
+  let response: Response;
+
+  try {
+    response = await fetchImpl(sefUrl(connection.environment, 'getAllCompanies'), {
+      method: 'GET',
+      headers: { ApiKey: connection.apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(REGISTER_TIMEOUT_MS),
+    });
+  } catch {
+    throw new SefApiError(null, 'SEF nije odgovorio na vreme. Pokušajte ponovo.');
+  }
+
+  if (!response.ok || !response.body) {
+    const text = await response.text().catch(() => '');
+    throw new SefApiError(
+      response.status,
+      statusMessage(response.status, extractSefErrorMessage(text)),
+      text.slice(0, 4000),
+    );
+  }
+
+  const users: SefBudgetUser[] = [];
+  const decoder = new TextDecoder();
+  const reader = response.body.getReader();
+  let buffer = '';
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+
+      // Each company is a flat object (no braces inside). Whatever follows the last closing
+      // brace is the start of the next one and waits for the next chunk.
+      const end = buffer.lastIndexOf('}');
+      if (end !== -1) {
+        for (const match of buffer.slice(0, end + 1).matchAll(/\{[^{}]*\}/g)) {
+          if (/"bugetCompanyNumber"\s*:\s*"/i.test(match[0])) {
+            const user = toBudgetUser(match[0]);
+            if (user) {
+              users.push(user);
+            }
+          }
+        }
+        buffer = buffer.slice(end + 1);
+      }
+
+      if (done) {
+        break;
+      }
+    }
+  } catch {
+    throw new SefApiError(null, 'Spisak firmi sa SEF-a nije preuzet do kraja. Pokušajte ponovo.');
+  }
+
+  return users;
+};

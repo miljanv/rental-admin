@@ -17,6 +17,7 @@ import { prisma } from '../config/prisma';
 import { badRequest, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { assertDocumentHasNoAllocations } from '../utils/settled-document';
+import { assertNoActiveSefInvoice } from './sef-invoice-lock';
 import { toTripDto, toTripSeriesDto, type TripRecord } from '../utils/trip-mapper';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { syncTripDriverPayouts } from './trip-expense.service';
@@ -249,12 +250,19 @@ export const bulkUpdateTripSeries = async (
   const fromDate = parseDate(input.fromDate);
   const targetTrips = await prisma.trip.findMany({
     where: { seriesId, departureDate: { gte: fromDate } },
-    select: { id: true },
+    select: { id: true, invoiceGroupId: true },
   });
   const tripIds = targetTrips.map((trip) => trip.id);
 
   if (tripIds.length === 0) {
     throw badRequest('Nema budućih vožnji u seriji od izabranog datuma.');
+  }
+
+  if (input.price !== undefined || input.paymentMethod !== undefined) {
+    await assertNoActiveSefInvoice({
+      tripIds,
+      groupIds: targetTrips.map((trip) => trip.invoiceGroupId),
+    });
   }
 
   await prisma.$transaction(async (tx) => {
@@ -478,6 +486,10 @@ export const editTripSeries = async (
     shiftedDays === 0 ? [] : planSeriesShift(seriesId, series.frequency, trips, shiftedDays);
 
   if (shifts.length > 0) {
+    await assertNoActiveSefInvoice({
+      tripIds: trips.map((trip) => trip.id),
+      groupIds: trips.map((trip) => trip.invoiceGroupId),
+    });
     await assertDocumentHasNoAllocations(
       trips.flatMap((trip) => [
         { targetType: 'TRIP_INVOICE' as const, targetId: trip.id },
@@ -661,6 +673,14 @@ export const terminateTripSeries = async (
   }
 
   const fromDate = parseDate(input.fromDate);
+  const removedTrips = await prisma.trip.findMany({
+    where: { seriesId, departureDate: { gte: fromDate } },
+    select: { id: true, invoiceGroupId: true },
+  });
+  await assertNoActiveSefInvoice({
+    tripIds: removedTrips.map((trip) => trip.id),
+    groupIds: removedTrips.map((trip) => trip.invoiceGroupId),
+  });
 
   const result = await prisma.$transaction(async (tx) => {
     const deleteResult = await tx.trip.deleteMany({

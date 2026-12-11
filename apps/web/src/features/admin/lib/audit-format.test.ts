@@ -68,4 +68,37 @@ describe('describeAuditDetails', () => {
       ),
     ).toBe('Korisnik → Superadmin');
   });
+
+  it('names the SEF switch and SEF key changes without the key', () => {
+    expect(
+      describeAuditDetails(
+        event({
+          action: 'ORGANIZATION_FEATURES_CHANGED',
+          metadata: { name: 'Firma', sef: { from: false, to: true } },
+        }),
+      ),
+    ).toBe('SEF uključen');
+    expect(
+      describeAuditDetails(
+        event({
+          action: 'SEF_SETTINGS_CHANGED',
+          metadata: { keyReplaced: true, environment: { from: 'DEMO', to: 'PRODUCTION' } },
+        }),
+      ),
+    ).toBe('unet novi API ključ, okruženje: produkcija');
+  });
+
+  it('names the SEF invoice and the reason it was cancelled', () => {
+    const cancelled = event({
+      action: 'SEF_INVOICE_CANCELLED',
+      entityType: 'SefInvoice',
+      metadata: { invoiceNumber: 'RC-2026-0007', comment: 'Pogrešna cena' },
+    });
+
+    expect(describeAuditSubject(cancelled)).toMatchObject({
+      type: 'SEF račun',
+      name: 'RC-2026-0007',
+    });
+    expect(describeAuditDetails(cancelled)).toBe('Pogrešna cena');
+  });
 });

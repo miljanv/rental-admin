@@ -54,6 +54,7 @@ const organizationRecord = (overrides: Record<string, unknown> = {}) => ({
   maxVehicles: 20,
   maxUsers: 5,
   workshopEnabled: false,
+  sefEnabled: false,
   ...noProfile,
   createdAt: date,
   updatedAt: date,
@@ -89,6 +90,7 @@ describe('listOrganizations', () => {
         maxVehicles: 20,
         maxUsers: null,
         workshopEnabled: false,
+        sefEnabled: false,
         ...noProfile,
         createdAt: date,
         updatedAt: date,
@@ -102,13 +104,13 @@ describe('listOrganizations', () => {
         name: 'Rental Travel',
         isActive: true,
         profile: noProfile,
-        features: { workshop: false },
+        features: { workshop: false, sef: false },
         usage: {
           vehicles: 14,
           maxVehicles: 20,
           users: 2,
           maxUsers: null,
-          features: { workshop: false },
+          features: { workshop: false, sef: false },
         },
         userCount: 2,
         vehicleCount: 14,
@@ -236,10 +238,11 @@ describe('updateOrganizationFeatures', () => {
       organizationRecord({ workshopEnabled: true }) as never,
     );
 
-    const dto = await updateOrganizationFeatures('org-1', { workshop: true });
+    const dto = await updateOrganizationFeatures('org-1', { workshop: true, sef: false });
 
     expect(vi.mocked(prismaUnscoped.organization.update).mock.calls[0]![0].data).toEqual({
       workshopEnabled: true,
+      sefEnabled: false,
     });
     expect(dto.features.workshop).toBe(true);
     expect(recordAuditEvent).toHaveBeenCalledWith(
@@ -254,9 +257,22 @@ describe('updateOrganizationFeatures', () => {
     vi.mocked(prisma.organization.findUnique).mockResolvedValue(organizationRecord() as never);
     vi.mocked(prismaUnscoped.organization.update).mockResolvedValue(organizationRecord() as never);
 
-    await updateOrganizationFeatures('org-1', { workshop: false });
+    await updateOrganizationFeatures('org-1', { workshop: false, sef: false });
 
     expect(recordAuditEvent).not.toHaveBeenCalled();
+  });
+
+  it('records only the switch that changed when SEF is turned on', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValue(organizationRecord() as never);
+    vi.mocked(prismaUnscoped.organization.update).mockResolvedValue(
+      organizationRecord({ sefEnabled: true }) as never,
+    );
+
+    const dto = await updateOrganizationFeatures('org-1', { workshop: false, sef: true });
+
+    expect(dto.features).toEqual({ workshop: false, sef: true });
+    const metadata = vi.mocked(recordAuditEvent).mock.calls[0]![0].metadata;
+    expect(metadata).toEqual({ name: 'Rental Travel', sef: { from: false, to: true } });
   });
 });
 

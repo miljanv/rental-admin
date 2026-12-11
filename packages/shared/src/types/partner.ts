@@ -35,6 +35,12 @@ export const PIB_LENGTH = 9;
 /** A Serbian matični broj (company registration number) is always exactly 8 digits. */
 export const REGISTRATION_NUMBER_LENGTH = 8;
 
+/**
+ * JBKJS (jedinstveni broj korisnika javnih sredstava): the 5-digit number of a public
+ * institution (school, municipality…). SEF needs it on every invoice to such a buyer.
+ */
+export const JBKJS_LENGTH = 5;
+
 /** A Serbian JMBG (jedinstveni matični broj građana) is always exactly 13 digits. */
 export const JMBG_LENGTH = 13;
 
@@ -52,6 +58,8 @@ export interface PartnerDto {
   pib: string | null;
   registrationNumber: string | null;
   personalId: string | null;
+  /** Only for public institutions; see `JBKJS_LENGTH`. */
+  jbkjs: string | null;
   /** Listed first in partner pickers. */
   isFavorite: boolean;
   bankAccounts: PartnerBankAccountDto[];

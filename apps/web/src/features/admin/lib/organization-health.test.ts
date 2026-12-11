@@ -13,7 +13,7 @@ const now = new Date('2026-11-09T12:00:00Z');
 const daysAgo = (days: number): string =>
   new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
 
-const features = { workshop: false };
+const features = { workshop: false, sef: false };
 
 const organization = (overrides: Partial<OrganizationDto> = {}): OrganizationDto => ({
   id: 'org-1',

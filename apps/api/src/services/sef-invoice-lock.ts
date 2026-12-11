@@ -1,0 +1,44 @@
+import {
+  SEF_INVOICE_ACTIVE_STATUSES,
+  SEF_INVOICE_STATUS_LABELS,
+  type SefInvoiceStatus,
+} from '@rental-admin/shared';
+
+import { prisma } from '../config/prisma';
+import { conflict } from '../utils/app-error';
+
+/**
+ * A trip whose invoice stands on SEF must not change locally: SEF already holds the amounts,
+ * the buyer and the dates. Called before anything that edits, re-invoices or deletes trips. One
+ * indexed lookup; firms without SEF have no rows, so for them it never blocks.
+ */
+export const assertNoActiveSefInvoice = async (targets: {
+  tripIds?: string[];
+  groupIds?: (string | null | undefined)[];
+}): Promise<void> => {
+  const tripIds = [...new Set(targets.tripIds ?? [])];
+  const groupIds = [...new Set((targets.groupIds ?? []).filter((id): id is string => !!id))];
+
+  if (tripIds.length === 0 && groupIds.length === 0) {
+    return;
+  }
+
+  const active = await prisma.sefInvoice.findFirst({
+    where: {
+      status: { in: [...SEF_INVOICE_ACTIVE_STATUSES] },
+      OR: [
+        ...(tripIds.length > 0 ? [{ targetType: 'TRIP' as const, targetId: { in: tripIds } }] : []),
+        ...(groupIds.length > 0
+          ? [{ targetType: 'TRIP_SERIES_MONTH' as const, targetId: { in: groupIds } }]
+          : []),
+      ],
+    },
+    select: { invoiceNumber: true, status: true },
+  });
+
+  if (active) {
+    throw conflict(
+      `Račun ${active.invoiceNumber} je poslat na SEF (status: ${SEF_INVOICE_STATUS_LABELS[active.status as SefInvoiceStatus].toLowerCase()}). Pre izmene ga otkažite ili stornirajte na SEF-u.`,
+    );
+  }
+};

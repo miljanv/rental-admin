@@ -4,6 +4,7 @@ import { bankAccountWriteSchema } from './bank-account';
 
 import { PAGINATION_DEFAULTS } from '../constants';
 import {
+  JBKJS_LENGTH,
   JMBG_LENGTH,
   PARTNER_TYPES,
   PIB_LENGTH,
@@ -46,6 +47,7 @@ const optionalDigits = (label: string, length: number) =>
 export const pibSchema = optionalDigits('PIB', PIB_LENGTH);
 export const registrationNumberSchema = optionalDigits('Matični broj', REGISTRATION_NUMBER_LENGTH);
 export const jmbgSchema = optionalDigits('JMBG', JMBG_LENGTH);
+export const jbkjsSchema = optionalDigits('JBKJS', JBKJS_LENGTH);
 
 /**
  * Shared by `partnerWriteSchema` and `contractWriteSchema` (whose client-*
@@ -182,6 +184,7 @@ export const partnerWriteSchema = z
     pib: pibSchema,
     registrationNumber: registrationNumberSchema,
     personalId: jmbgSchema,
+    jbkjs: jbkjsSchema,
     bankAccounts: z
       .array(partnerBankAccountWriteSchema)
       .max(20, 'Najviše 20 računa po partneru.')
@@ -189,6 +192,14 @@ export const partnerWriteSchema = z
   })
   .superRefine((value, ctx) => {
     superRefinePartyIdentity(value, ctx, PARTY_FIELD_NAMES);
+
+    if (value.type === 'INDIVIDUAL' && value.jbkjs) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['jbkjs'],
+        message: 'JBKJS važi samo za javne ustanove.',
+      });
+    }
 
     const seen = new Set<string>();
     value.bankAccounts.forEach((account, index) => {
