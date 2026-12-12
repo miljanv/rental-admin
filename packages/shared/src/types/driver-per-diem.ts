@@ -78,12 +78,14 @@ export interface DriverTripPerDiemDto {
   perDiemDocumentNumber: string | null;
   perDiemDocumentGeneratedAt: string | null;
   /**
-   * Trip expenses only when this driver is the sole driver on the trip.
-   * Otherwise null — we do not invent a split of tour costs.
+   * Trip expenses of this driver: all of them when they are the sole driver, otherwise the ones
+   * linked to them. Null when none can be attributed — we do not invent a split of tour costs.
    */
   expenses: DriverTripExpenseLineDto[] | null;
   expensesTotal: number | null;
-  /** Amount of advance still open after attributing sole-driver expenses. */
+  /** Of `expensesTotal`, what the driver paid in cash — the only part taken from the advance. */
+  advanceCashExpensesTotal: number | null;
+  /** Advance still open after the driver's cash expenses (card and invoice costs do not count). */
   advanceOutstanding: number | null;
   travelTimeline: TravelTimelineInput | null;
 }

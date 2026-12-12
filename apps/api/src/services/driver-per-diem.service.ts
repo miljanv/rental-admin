@@ -87,6 +87,7 @@ const vehicleLabel = (vehicle: { make: string; model: string; licensePlate: stri
   `${vehicle.licensePlate} (${vehicle.make} ${vehicle.model})`;
 
 const mapTripRow = (assignment: {
+  id: string;
   perDiemAmount: number | null;
   perDiemCurrency: 'RSD' | 'EUR';
   perDiemStatus: 'DRAFT' | 'APPROVED' | 'PAID';
@@ -116,27 +117,38 @@ const mapTripRow = (assignment: {
       amount: number;
       paymentMethod: string;
       note: string | null;
+      tripDriverId: string | null;
     }>;
   };
 }): DriverTripPerDiemDto => {
   const soleDriver = assignment.trip.drivers.length === 1;
-  const expenses = soleDriver
-    ? assignment.trip.expenses.map((expense) => ({
-        id: expense.id,
-        category: expense.category,
-        amount: expense.amount,
-        paymentMethod: expense.paymentMethod,
-        note: expense.note,
-      }))
-    : null;
-  const expensesTotal = expenses
-    ? Math.round(expenses.reduce((sum, expense) => sum + expense.amount, 0) * 100) / 100
+  // A sole driver made every trip cost; with several drivers only costs linked to this driver
+  // count. We never invent a split of tour costs.
+  const driverExpenses = soleDriver
+    ? assignment.trip.expenses
+    : assignment.trip.expenses.filter((expense) => expense.tripDriverId === assignment.id);
+  const expenses =
+    soleDriver || driverExpenses.length > 0
+      ? driverExpenses.map((expense) => ({
+          id: expense.id,
+          category: expense.category,
+          amount: expense.amount,
+          paymentMethod: expense.paymentMethod,
+          note: expense.note,
+        }))
+      : null;
+  const sumOf = (rows: Array<{ amount: number }>): number =>
+    Math.round(rows.reduce((sum, expense) => sum + expense.amount, 0) * 100) / 100;
+  const expensesTotal = expenses ? sumOf(expenses) : null;
+  // Only cash the driver paid comes out of the advance; card and invoice costs never touched it.
+  const advanceCashExpensesTotal = expenses
+    ? sumOf(expenses.filter((expense) => expense.paymentMethod === 'CASH'))
     : null;
   const advance = assignment.advanceStatus === 'DRAFT' ? 0 : (assignment.advanceAmount ?? 0);
   const advanceOutstanding =
-    expensesTotal === null
+    advanceCashExpensesTotal === null
       ? assignment.advanceAmount
-      : Math.round(Math.max(0, advance - expensesTotal) * 100) / 100;
+      : Math.round(Math.max(0, advance - advanceCashExpensesTotal) * 100) / 100;
 
   return {
     tripId: assignment.trip.id,
@@ -160,6 +172,7 @@ const mapTripRow = (assignment: {
     perDiemDocumentGeneratedAt: assignment.trip.perDiemDocumentGeneratedAt?.toISOString() ?? null,
     expenses,
     expensesTotal,
+    advanceCashExpensesTotal,
     advanceOutstanding,
     travelTimeline: parseStoredTimeline(assignment.trip.travelTimeline),
   };
@@ -195,6 +208,7 @@ export const getDriverPerDiemLedger = async (
               amount: true,
               paymentMethod: true,
               note: true,
+              tripDriverId: true,
             },
           },
         },

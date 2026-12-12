@@ -62,9 +62,7 @@ export function DriverPerDiemTable({ trips, isLoading, onGenerate }: DriverPerDi
           <TableSkeleton rows={5} columns={COLUMN_COUNT} />
         ) : (
           trips.map((trip) => {
-            const taxable = trip.isDomestic
-              ? splitDomesticTaxable(trip.perDiemAmount ?? 0)
-              : null;
+            const taxable = trip.isDomestic ? splitDomesticTaxable(trip.perDiemAmount ?? 0) : null;
 
             return (
               <TableRow key={trip.tripId}>
@@ -79,7 +77,7 @@ export function DriverPerDiemTable({ trips, isLoading, onGenerate }: DriverPerDi
                     {trip.origin} – {trip.destination}
                   </Link>
                   <p className="text-muted-foreground text-xs">
-                    {trip.isDomestic ? 'Zemlja' : trip.country ?? 'Inostranstvo'}
+                    {trip.isDomestic ? 'Zemlja' : (trip.country ?? 'Inostranstvo')}
                   </p>
                 </TableCell>
                 <TableCell className="max-w-[160px] truncate">
@@ -122,24 +120,35 @@ export function DriverPerDiemTable({ trips, isLoading, onGenerate }: DriverPerDi
                       <span>{formatMoney(trip.expensesTotal)}</span>
                       {trip.advanceOutstanding != null ? (
                         <p className="text-muted-foreground text-xs">
+                          {trip.advanceCashExpensesTotal != null &&
+                          trip.advanceCashExpensesTotal !== trip.expensesTotal
+                            ? `iz akontacije (keš) ${formatMoney(trip.advanceCashExpensesTotal)} · `
+                            : null}
                           ostaje {formatMoney(trip.advanceOutstanding)}
                         </p>
                       ) : null}
                     </>
                   ) : trip.advanceAmount != null ? (
                     <span className="text-muted-foreground text-xs">
-                      više vozača — troškovi se ne dele
+                      više vozača — troškovi nisu vezani za vozača
                     </span>
                   ) : (
                     '—'
                   )}
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button type="button" size="sm" variant="outline" onClick={() => onGenerate(trip)}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onGenerate(trip)}
+                  >
                     {trip.perDiemDocumentNumber ? 'Otvori' : 'Generiši'}
                   </Button>
                   {trip.perDiemDocumentNumber ? (
-                    <p className="text-muted-foreground mt-1 text-xs">Broj {trip.perDiemDocumentNumber}</p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      Broj {trip.perDiemDocumentNumber}
+                    </p>
                   ) : null}
                 </TableCell>
               </TableRow>
