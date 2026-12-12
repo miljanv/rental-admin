@@ -1,5 +1,6 @@
 'use client';
 
+import { TRANSACTION_SOURCE_TYPE_LABELS } from '@rental-admin/shared';
 import { AlertTriangle, CheckCircle2, RefreshCw, Wrench } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -31,8 +32,9 @@ export function FinanceReconciliationCard() {
             Kontrola finansijskih veza
           </CardTitle>
           <CardDescription>
-            Upoređuje operativne troškove, akontacije i finansijska knjiženja. Nejasni duplikati se
-            samo prijavljuju i nikada se automatski ne brišu.
+            Upoređuje operativne troškove, akontacije i finansijska knjiženja. Mogući duplikati se
+            samo prijavljuju: „Poveži” potvrđuje da su račun dobavljača i gorivo ili servis isti
+            trošak, pa se on računa jednom, kao račun.
           </CardDescription>
         </div>
         <Button
@@ -68,7 +70,9 @@ export function FinanceReconciliationCard() {
                     className="flex items-center justify-between gap-3 py-2"
                   >
                     <span>
-                      <span className="font-medium">{issue.sourceType}</span>
+                      <span className="font-medium">
+                        {TRANSACTION_SOURCE_TYPE_LABELS[issue.sourceType]}
+                      </span>
                       <span className="text-muted-foreground"> · {issue.message}</span>
                     </span>
                     {issue.code === 'POSSIBLE_DUPLICATE_EXPENSE' &&
@@ -100,8 +104,8 @@ export function FinanceReconciliationCard() {
             {repairable > 0 ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-muted-foreground text-xs">
-                  Automatska popravka je idempotentna i menja samo nedostajuća ili neusaglašena
-                  knjiženja. Zatvorena knjiženja ostaju za ručnu proveru.
+                  Popravka menja samo nedostajuća ili neusaglašena knjiženja i može se ponoviti.
+                  Zatvorena knjiženja i mogući duplikati ostaju za ručnu proveru.
                 </p>
                 <Button
                   type="button"

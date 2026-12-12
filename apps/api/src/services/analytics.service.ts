@@ -9,6 +9,7 @@ import {
 } from '@rental-admin/shared';
 
 import { prisma } from '../config/prisma';
+import { invoiceCoveredKey, loadInvoiceCoveredSources } from './finance-posting.service';
 import { paymentSideAmount } from '../utils/transaction-mapper';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -199,6 +200,7 @@ export const getBusinessAnalytics = async (
     financeExpenses,
     financeIncome,
     driverAssignments,
+    invoiceCoveredSources,
   ] = await Promise.all([
     allocationMap(),
     prisma.vehicle.findMany({
@@ -260,6 +262,7 @@ export const getBusinessAnalytics = async (
         supplierId: true,
         amountWithVat: true,
         vehicleId: true,
+        operationalSourceType: true,
       },
     }),
     prisma.fuelLog.findMany({
@@ -268,11 +271,11 @@ export const getBusinessAnalytics = async (
         cost: { not: null },
         paymentMethod: 'ACCOUNT',
       },
-      select: { supplier: true, supplierId: true, cost: true, vehicleId: true },
+      select: { id: true, supplier: true, supplierId: true, cost: true, vehicleId: true },
     }),
     prisma.vehicleMaintenance.findMany({
       where: { date: { gte: fromDate, lte: toDate }, paymentMethod: 'ACCOUNT' },
-      select: { supplier: true, supplierId: true, cost: true, vehicleId: true },
+      select: { id: true, supplier: true, supplierId: true, cost: true, vehicleId: true },
     }),
     prisma.financeTransaction.findMany({
       where: {
@@ -327,6 +330,7 @@ export const getBusinessAnalytics = async (
         trip: { select: { id: true, distanceKm: true } },
       },
     }),
+    loadInvoiceCoveredSources(),
   ]);
 
   const vehicleRows = new Map<string, VehicleAnalyticsRowDto>(
@@ -454,6 +458,8 @@ export const getBusinessAnalytics = async (
 
   let supplierDebt = 0;
   let supplierPaid = 0;
+  // Supplier invoices linked to a fuel row: counted once, as the invoice, but still fuel.
+  let invoiceFuelExpense = 0;
 
   for (const expense of companyExpenses) {
     const paid = Math.min(
@@ -469,17 +475,23 @@ export const getBusinessAnalytics = async (
       openTotal: expense.amountWithVat - paid,
     });
 
+    const coversFuel = expense.operationalSourceType === 'FUEL_LOG';
+    if (coversFuel) invoiceFuelExpense += expense.amountWithVat;
+
     if (expense.vehicleId) {
       const row = vehicleRows.get(expense.vehicleId);
 
       if (row) {
-        row.maintenanceExpense += expense.amountWithVat;
+        if (coversFuel) row.fuelExpense += expense.amountWithVat;
+        else row.maintenanceExpense += expense.amountWithVat;
       }
     }
   }
 
   let fuelExpense = 0;
   for (const log of fuelLogs) {
+    // A linked supplier invoice already counts this fill.
+    if (invoiceCoveredSources.has(invoiceCoveredKey('FUEL_LOG', log.id))) continue;
     const amount = log.cost ?? 0;
     fuelExpense += amount;
     const supplierMatch = findSupplierMatch(log.supplierId, log.supplier, suppliers);
@@ -496,6 +508,7 @@ export const getBusinessAnalytics = async (
 
   let maintenanceExpense = 0;
   for (const maintenance of maintenanceRecords) {
+    if (invoiceCoveredSources.has(invoiceCoveredKey('MAINTENANCE', maintenance.id))) continue;
     maintenanceExpense += maintenance.cost;
     const supplierMatch = findSupplierMatch(
       maintenance.supplierId,
@@ -649,8 +662,8 @@ export const getBusinessAnalytics = async (
       supplierDebt: roundMoney(supplierDebt),
       supplierPaid: roundMoney(supplierPaid),
       openPayables: Math.max(0, roundMoney(supplierDebt - supplierPaid)),
-      fuelExpense: roundMoney(fuelExpense),
-      maintenanceExpense: roundMoney(maintenanceExpense + supplierDebt),
+      fuelExpense: roundMoney(fuelExpense + invoiceFuelExpense),
+      maintenanceExpense: roundMoney(maintenanceExpense + supplierDebt - invoiceFuelExpense),
       tripExpense: roundMoney(tripExpense),
       driverPayouts: roundMoney(driverPayouts),
       totalExpense,

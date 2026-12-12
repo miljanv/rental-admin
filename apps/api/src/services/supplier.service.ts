@@ -221,56 +221,69 @@ export const getSupplierLedger = async (
   const toDate = parseDate(to);
   const matchWhere = supplierTextWhere(supplier);
 
-  const [companyExpenses, fuelLogs, maintenanceRecords, payments] = await Promise.all([
-    prisma.companyExpense.findMany({
-      where: { ...matchWhere, paymentMethod: 'ACCOUNT' },
-      select: {
-        id: true,
-        issuedAt: true,
-        supplyDate: true,
-        invoiceNumber: true,
-        description: true,
-        amountWithVat: true,
-      },
-    }),
-    prisma.fuelLog.findMany({
-      where: { ...matchWhere, cost: { not: null }, paymentMethod: 'ACCOUNT' },
-      select: {
-        id: true,
-        fueledAt: true,
-        fuelType: true,
-        litersFilled: true,
-        location: true,
-        cost: true,
-      },
-    }),
-    prisma.vehicleMaintenance.findMany({
-      where: { ...matchWhere, paymentMethod: 'ACCOUNT' },
-      select: {
-        id: true,
-        date: true,
-        partName: true,
-        mechanic: true,
-        cost: true,
-      },
-    }),
-    prisma.financeTransaction.findMany({
-      where: {
-        ...matchWhere,
-        type: 'EXPENSE',
-        sourceType: { in: ['MANUAL', 'BANK_STATEMENT'] },
-      },
-      select: {
-        id: true,
-        occurredAt: true,
-        amount: true,
-        note: true,
-        statementNumber: true,
-        bankReference: true,
-        paymentMethod: true,
-      },
-    }),
-  ]);
+  const [companyExpenses, allFuelLogs, allMaintenanceRecords, payments, invoiceCoveredSources] =
+    await Promise.all([
+      prisma.companyExpense.findMany({
+        where: { ...matchWhere, paymentMethod: 'ACCOUNT' },
+        select: {
+          id: true,
+          issuedAt: true,
+          supplyDate: true,
+          invoiceNumber: true,
+          description: true,
+          amountWithVat: true,
+        },
+      }),
+      prisma.fuelLog.findMany({
+        where: { ...matchWhere, cost: { not: null }, paymentMethod: 'ACCOUNT' },
+        select: {
+          id: true,
+          fueledAt: true,
+          fuelType: true,
+          litersFilled: true,
+          location: true,
+          cost: true,
+        },
+      }),
+      prisma.vehicleMaintenance.findMany({
+        where: { ...matchWhere, paymentMethod: 'ACCOUNT' },
+        select: {
+          id: true,
+          date: true,
+          partName: true,
+          mechanic: true,
+          cost: true,
+        },
+      }),
+      prisma.financeTransaction.findMany({
+        where: {
+          ...matchWhere,
+          type: 'EXPENSE',
+          sourceType: { in: ['MANUAL', 'BANK_STATEMENT'] },
+        },
+        select: {
+          id: true,
+          occurredAt: true,
+          amount: true,
+          note: true,
+          statementNumber: true,
+          bankReference: true,
+          paymentMethod: true,
+        },
+      }),
+      // Fuel/maintenance rows a supplier invoice stands for: the invoice is already the debt.
+      prisma.companyExpense.findMany({
+        where: { operationalSourceId: { not: null } },
+        select: { operationalSourceType: true, operationalSourceId: true },
+      }),
+    ]);
+  const covered = new Set(
+    invoiceCoveredSources.map((row) => `${row.operationalSourceType}:${row.operationalSourceId}`),
+  );
+  const fuelLogs = allFuelLogs.filter((log) => !covered.has(`FUEL_LOG:${log.id}`));
+  const maintenanceRecords = allMaintenanceRecords.filter(
+    (record) => !covered.has(`MAINTENANCE:${record.id}`),
+  );
 
   const entries: SupplierLedgerDraftEntry[] = [
     ...(await openingLedgerEntries({ partyType: 'SUPPLIER', partyId: id })).map((row) => ({

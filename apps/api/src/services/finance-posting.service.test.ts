@@ -9,6 +9,10 @@ vi.mock('../config/prisma', () => ({
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
+    companyExpense: {
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+    },
   },
 }));
 vi.mock('../utils/tenant-context', () => ({ requireOrganizationId: () => 'org-test' }));
@@ -18,6 +22,7 @@ import { prisma } from '../config/prisma';
 import {
   deleteOperationalPosting,
   postOperationalExpense,
+  unlinkSupplierInvoiceSource,
   type OperationalPostingInput,
 } from './finance-posting.service';
 
@@ -119,6 +124,47 @@ describe('central finance posting', () => {
         sourceId: 'maintenance-1',
         status: { not: 'SETTLED' },
       },
+    });
+  });
+
+  it('does not post a fuel fill a supplier invoice already stands for', async () => {
+    vi.mocked(prisma.companyExpense.findFirst).mockResolvedValue({ id: 'invoice-1' } as never);
+    vi.mocked(prisma.financeTransaction.findFirst).mockResolvedValue({
+      id: 'fuel-posting',
+      status: 'OPEN',
+    } as never);
+
+    await postOperationalExpense(posting, prisma);
+
+    expect(prisma.companyExpense.findFirst).toHaveBeenCalledWith({
+      where: { operationalSourceType: 'FUEL_LOG', operationalSourceId: 'fuel-1' },
+      select: { id: true },
+    });
+    expect(prisma.financeTransaction.delete).toHaveBeenCalledWith({
+      where: { id: 'fuel-posting' },
+    });
+    expect(prisma.financeTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.financeTransaction.update).not.toHaveBeenCalled();
+  });
+
+  it('never looks for an invoice link on sources an invoice cannot cover', async () => {
+    vi.mocked(prisma.financeTransaction.findFirst).mockResolvedValue(null);
+
+    await postOperationalExpense(
+      { ...posting, sourceType: 'INSPECTION', sourceId: 'inspection-1' },
+      prisma,
+    );
+
+    expect(prisma.companyExpense.findFirst).not.toHaveBeenCalled();
+    expect(prisma.financeTransaction.create).toHaveBeenCalled();
+  });
+
+  it('drops the invoice link when the fuel fill is deleted', async () => {
+    await unlinkSupplierInvoiceSource(prisma, 'FUEL_LOG', 'fuel-1');
+
+    expect(prisma.companyExpense.updateMany).toHaveBeenCalledWith({
+      where: { operationalSourceType: 'FUEL_LOG', operationalSourceId: 'fuel-1' },
+      data: { operationalSourceType: null, operationalSourceId: null },
     });
   });
 });

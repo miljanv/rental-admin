@@ -17,7 +17,11 @@ import {
   type VehicleMaintenanceRecord,
 } from '../utils/vehicle-maintenance-mapper';
 import { findSupplierIdByName } from './supplier.service';
-import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
+import {
+  deleteOperationalPosting,
+  postOperationalExpense,
+  unlinkSupplierInvoiceSource,
+} from './finance-posting.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -183,6 +187,7 @@ export const deleteVehicleMaintenance = async (
 
   await financeWrite(async (tx) => {
     await deleteOperationalPosting('MAINTENANCE', maintenanceId, undefined, tx);
+    await unlinkSupplierInvoiceSource(tx, 'MAINTENANCE', maintenanceId);
     await tx.vehicleMaintenance.delete({ where: { id: maintenanceId } });
   });
   logger.info('Vehicle maintenance deleted', { vehicleId, maintenanceId });

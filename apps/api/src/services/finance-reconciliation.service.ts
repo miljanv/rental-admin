@@ -9,8 +9,17 @@ import type {
 
 import { prisma } from '../config/prisma';
 import { badRequest, notFound } from '../utils/app-error';
-import type { OperationalPostingInput, OperationalSourceType } from './finance-posting.service';
-import { postOperationalExpense } from './finance-posting.service';
+import { financeWrite } from '../utils/finance-write';
+import type {
+  InvoiceCoverableSourceType,
+  OperationalPostingInput,
+  OperationalSourceType,
+} from './finance-posting.service';
+import {
+  invoiceCoveredKey,
+  loadInvoiceCoveredSources,
+  postOperationalExpense,
+} from './finance-posting.service';
 
 const ISSUE_LIMIT = 1_000;
 const MONEY_EPSILON = 0.005;
@@ -28,6 +37,8 @@ const RECONCILED_SOURCE_TYPES = [
 interface ExpectedPosting {
   input: OperationalPostingInput;
   shouldPost: boolean;
+  /** A linked supplier invoice is the expense, so this row must not be posted on its own. */
+  coveredByInvoice?: boolean;
 }
 
 const keyOf = (sourceType: string, sourceId: string): string => `${sourceType}:${sourceId}`;
@@ -62,6 +73,88 @@ const makeExpected = (input: OperationalPostingInput): ExpectedPosting => ({
     input.paymentMethod !== undefined,
 });
 
+const fuelLogPostingSelect = {
+  id: true,
+  cost: true,
+  paymentMethod: true,
+  fueledAt: true,
+  vehicleId: true,
+  driverId: true,
+  supplier: true,
+  note: true,
+} as const;
+
+const maintenancePostingSelect = {
+  id: true,
+  cost: true,
+  paymentMethod: true,
+  date: true,
+  vehicleId: true,
+  supplier: true,
+  partName: true,
+} as const;
+
+const fuelLogPostingInput = (row: {
+  id: string;
+  cost: number | null;
+  paymentMethod: OperationalPostingInput['paymentMethod'];
+  fueledAt: Date;
+  vehicleId: string;
+  driverId: string | null;
+  supplier: string | null;
+  note: string | null;
+}): OperationalPostingInput => ({
+  sourceType: 'FUEL_LOG',
+  sourceId: row.id,
+  category: 'FUEL',
+  amount: row.cost,
+  paymentMethod: row.paymentMethod,
+  occurredAt: toIsoDate(row.fueledAt),
+  vehicleId: row.vehicleId,
+  driverId: row.driverId,
+  supplier: row.supplier,
+  note: row.note,
+});
+
+const maintenancePostingInput = (row: {
+  id: string;
+  cost: number;
+  paymentMethod: OperationalPostingInput['paymentMethod'];
+  date: Date;
+  vehicleId: string;
+  supplier: string | null;
+  partName: string;
+}): OperationalPostingInput => ({
+  sourceType: 'MAINTENANCE',
+  sourceId: row.id,
+  category: 'PARTS',
+  amount: row.cost,
+  paymentMethod: row.paymentMethod,
+  occurredAt: toIsoDate(row.date),
+  vehicleId: row.vehicleId,
+  supplier: row.supplier,
+  note: `Zamena: ${row.partName}`,
+});
+
+/**
+ * Post a fuel or maintenance row again once no supplier invoice stands for it (the invoice was
+ * deleted). The central posting rule still skips it if another invoice covers it.
+ */
+export const repostInvoiceCoveredSource = async (
+  sourceType: InvoiceCoverableSourceType,
+  sourceId: string,
+): Promise<void> => {
+  const input =
+    sourceType === 'FUEL_LOG'
+      ? await prisma.fuelLog
+          .findUnique({ where: { id: sourceId }, select: fuelLogPostingSelect })
+          .then((row) => (row ? fuelLogPostingInput(row) : null))
+      : await prisma.vehicleMaintenance
+          .findUnique({ where: { id: sourceId }, select: maintenancePostingSelect })
+          .then((row) => (row ? maintenancePostingInput(row) : null));
+  if (input) await postOperationalExpense(input);
+};
+
 const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => {
   const [
     fuelLogs,
@@ -71,30 +164,10 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
     safetyEquipment,
     tripExpenses,
     tripDrivers,
+    coveredSources,
   ] = await Promise.all([
-    prisma.fuelLog.findMany({
-      select: {
-        id: true,
-        cost: true,
-        paymentMethod: true,
-        fueledAt: true,
-        vehicleId: true,
-        driverId: true,
-        supplier: true,
-        note: true,
-      },
-    }),
-    prisma.vehicleMaintenance.findMany({
-      select: {
-        id: true,
-        cost: true,
-        paymentMethod: true,
-        date: true,
-        vehicleId: true,
-        supplier: true,
-        partName: true,
-      },
-    }),
+    prisma.fuelLog.findMany({ select: fuelLogPostingSelect }),
+    prisma.vehicleMaintenance.findMany({ select: maintenancePostingSelect }),
     prisma.vehicleInspection.findMany({
       select: { id: true, cost: true, paymentMethod: true, inspectedAt: true, vehicleId: true },
     }),
@@ -153,6 +226,7 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
         },
       },
     }),
+    loadInvoiceCoveredSources(),
   ]);
 
   const expected = new Map<string, ExpectedPosting>();
@@ -160,38 +234,16 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
     expected.set(keyOf(posting.input.sourceType, posting.input.sourceId), posting);
   };
 
-  for (const row of fuelLogs) {
-    add(
-      makeExpected({
-        sourceType: 'FUEL_LOG',
-        sourceId: row.id,
-        category: 'FUEL',
-        amount: row.cost,
-        paymentMethod: row.paymentMethod,
-        occurredAt: toIsoDate(row.fueledAt),
-        vehicleId: row.vehicleId,
-        driverId: row.driverId,
-        supplier: row.supplier,
-        note: row.note,
-      }),
-    );
-  }
+  const addOperational = (input: OperationalPostingInput): void => {
+    if (coveredSources.has(invoiceCoveredKey(input.sourceType, input.sourceId))) {
+      add({ input, shouldPost: false, coveredByInvoice: true });
+      return;
+    }
+    add(makeExpected(input));
+  };
 
-  for (const row of maintenance) {
-    add(
-      makeExpected({
-        sourceType: 'MAINTENANCE',
-        sourceId: row.id,
-        category: 'PARTS',
-        amount: row.cost,
-        paymentMethod: row.paymentMethod,
-        occurredAt: toIsoDate(row.date),
-        vehicleId: row.vehicleId,
-        supplier: row.supplier,
-        note: `Zamena: ${row.partName}`,
-      }),
-    );
-  }
+  for (const row of fuelLogs) addOperational(fuelLogPostingInput(row));
+  for (const row of maintenance) addOperational(maintenancePostingInput(row));
 
   for (const row of inspections) {
     add(
@@ -300,7 +352,7 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
 };
 
 const possibleDuplicateExpenseIssues = async (): Promise<FinanceReconciliationIssueDto[]> => {
-  const [companyExpenses, fuelLogs, maintenance] = await Promise.all([
+  const [companyExpenses, fuelLogs, maintenance, coveredSources] = await Promise.all([
     prisma.companyExpense.findMany({
       select: {
         id: true,
@@ -335,14 +387,19 @@ const possibleDuplicateExpenseIssues = async (): Promise<FinanceReconciliationIs
         vehicleId: true,
       },
     }),
+    loadInvoiceCoveredSources(),
   ]);
+  const uncovered = <T extends { id: string }>(sourceType: string, rows: T[]): T[] =>
+    rows.filter((row) => !coveredSources.has(invoiceCoveredKey(sourceType, row.id)));
+  const openFuelLogs = uncovered('FUEL_LOG', fuelLogs);
+  const openMaintenance = uncovered('MAINTENANCE', maintenance);
 
   const issues: FinanceReconciliationIssueDto[] = [];
   for (const expense of companyExpenses) {
     if (expense.operationalSourceType && expense.operationalSourceId) continue;
     const date = toIsoDate(expense.supplyDate ?? expense.issuedAt);
     const matches = [
-      ...fuelLogs
+      ...openFuelLogs
         .filter(
           (row) =>
             row.cost !== null &&
@@ -352,7 +409,7 @@ const possibleDuplicateExpenseIssues = async (): Promise<FinanceReconciliationIs
             sameSupplier(expense, row),
         )
         .map((row) => ({ sourceType: 'FUEL_LOG' as const, sourceId: row.id, label: 'gorivo' })),
-      ...maintenance
+      ...openMaintenance
         .filter(
           (row) =>
             sameMoney(expense.amountWithVat, row.cost) &&
@@ -389,6 +446,8 @@ const possibleDuplicateExpenseIssues = async (): Promise<FinanceReconciliationIs
 const buildReport = async (): Promise<{
   report: FinanceReconciliationDto;
   expected: Map<string, ExpectedPosting>;
+  /** Fuel/maintenance rows that may be the same bill as a supplier invoice: wait for the user. */
+  pendingDuplicateSources: Set<string>;
 }> => {
   const expected = await loadExpectedPostings();
   const [postings, advanceRows, duplicateCandidates] = await Promise.all([
@@ -468,7 +527,9 @@ const buildReport = async (): Promise<{
         sourceType: input.sourceType,
         sourceId: input.sourceId,
         transactionId: first.id,
-        message: 'Izvor više nema iznos ili način plaćanja, ali knjiženje i dalje postoji.',
+        message: source.coveredByInvoice
+          ? 'Stavka je pokrivena računom dobavljača, a i dalje ima svoje knjiženje.'
+          : 'Izvor više nema iznos ili način plaćanja, ali knjiženje i dalje postoji.',
         expectedAmount: null,
         actualAmount: first.amount,
         relatedSourceType: null,
@@ -559,8 +620,17 @@ const buildReport = async (): Promise<{
   const count = (code: FinanceReconciliationIssueDto['code']) =>
     issues.filter((issue) => issue.code === code).length;
 
+  const pendingDuplicateSources = new Set(
+    duplicateCandidates.flatMap((issue) =>
+      issue.relatedSourceType && issue.relatedSourceId
+        ? [keyOf(issue.relatedSourceType, issue.relatedSourceId)]
+        : [],
+    ),
+  );
+
   return {
     expected,
+    pendingDuplicateSources,
     report: {
       generatedAt: new Date().toISOString(),
       truncated: totalIssues > ISSUE_LIMIT,
@@ -651,24 +721,41 @@ export const linkDuplicateCompanyExpense = async (
     throw badRequest('Račun i operativni trošak se više ne poklapaju. Osvežite kontrolu.');
   }
 
-  const alreadyLinked = await prisma.companyExpense.findFirst({
-    where: {
-      id: { not: expense.id },
-      operationalSourceType: input.sourceType,
-      operationalSourceId: input.sourceId,
-    },
-    select: { id: true },
-  });
-  if (alreadyLinked) {
-    throw badRequest('Operativni trošak je već povezan sa drugim računom.');
-  }
+  // The invoice becomes the only expense: the link and removing the row's own posting are one
+  // write, so the bill is never counted twice nor dropped in between.
+  await financeWrite(async (tx) => {
+    const alreadyLinked = await tx.companyExpense.findFirst({
+      where: {
+        id: { not: expense.id },
+        operationalSourceType: input.sourceType,
+        operationalSourceId: input.sourceId,
+      },
+      select: { id: true },
+    });
+    if (alreadyLinked) {
+      throw badRequest('Operativni trošak je već povezan sa drugim računom.');
+    }
 
-  await prisma.companyExpense.update({
-    where: { id: expense.id },
-    data: {
-      operationalSourceType: input.sourceType,
-      operationalSourceId: input.sourceId,
-    },
+    const postings = await tx.financeTransaction.findMany({
+      where: { sourceType: input.sourceType, sourceId: input.sourceId },
+      select: { id: true, status: true, _count: { select: { paymentAllocations: true } } },
+    });
+    if (postings.some((row) => row.status === 'SETTLED' || row._count.paymentAllocations > 0)) {
+      throw badRequest(
+        'Knjiženje ove stavke je već zatvoreno ili povezano sa plaćanjem. Prvo ga otvorite u Finansijama, pa povežite račun.',
+      );
+    }
+
+    await tx.companyExpense.update({
+      where: { id: expense.id },
+      data: {
+        operationalSourceType: input.sourceType,
+        operationalSourceId: input.sourceId,
+      },
+    });
+    await tx.financeTransaction.deleteMany({
+      where: { id: { in: postings.map((row) => row.id) } },
+    });
   });
 
   return getFinanceReconciliation();
@@ -678,9 +765,16 @@ export const runFinanceReconciliation = async (
   input: FinanceReconciliationRunRequest,
 ): Promise<FinanceReconciliationRunResult> => {
   const before = await buildReport();
+  // A missing fuel/maintenance posting is not created while it may duplicate a supplier invoice:
+  // the user first links them (the invoice is the expense) or the row stays for manual review.
   const repairableKeys = new Set(
     before.report.issues
-      .filter((issue) => issue.code === 'MISSING_POSTING' || issue.code === 'POSTING_MISMATCH')
+      .filter(
+        (issue) =>
+          issue.code === 'POSTING_MISMATCH' ||
+          (issue.code === 'MISSING_POSTING' &&
+            !before.pendingDuplicateSources.has(keyOf(issue.sourceType, issue.sourceId))),
+      )
       .map((issue) => keyOf(issue.sourceType, issue.sourceId)),
   );
 

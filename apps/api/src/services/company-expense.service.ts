@@ -18,6 +18,7 @@ import { requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
 import { findSupplierIdByName, listSupplierNames, mergeSupplierNames } from './supplier.service';
 import { deleteOperationalPosting } from './finance-posting.service';
+import { repostInvoiceCoveredSource } from './finance-reconciliation.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
 
@@ -217,6 +218,10 @@ export const deleteCompanyExpense = async (
 
   await deleteOperationalPosting('COMPANY_EXPENSE', expenseId, { includeSettled: true });
   await prisma.companyExpense.delete({ where: { id: expenseId } });
+  // The invoice stood for this fuel/maintenance row; without it the row is the expense again.
+  if (existing.operationalSourceType && existing.operationalSourceId) {
+    await repostInvoiceCoveredSource(existing.operationalSourceType, existing.operationalSourceId);
+  }
   logger.info('Company expense deleted', { expenseId, vehicleId: existing.vehicleId });
   await recordAuditEvent({
     action: 'EXPENSE_DELETED',

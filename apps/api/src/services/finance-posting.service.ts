@@ -5,7 +5,7 @@ import type {
   TransactionSourceType,
 } from '@rental-admin/shared';
 
-import type { TransactionClient } from '../config/prisma';
+import { prisma, type TransactionClient } from '../config/prisma';
 import { financeWrite } from '../utils/finance-write';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { findSupplierIdByName } from './supplier.service';
@@ -50,6 +50,62 @@ const postedFields = (
   return { amount, paymentMethod };
 };
 
+/** Operational rows a supplier invoice can stand for (CompanyExpense.operationalSource*). */
+export type InvoiceCoverableSourceType = 'FUEL_LOG' | 'MAINTENANCE';
+
+const isInvoiceCoverable = (
+  sourceType: OperationalSourceType,
+): sourceType is InvoiceCoverableSourceType =>
+  sourceType === 'FUEL_LOG' || sourceType === 'MAINTENANCE';
+
+export const invoiceCoveredKey = (sourceType: string, sourceId: string): string =>
+  `${sourceType}:${sourceId}`;
+
+/**
+ * Fuel and maintenance rows a supplier invoice was linked to. The invoice is the expense; the
+ * operational row only says which vehicle it was for, so it must not be counted or posted again.
+ */
+export const loadInvoiceCoveredSources = async (
+  client: Pick<TransactionClient, 'companyExpense'> = prisma,
+): Promise<Set<string>> => {
+  const rows = await client.companyExpense.findMany({
+    where: { operationalSourceType: { not: null }, operationalSourceId: { not: null } },
+    select: { operationalSourceType: true, operationalSourceId: true },
+  });
+  return new Set(
+    rows.flatMap((row) =>
+      row.operationalSourceType && row.operationalSourceId
+        ? [invoiceCoveredKey(row.operationalSourceType, row.operationalSourceId)]
+        : [],
+    ),
+  );
+};
+
+const isCoveredBySupplierInvoice = async (
+  tx: TransactionClient,
+  sourceType: OperationalSourceType,
+  sourceId: string,
+): Promise<boolean> => {
+  if (!isInvoiceCoverable(sourceType)) return false;
+  const invoice = await tx.companyExpense.findFirst({
+    where: { operationalSourceType: sourceType, operationalSourceId: sourceId },
+    select: { id: true },
+  });
+  return Boolean(invoice);
+};
+
+/** Drop the invoice link when its fuel or maintenance row is deleted (no FK holds it). */
+export const unlinkSupplierInvoiceSource = async (
+  tx: TransactionClient,
+  sourceType: InvoiceCoverableSourceType,
+  sourceId: string,
+): Promise<void> => {
+  await tx.companyExpense.updateMany({
+    where: { operationalSourceType: sourceType, operationalSourceId: sourceId },
+    data: { operationalSourceType: null, operationalSourceId: null },
+  });
+};
+
 const applyOperationalPosting = async (
   tx: TransactionClient,
   type: 'INCOME' | 'EXPENSE',
@@ -59,7 +115,9 @@ const applyOperationalPosting = async (
     where: { sourceType: input.sourceType, sourceId: input.sourceId },
     select: { id: true, status: true },
   });
-  const posted = postedFields(input.amount, input.paymentMethod);
+  const posted = (await isCoveredBySupplierInvoice(tx, input.sourceType, input.sourceId))
+    ? null
+    : postedFields(input.amount, input.paymentMethod);
 
   if (!posted) {
     if (existing && existing.status !== 'SETTLED') {

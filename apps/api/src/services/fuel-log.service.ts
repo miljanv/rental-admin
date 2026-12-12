@@ -23,7 +23,11 @@ import { badRequest, notFound } from '../utils/app-error';
 import { toFuelLogDto, type FuelLogRecord } from '../utils/fuel-log-mapper';
 import { logger } from '../utils/logger';
 import { findSupplierIdByName, listSupplierNames } from './supplier.service';
-import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
+import {
+  deleteOperationalPosting,
+  postOperationalExpense,
+  unlinkSupplierInvoiceSource,
+} from './finance-posting.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -358,6 +362,7 @@ export const deleteFuelLog = async (fuelLogId: string): Promise<DeleteFuelLogRes
 
   await financeWrite(async (tx) => {
     await deleteOperationalPosting('FUEL_LOG', fuelLogId, undefined, tx);
+    await unlinkSupplierInvoiceSource(tx, 'FUEL_LOG', fuelLogId);
     await tx.fuelLog.delete({ where: { id: fuelLogId } });
   });
   logger.info('Fuel log deleted', { vehicleId: existing.vehicleId, fuelLogId });
