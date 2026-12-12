@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   prisma: {
     companyExpense: { findMany: vi.fn(), findFirst: vi.fn() },
-    supplier: { findFirst: vi.fn(), findUnique: vi.fn() },
+    supplier: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   },
   client: {
     listPurchaseInvoices: vi.fn(),
@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   createCompanyExpense: vi.fn(),
   createSupplier: vi.fn(),
   findSupplierIdByName: vi.fn(),
+  findSupplierByBankAccount: vi.fn(),
+  rememberSupplierBankAccount: vi.fn(),
   recordAuditEvent: vi.fn(),
 }));
 
@@ -27,6 +29,8 @@ vi.mock('./company-expense.service', () => ({ createCompanyExpense: mocks.create
 vi.mock('./supplier.service', () => ({
   createSupplier: mocks.createSupplier,
   findSupplierIdByName: mocks.findSupplierIdByName,
+  findSupplierByBankAccount: mocks.findSupplierByBankAccount,
+  rememberSupplierBankAccount: mocks.rememberSupplierBankAccount,
 }));
 vi.mock('../utils/sef-purchase-xml', async (importOriginal) => ({
   ...(await importOriginal<typeof SefPurchaseXmlModule>()),
@@ -79,6 +83,10 @@ const document = {
     registrationName: 'OMV Srbija doo Beograd',
     taxId: '101987198',
     registrationNumber: '17321480',
+    bankAccount: '265-1100310000491-31',
+    street: 'Omladinskih brigada 90a',
+    city: 'Novi Beograd',
+    email: 'fakture@omv.rs',
   },
   netAmount: 1000,
   vatAmount: 200,
@@ -101,6 +109,7 @@ beforeEach(() => {
   mocks.prisma.companyExpense.findFirst.mockResolvedValue(null);
   mocks.prisma.supplier.findFirst.mockResolvedValue(null);
   mocks.findSupplierIdByName.mockResolvedValue(null);
+  mocks.findSupplierByBankAccount.mockResolvedValue(null);
   mocks.client.getPurchaseInvoiceXml.mockResolvedValue('<xml/>');
   mocks.client.getPurchaseInvoice.mockResolvedValue({ status: 'Seen', comment: null });
   mocks.parse.mockReturnValue(document);
@@ -195,9 +204,43 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
         name: 'OMV Srbija doo Beograd',
         pib: '101987198',
         registrationNumber: '17321480',
+        address: 'Omladinskih brigada 90a',
+        city: 'Novi Beograd',
+        email: 'fakture@omv.rs',
       }),
     );
     expect(mocks.createCompanyExpense.mock.calls[0]![0].supplier).toBe('OMV Srbija doo Beograd');
+    expect(mocks.rememberSupplierBankAccount).toHaveBeenCalledWith(
+      'sup-new',
+      '265-1100310000491-31',
+    );
+  });
+
+  it('fills only the empty address, city and e-mail of a known supplier', async () => {
+    mocks.prisma.supplier.findFirst.mockResolvedValue({ id: 'sup-1', name: 'OMV' });
+    mocks.prisma.supplier.findUnique.mockResolvedValue({
+      address: 'Ulica koju je kancelarija upisala 5',
+      city: null,
+      email: null,
+    });
+    mocks.prisma.supplier.update.mockResolvedValue({});
+
+    await createExpenseFromSefPurchaseInvoice('5752011', classification);
+
+    expect(mocks.prisma.supplier.update).toHaveBeenCalledWith({
+      where: { id: 'sup-1' },
+      data: { city: 'Novi Beograd', email: 'fakture@omv.rs' },
+    });
+  });
+
+  it('finds the supplier by the account it is paid to and does not save that account again', async () => {
+    mocks.findSupplierByBankAccount.mockResolvedValue({ id: 'sup-7', name: 'OMV Srbija' });
+
+    await createExpenseFromSefPurchaseInvoice('5752011', classification);
+
+    expect(mocks.createSupplier).not.toHaveBeenCalled();
+    expect(mocks.createCompanyExpense.mock.calls[0]![0].supplier).toBe('OMV Srbija');
+    expect(mocks.rememberSupplierBankAccount).not.toHaveBeenCalled();
   });
 
   it('refuses an invoice already booked, and a credit note', async () => {

@@ -332,6 +332,13 @@ export interface SefPurchaseInvoiceExpenseDraftDto {
   /** The supplier as it will be saved: an existing one matched by PIB, or a new one. */
   supplierName: string;
   supplierExists: boolean;
+  /**
+   * The account the invoice asks to be paid to, saved on the supplier when it is not on any
+   * supplier yet. Null when the invoice has none.
+   */
+  supplierBankAccount: string | null;
+  /** The account is already on this supplier (or on another one, then it is left alone). */
+  supplierBankAccountKnown: boolean;
   issuedAt: string;
   supplyDate: string;
   description: string;

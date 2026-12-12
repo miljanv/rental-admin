@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { OpeningBalancePanel } from '@/features/transactions/components/opening-balance-panel';
+import { BankAccountsLine } from '@/components/common/bank-accounts-line';
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
@@ -100,6 +101,12 @@ export function SupplierLedgerContent({ supplierId }: { supplierId: string }) {
           <p className="text-muted-foreground text-sm">
             {[supplier.address, supplier.city].filter(Boolean).join(', ') || 'Bez adrese'}
           </p>
+          <div className="mt-1">
+            <BankAccountsLine
+              accounts={supplier.bankAccounts}
+              emptyHint="nije upisan (dodaje se kroz Izmeni)"
+            />
+          </div>
         </div>
         <Button variant="outline" asChild>
           <Link href={`/suppliers/${supplier.id}/edit`}>

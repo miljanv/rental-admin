@@ -122,9 +122,18 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                   <dd className="font-medium">{draft.data.supplierName}</dd>
                   {draft.data.supplierExists ? null : (
                     <dd className="text-muted-foreground text-xs">
-                      Novi dobavljač: biće dodat u šifarnik sa PIB-om i matičnim brojem.
+                      Novi dobavljač: biće dodat u šifarnik sa podacima sa računa (PIB, matični
+                      broj, adresa, e-mejl).
                     </dd>
                   )}
+                  {draft.data.supplierBankAccount ? (
+                    <dd className="text-muted-foreground text-xs">
+                      Tekući račun {draft.data.supplierBankAccount}
+                      {draft.data.supplierBankAccountKnown
+                        ? ' (već upisan)'
+                        : ': biće upisan kod dobavljača.'}
+                    </dd>
+                  ) : null}
                 </div>
                 <div>
                   <dt className="text-muted-foreground text-xs">Broj računa</dt>

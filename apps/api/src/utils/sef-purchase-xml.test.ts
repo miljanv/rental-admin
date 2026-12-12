@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSefPurchaseDocument } from './sef-purchase-xml';
+import { parseSefPurchaseDocument, toSupplierBankAccount } from './sef-purchase-xml';
 
 /** Shaped after the envelope demo SEF returned for a fuel invoice (2026-12-11), cut down. */
 const envelope = (body: string, pdf = 'JVBERi0x\n  LjQK') => `<?xml version="1.0" encoding="utf-8"?>
@@ -34,17 +34,23 @@ const invoice = `
         <cac:Party>
           <cbc:EndpointID schemeID="9948">101987198</cbc:EndpointID>
           <cac:PartyName><cbc:Name>OMV Srbija doo Beograd</cbc:Name></cac:PartyName>
-          <cac:PostalAddress><cbc:ID schemeID="GLN">101987198</cbc:ID><cbc:CityName>Novi Beograd</cbc:CityName></cac:PostalAddress>
+          <cac:PostalAddress><cbc:ID schemeID="GLN">101987198</cbc:ID><cbc:StreetName>Omladinskih brigada 90a</cbc:StreetName><cbc:CityName>Novi Beograd</cbc:CityName></cac:PostalAddress>
           <cac:PartyLegalEntity>
             <cbc:RegistrationName>OMV Srbija doo Beograd &amp; Co</cbc:RegistrationName>
             <cbc:CompanyID>17321480</cbc:CompanyID>
           </cac:PartyLegalEntity>
+          <cac:Contact><cbc:ElectronicMail>fakture@omv.rs</cbc:ElectronicMail></cac:Contact>
         </cac:Party>
       </cac:AccountingSupplierParty>
       <cac:AccountingCustomerParty>
         <cac:Party><cac:PartyName><cbc:Name>RENTAL TRAVEL DOO NOVI SAD</cbc:Name></cac:PartyName></cac:Party>
       </cac:AccountingCustomerParty>
       <cac:Delivery><cbc:ActualDeliveryDate>2026-11-30</cbc:ActualDeliveryDate></cac:Delivery>
+      <cac:PaymentMeans>
+        <cbc:PaymentMeansCode>30</cbc:PaymentMeansCode>
+        <cbc:PaymentID>8916420086</cbc:PaymentID>
+        <cac:PayeeFinancialAccount><cbc:ID>265110031000049131</cbc:ID></cac:PayeeFinancialAccount>
+      </cac:PaymentMeans>
       <cac:LegalMonetaryTotal>
         <cbc:LineExtensionAmount currencyID="RSD">3514603.97</cbc:LineExtensionAmount>
         <cbc:TaxExclusiveAmount currencyID="RSD">3514603.97</cbc:TaxExclusiveAmount>
@@ -73,6 +79,10 @@ describe('parseSefPurchaseDocument', () => {
         registrationName: 'OMV Srbija doo Beograd & Co',
         taxId: '101987198',
         registrationNumber: '17321480',
+        bankAccount: '265-1100310000491-31',
+        street: 'Omladinskih brigada 90a',
+        city: 'Novi Beograd',
+        email: 'fakture@omv.rs',
       },
       netAmount: 3514603.97,
       vatAmount: 702920.75,
@@ -99,5 +109,15 @@ describe('parseSefPurchaseDocument', () => {
   it('copes with a missing PDF and with text that is not an invoice', () => {
     expect(parseSefPurchaseDocument(envelope(invoice, ''))?.pdfBase64).toBeNull();
     expect(parseSefPurchaseDocument('{"Message":"Not found"}')).toBeNull();
+  });
+});
+
+describe('toSupplierBankAccount', () => {
+  it('writes SEF bare digits with dashes, keeps an IBAN and drops anything else', () => {
+    expect(toSupplierBankAccount('265110031000049131')).toBe('265-1100310000491-31');
+    expect(toSupplierBankAccount('160-0000000123456-78')).toBe('160-0000000123456-78');
+    expect(toSupplierBankAccount('AT61 1904 3002 3457 3201')).toBe('AT611904300234573201');
+    expect(toSupplierBankAccount('ne znam')).toBeNull();
+    expect(toSupplierBankAccount(null)).toBeNull();
   });
 });

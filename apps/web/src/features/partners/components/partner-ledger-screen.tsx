@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { OpeningBalancePanel } from '@/features/transactions/components/opening-balance-panel';
+import { BankAccountsLine } from '@/components/common/bank-accounts-line';
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
 import { PageHeader } from '@/components/common/page-header';
@@ -107,6 +108,11 @@ export function PartnerLedgerContent({ partnerId, embedded = false }: PartnerLed
           }
         />
       )}
+
+      <BankAccountsLine
+        accounts={partner.bankAccounts}
+        emptyHint="nije upisan (dodaje se kroz Izmeni)"
+      />
 
       <OpeningBalancePanel party={{ partyType: 'PARTNER', partyId: partnerId }} />
 

@@ -1,3 +1,9 @@
+import {
+  isBankAccountNumber,
+  normalizeBankAccount,
+  normalizeBankAccountInput,
+} from '@rental-admin/shared';
+
 import { roundMoney } from './sef-ubl';
 
 /**
@@ -26,6 +32,13 @@ export interface SefPurchaseDocument {
     registrationName: string;
     taxId: string | null;
     registrationNumber: string | null;
+    /** Account the invoice asks to be paid to (PaymentMeans), as 265-1100310000491-31. */
+    bankAccount: string | null;
+    /** Street and number, as the supplier wrote it. */
+    street: string | null;
+    city: string | null;
+    /** The supplier's contact e-mail, only when it is a valid address. */
+    email: string | null;
   };
   netAmount: number;
   vatAmount: number;
@@ -71,6 +84,22 @@ const amount = (xml: string, tag: string): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+/**
+ * A payee account from UBL as the app stores it: SEF sends domestic accounts as 18 bare digits,
+ * kept here as bank-account-control with dashes. Anything that is not an account number is null.
+ */
+export const toSupplierBankAccount = (value: string | null): string | null => {
+  const compact = value ? normalizeBankAccountInput(value) : '';
+
+  if (/^\d{18}$/.test(compact)) {
+    return normalizeBankAccount(compact);
+  }
+
+  return compact && isBankAccountNumber(compact) ? compact : null;
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const parseSefPurchaseDocument = (envelope: string): SefPurchaseDocument | null => {
   const bodyStart = envelope.search(/<(?:[\w-]+:)?(?:Invoice|CreditNote)[\s>]/);
 
@@ -99,6 +128,8 @@ export const parseSefPurchaseDocument = (envelope: string): SefPurchaseDocument 
   const pdf = /<env:DocumentPdf(?:\s[^>]*)?>([^<]+)<\/env:DocumentPdf>/.exec(envelope)?.[1];
   const name = first(section(supplierParty, 'cac:PartyName'), 'cbc:Name');
   const registrationName = first(legalEntity, 'cbc:RegistrationName');
+  const postalAddress = section(supplierParty, 'cac:PostalAddress');
+  const email = first(section(supplierParty, 'cac:Contact'), 'cbc:ElectronicMail');
 
   return {
     pdfBase64: pdf ? pdf.replace(/\s+/g, '') : null,
@@ -116,6 +147,12 @@ export const parseSefPurchaseDocument = (envelope: string): SefPurchaseDocument 
       registrationName: registrationName ?? name ?? '',
       taxId: first(supplierParty, 'cbc:EndpointID'),
       registrationNumber: first(legalEntity, 'cbc:CompanyID'),
+      bankAccount: toSupplierBankAccount(
+        first(section(section(body, 'cac:PaymentMeans'), 'cac:PayeeFinancialAccount'), 'cbc:ID'),
+      ),
+      street: first(postalAddress, 'cbc:StreetName'),
+      city: first(postalAddress, 'cbc:CityName'),
+      email: email && EMAIL.test(email) ? email : null,
     },
     netAmount: roundMoney(net),
     vatAmount: roundMoney(gross - net),

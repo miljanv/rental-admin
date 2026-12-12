@@ -29,7 +29,12 @@ import {
   type SefPurchaseInvoiceOverview,
 } from './sef-client';
 import { loadSefCredentials } from './sef.service';
-import { createSupplier, findSupplierIdByName } from './supplier.service';
+import {
+  createSupplier,
+  findSupplierByBankAccount,
+  findSupplierIdByName,
+  rememberSupplierBankAccount,
+} from './supplier.service';
 
 /**
  * Incoming (purchase) invoices the firm receives on SEF. They are read from SEF each time, not
@@ -214,7 +219,58 @@ export const answerSefPurchaseInvoice = async (
 
 const SUPPLIER_NAME_MAX = 120;
 
-/** The supplier the expense goes to: matched by PIB, then by name; null means a new one. */
+interface SupplierContact {
+  address: string | null;
+  city: string | null;
+  email: string | null;
+}
+
+/** Address, city and e-mail from the invoice, cut to what the supplier register holds. */
+const supplierContact = (document: SefPurchaseDocument): SupplierContact => ({
+  address: document.supplier.street?.slice(0, 200) ?? null,
+  city: document.supplier.city?.slice(0, 120) ?? null,
+  email:
+    document.supplier.email && document.supplier.email.length <= 160
+      ? document.supplier.email
+      : null,
+});
+
+/**
+ * Fills the address, city and e-mail of a known supplier from the invoice, only where they are
+ * still empty: what the office typed is never overwritten. A failure only loses the hint.
+ */
+const fillSupplierBlanks = async (supplierId: string, contact: SupplierContact): Promise<void> => {
+  const current = await prisma.supplier.findUnique({
+    where: { id: supplierId },
+    select: { address: true, city: true, email: true },
+  });
+
+  if (!current) {
+    return;
+  }
+
+  const data = {
+    ...(!current.address && contact.address ? { address: contact.address } : {}),
+    ...(!current.city && contact.city ? { city: contact.city } : {}),
+    ...(!current.email && contact.email ? { email: contact.email } : {}),
+  };
+
+  if (Object.keys(data).length === 0) {
+    return;
+  }
+
+  await prisma.supplier.update({ where: { id: supplierId }, data }).catch((error: unknown) => {
+    logger.warn('Filling supplier details from SEF failed', {
+      supplierId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+};
+
+/**
+ * The supplier the expense goes to: matched by PIB, then by the account the invoice is paid to,
+ * then by name; null means a new one.
+ */
 const findSupplier = async (
   document: SefPurchaseDocument,
 ): Promise<{ id: string; name: string } | null> => {
@@ -227,6 +283,12 @@ const findSupplier = async (
     if (byTaxId) {
       return byTaxId;
     }
+  }
+
+  const byAccount = await findSupplierByBankAccount(document.supplier.bankAccount);
+
+  if (byAccount) {
+    return byAccount;
   }
 
   const id = await findSupplierIdByName(document.supplier.name);
@@ -297,12 +359,15 @@ export const getSefPurchaseInvoiceExpenseDraft = async (
   const document = await loadBookableDocument(invoiceId);
   const supplier = await findSupplier(document);
   const issuedAt = document.issueDate ?? '';
+  const accountOwner = await findSupplierByBankAccount(document.supplier.bankAccount);
 
   return {
     invoiceId,
     invoiceNumber: document.documentNumber,
     supplierName: supplier?.name ?? document.supplier.name.slice(0, SUPPLIER_NAME_MAX),
     supplierExists: supplier !== null,
+    supplierBankAccount: document.supplier.bankAccount,
+    supplierBankAccountKnown: accountOwner !== null,
     issuedAt,
     supplyDate: document.supplyDate ?? issuedAt,
     description: describe(document),
@@ -330,12 +395,13 @@ export const createExpenseFromSefPurchaseInvoice = async (
   const document = await loadBookableDocument(invoiceId);
   const issuedAt = document.issueDate ?? '';
 
+  const contact = supplierContact(document);
   let supplier = await findSupplier(document);
 
   if (!supplier) {
     const created = await createSupplier({
       name: document.supplier.name.slice(0, SUPPLIER_NAME_MAX),
-      email: null,
+      email: contact.email,
       phone: null,
       pib:
         document.supplier.taxId && /^\d{9}$/.test(document.supplier.taxId)
@@ -345,13 +411,23 @@ export const createExpenseFromSefPurchaseInvoice = async (
         document.supplier.registrationNumber && /^\d{8}$/.test(document.supplier.registrationNumber)
           ? document.supplier.registrationNumber
           : null,
-      address: null,
-      city: null,
+      address: contact.address,
+      city: contact.city,
       contactPerson: null,
       note: 'Dodat iz ulaznog računa sa SEF-a.',
       bankAccounts: [],
     });
     supplier = { id: created.id, name: created.name };
+  } else {
+    await fillSupplierBlanks(supplier.id, contact);
+  }
+
+  // The account SEF says to pay to goes on the supplier, unless some supplier already has it.
+  if (
+    document.supplier.bankAccount &&
+    !(await findSupplierByBankAccount(document.supplier.bankAccount))
+  ) {
+    await rememberSupplierBankAccount(supplier.id, document.supplier.bankAccount);
   }
 
   try {
