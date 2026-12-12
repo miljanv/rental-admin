@@ -124,6 +124,15 @@ export function CompanyExpenseForm({
   const amount = useWatch({ control: form.control, name: 'amount' });
   const vatRate = useWatch({ control: form.control, name: 'vatRate' });
   const isVehicleExpense = scope === 'VEHICLE';
+  const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null;
+  const knownMileage = selectedVehicle?.currentMileage ?? null;
+
+  // A new expense opened from a vehicle starts with that vehicle's known odometer.
+  useEffect(() => {
+    if (!isEdit && knownMileage !== null && form.getValues('odometerKm') === null) {
+      form.setValue('odometerKm', knownMileage);
+    }
+  }, [form, isEdit, knownMileage]);
   const splitPreview =
     typeof amount === 'number' && Number.isFinite(amount) && amount > 0
       ? splitCompanyExpenseAmount(amount, vatRate)
@@ -271,6 +280,14 @@ export function CompanyExpenseForm({
                   value={vehicleId}
                   onValueChange={(value) => {
                     form.setValue('vehicleId', value, { shouldValidate: true });
+                    const picked = vehicles.find((vehicle) => vehicle.id === value);
+
+                    // Suggest the odometer we already know; the user corrects it if needed.
+                    if (picked) {
+                      form.setValue('odometerKm', picked.currentMileage, {
+                        shouldValidate: form.formState.isSubmitted,
+                      });
+                    }
                   }}
                   disabled={isPending || vehiclesQuery.isPending}
                 >
@@ -354,7 +371,7 @@ export function CompanyExpenseForm({
             />
 
             {isVehicleExpense ? (
-              <Field id="odometerKm" label="Km" error={errors.odometerKm?.message}>
+              <Field id="odometerKm" label="Kilometraža vozila" error={errors.odometerKm?.message}>
                 <Input
                   id="odometerKm"
                   type="number"
@@ -363,6 +380,11 @@ export function CompanyExpenseForm({
                   aria-invalid={Boolean(errors.odometerKm)}
                   {...form.register('odometerKm', { valueAsNumber: true })}
                 />
+                {knownMileage !== null && !errors.odometerKm ? (
+                  <p className="text-muted-foreground text-xs">
+                    Trenutno stanje iz evidencije: {knownMileage.toLocaleString('sr-RS')} km
+                  </p>
+                ) : null}
               </Field>
             ) : null}
           </div>

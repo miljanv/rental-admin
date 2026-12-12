@@ -4,18 +4,24 @@ import {
   COMPANY_PROFILE_FIELD_LABELS,
   isSefInvoiceActive,
   missingCompanyProfileFields,
+  partnerDisplayName,
   SEF_INVOICE_CANCELLABLE_STATUSES,
   SEF_INVOICE_STATUSES,
+  SEF_SALES_INVOICE_FILTER_STATUSES,
   SEF_INVOICE_STORNO_STATUSES,
   type SefInvoiceDto,
   type SefInvoicePreviewDto,
   type SefInvoiceReferences,
   type SefInvoiceStatus,
+  type PaginationMeta,
   type SefInvoiceTargetType,
+  type SefSalesInvoiceListItemDto,
+  type SefSalesInvoiceListQuery,
   type TripSefStateDto,
 } from '@rental-admin/shared';
 
 import { prisma } from '../config/prisma';
+import { buildPaginationMeta } from '../utils/api-response';
 import { badRequest, conflict, notFound, sefError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { toSefInvoiceDto, type SefInvoiceRecord } from '../utils/sef-invoice-mapper';
@@ -28,6 +34,7 @@ import {
   cancelSalesInvoice,
   checkSefCompany,
   getSalesInvoice,
+  listSalesInvoiceChanges,
   SefApiError,
   stornoSalesInvoice,
   uploadSalesInvoiceUbl,
@@ -414,6 +421,175 @@ export const getTripSefState = async (tripId: string): Promise<TripSefStateDto> 
   };
 };
 
+type SefInvoiceListRow = SefInvoiceRecord & { partnerId: string | null };
+
+/** Which rows a newer attempt (same trip or series month) replaced. */
+const findSupersededIds = async (rows: SefInvoiceListRow[]): Promise<Set<string>> => {
+  if (rows.length === 0) {
+    return new Set();
+  }
+
+  const newer = await prisma.sefInvoice.findMany({
+    where: { targetId: { in: [...new Set(rows.map((row) => row.targetId))] } },
+    select: { targetType: true, targetId: true, createdAt: true },
+  });
+
+  return new Set(
+    rows
+      .filter((row) =>
+        newer.some(
+          (other) =>
+            other.targetType === row.targetType &&
+            other.targetId === row.targetId &&
+            other.createdAt > row.createdAt,
+        ),
+      )
+      .map((row) => row.id),
+  );
+};
+
+/** Buyer and the trip to open for each row: one query for trips, one for partners. */
+const describeTargets = async (
+  rows: SefInvoiceListRow[],
+): Promise<
+  Map<
+    string,
+    { buyerName: string | null; tripId: string | null; reference: string | null; count: number }
+  >
+> => {
+  const tripIds = rows.filter((row) => row.targetType === 'TRIP').map((row) => row.targetId);
+  const groupIds = rows
+    .filter((row) => row.targetType === 'TRIP_SERIES_MONTH')
+    .map((row) => row.targetId);
+  const trips =
+    tripIds.length + groupIds.length === 0
+      ? []
+      : await prisma.trip.findMany({
+          where: {
+            OR: [
+              ...(tripIds.length > 0 ? [{ id: { in: tripIds } }] : []),
+              ...(groupIds.length > 0 ? [{ invoiceGroupId: { in: groupIds } }] : []),
+            ],
+          },
+          select: {
+            id: true,
+            invoiceGroupId: true,
+            referenceNumber: true,
+            clientName: true,
+            partnerId: true,
+          },
+          orderBy: { departureDate: 'asc' },
+        });
+  const partnerIds = [
+    ...new Set(
+      [...rows.map((row) => row.partnerId), ...trips.map((trip) => trip.partnerId)].filter(
+        (id): id is string => id !== null,
+      ),
+    ),
+  ];
+  const partners =
+    partnerIds.length === 0
+      ? []
+      : await prisma.partner.findMany({
+          where: { id: { in: partnerIds } },
+          select: { id: true, type: true, companyName: true, firstName: true, lastName: true },
+        });
+  const partnerName = (id: string | null): string | null => {
+    const partner = partners.find((item) => item.id === id);
+
+    return partner ? partnerDisplayName(partner) || null : null;
+  };
+
+  return new Map(
+    rows.map((row) => {
+      const covered = trips.filter((trip) =>
+        row.targetType === 'TRIP' ? trip.id === row.targetId : trip.invoiceGroupId === row.targetId,
+      );
+      const first = covered[0] ?? null;
+
+      return [
+        row.id,
+        {
+          buyerName:
+            partnerName(row.partnerId) ??
+            partnerName(first?.partnerId ?? null) ??
+            first?.clientName ??
+            null,
+          tripId: first?.id ?? null,
+          reference: first?.referenceNumber ?? null,
+          count: covered.length,
+        },
+      ];
+    }),
+  );
+};
+
+/**
+ * "Izlazni računi": every invoice the firm sent to SEF, newest first, read from our own records
+ * (statuses are refreshed on the trip and by the list's refresh button, not on every page view).
+ */
+export const listSefSalesInvoices = async (
+  query: SefSalesInvoiceListQuery,
+): Promise<{ invoices: SefSalesInvoiceListItemDto[]; pagination: PaginationMeta }> => {
+  const where = {
+    ...(query.filter === 'ALL'
+      ? {}
+      : { status: { in: [...SEF_SALES_INVOICE_FILTER_STATUSES[query.filter]] } }),
+    ...(query.search
+      ? { invoiceNumber: { contains: query.search, mode: 'insensitive' as const } }
+      : {}),
+  };
+  const select = { omit: { ublXml: true }, include: sefInvoiceInclude } as const;
+  let rows: SefInvoiceListRow[];
+  let total: number;
+  let superseded: Set<string>;
+
+  if (query.filter === 'ATTENTION') {
+    // Few rows by nature; drop failures already sent again, then page in memory.
+    const candidates = await prisma.sefInvoice.findMany({
+      where,
+      ...select,
+      orderBy: { createdAt: 'desc' },
+    });
+    const replaced = await findSupersededIds(candidates);
+    const open = candidates.filter((row) => !replaced.has(row.id));
+
+    total = open.length;
+    rows = open.slice((query.page - 1) * query.limit, query.page * query.limit);
+    superseded = new Set();
+  } else {
+    [rows, total] = await Promise.all([
+      prisma.sefInvoice.findMany({
+        where,
+        ...select,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      prisma.sefInvoice.count({ where }),
+    ]);
+    superseded = await findSupersededIds(rows);
+  }
+
+  const targets = await describeTargets(rows);
+
+  return {
+    invoices: rows.map((row) => {
+      const target = targets.get(row.id);
+
+      return {
+        ...toSefInvoiceDto(row),
+        buyerName: target?.buyerName ?? null,
+        tripId: target?.tripId ?? null,
+        tripReferenceNumber: target?.reference ?? null,
+        tripCount: target?.count ?? 0,
+        superseded: superseded.has(row.id),
+      };
+    }),
+    pagination: buildPaginationMeta({ page: query.page, limit: query.limit, total }),
+  };
+};
+
 export const previewTripSefInvoice = async (tripId: string): Promise<SefInvoicePreviewDto> => {
   const prepared = await prepareDraft(tripId, 'PREVIEW', null);
   const { draft, target, configuration, retryable, closedAttempts } = prepared;
@@ -482,10 +658,40 @@ const errorAfterUpload = (error: unknown): { status: SefInvoiceStatus; message: 
 };
 
 /**
+ * Invoices being sent right now, per firm and trip / series month. A second send of the same
+ * invoice (two users, a double request) waits its turn instead of racing the first one into a
+ * second row. The API runs as one process, so memory is enough.
+ */
+const sendsInFlight = new Set<string>();
+
+/**
  * Sends the trip's invoice (or its series month) to SEF. The row is written before the call, so
  * an answer lost on the way still leaves a PENDING row whose `requestId` the next try reuses.
  */
 export const sendTripSefInvoice = async (
+  tripId: string,
+  references: SefInvoiceReferences,
+): Promise<SefInvoiceDto> => {
+  const trip = await prisma.trip.findUnique({
+    where: { id: tripId },
+    select: { invoiceGroupId: true },
+  });
+  const key = `${requireOrganizationId()}:${trip?.invoiceGroupId ?? tripId}`;
+
+  if (sendsInFlight.has(key)) {
+    throw conflict('Račun se upravo šalje na SEF. Sačekajte trenutak i osvežite status.');
+  }
+
+  sendsInFlight.add(key);
+
+  try {
+    return await sendTargetSefInvoice(tripId, references);
+  } finally {
+    sendsInFlight.delete(key);
+  }
+};
+
+const sendTargetSefInvoice = async (
   tripId: string,
   references: SefInvoiceReferences,
 ): Promise<SefInvoiceDto> => {
@@ -698,6 +904,153 @@ export const refreshSefInvoiceStatus = async (id: string): Promise<SefInvoiceDto
   }
 
   return toSefInvoiceDto(saved);
+};
+
+/** At most this many invoices are asked about per pass; SEF answers each in well under a second. */
+const REFRESH_OPEN_LIMIT = 50;
+
+interface SyncableInvoice {
+  id: string;
+  status: SefInvoiceStatus;
+  sefSalesInvoiceId: string | null;
+}
+
+/**
+ * Reads one invoice's current status from SEF and saves it. Returns whether it changed; a SEF
+ * failure is logged and reported as "unchecked" so the caller can go on with the others.
+ */
+const syncLiveStatus = async (
+  connection: SefConnection,
+  invoice: SyncableInvoice,
+  source: 'refresh' | 'sync',
+): Promise<'changed' | 'same' | 'unchecked'> => {
+  try {
+    const state = await getSalesInvoice(connection, invoice.sefSalesInvoiceId ?? '');
+    const status = toSefInvoiceStatus(state.status) ?? invoice.status;
+
+    await prisma.sefInvoice.update({
+      where: { id: invoice.id },
+      data: {
+        status,
+        statusCheckedAt: new Date(),
+        lastError: status === 'REJECTED' || status === 'MISTAKE' ? state.comment : null,
+      },
+    });
+
+    if (status === invoice.status) {
+      return 'same';
+    }
+
+    logger.info('SEF invoice status changed', {
+      sefInvoiceId: invoice.id,
+      from: invoice.status,
+      to: status,
+      source,
+    });
+    return 'changed';
+  } catch (error) {
+    logger.warn('SEF invoice status refresh failed', {
+      sefInvoiceId: invoice.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return 'unchecked';
+  }
+};
+
+/**
+ * "Osveži statuse" and the background sync: asks SEF about every invoice still waiting on SEF or
+ * the buyer, least recently checked first. One invoice failing to answer does not stop the others.
+ */
+export const refreshOpenSefInvoices = async (): Promise<{ checked: number; changed: number }> => {
+  const configuration = await loadSefConfiguration();
+  const connection = requireConnection(configuration);
+  const open = await prisma.sefInvoice.findMany({
+    where: {
+      environment: configuration.environment,
+      sefSalesInvoiceId: { not: null },
+      status: { in: [...SEF_SALES_INVOICE_FILTER_STATUSES.WAITING, 'UNKNOWN'] },
+    },
+    select: { id: true, status: true, sefSalesInvoiceId: true },
+    orderBy: { statusCheckedAt: { sort: 'asc', nulls: 'first' } },
+    take: REFRESH_OPEN_LIMIT,
+  });
+  let checked = 0;
+  let changed = 0;
+
+  for (const invoice of open) {
+    const result = await syncLiveStatus(connection, invoice, 'refresh');
+
+    checked += result === 'unchecked' ? 0 : 1;
+    changed += result === 'changed' ? 1 : 0;
+  }
+
+  return { checked, changed };
+};
+
+/**
+ * SEF's change log can be an hour off (it labels local time as UTC), so an invoice checked less
+ * than this long after a logged change is checked again.
+ */
+const CHANGE_LOG_SKEW_MS = 60 * 60 * 1000;
+
+/**
+ * Background sync, part two: SEF's change log of the last two finished days (it serves nothing
+ * newer than yesterday) says which invoices changed, e.g. an accepted invoice stornoed in the SEF
+ * portal. The log is only a hint: each such invoice is read live from SEF, so an older logged
+ * status never overwrites a newer one. Firms without a usable key are skipped.
+ */
+export const syncSefInvoiceStatusChanges = async (
+  now: Date = new Date(),
+): Promise<{ changed: number }> => {
+  const configuration = await loadSefConfiguration();
+  const connection = toConnection(configuration);
+
+  if (!connection) {
+    return { changed: 0 };
+  }
+
+  const dayMs = 24 * 60 * 60 * 1000;
+  const days = [
+    belgradeToday(new Date(now.getTime() - 2 * dayMs)),
+    belgradeToday(new Date(now.getTime() - dayMs)),
+  ];
+  const events = (
+    await Promise.all(days.map((date) => listSalesInvoiceChanges(connection, date)))
+  ).flat();
+  // Latest logged change per invoice; an event without a date counts as "just now".
+  const changedAt = new Map<string, number>();
+
+  for (const event of events) {
+    const at = event.occurredAt?.getTime() ?? now.getTime();
+
+    changedAt.set(event.salesInvoiceId, Math.max(at, changedAt.get(event.salesInvoiceId) ?? 0));
+  }
+
+  if (changedAt.size === 0) {
+    return { changed: 0 };
+  }
+
+  const ours = await prisma.sefInvoice.findMany({
+    where: {
+      environment: configuration.environment,
+      sefSalesInvoiceId: { in: [...changedAt.keys()] },
+    },
+    select: { id: true, status: true, sefSalesInvoiceId: true, statusCheckedAt: true },
+  });
+  let changed = 0;
+
+  for (const invoice of ours) {
+    const at = changedAt.get(invoice.sefSalesInvoiceId ?? '') ?? 0;
+
+    // Already read from SEF well after that change: nothing new to learn.
+    if (invoice.statusCheckedAt && invoice.statusCheckedAt.getTime() > at + CHANGE_LOG_SKEW_MS) {
+      continue;
+    }
+
+    changed += (await syncLiveStatus(connection, invoice, 'sync')) === 'changed' ? 1 : 0;
+  }
+
+  return { changed };
 };
 
 export const cancelSefInvoice = async (id: string, comment: string): Promise<SefInvoiceDto> => {

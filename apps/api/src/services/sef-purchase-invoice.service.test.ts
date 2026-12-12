@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   client: {
     listPurchaseInvoices: vi.fn(),
     getPurchaseInvoiceXml: vi.fn(),
+    getPurchaseInvoice: vi.fn(),
     answerPurchaseInvoice: vi.fn(),
   },
   parse: vi.fn(),
@@ -101,6 +102,7 @@ beforeEach(() => {
   mocks.prisma.supplier.findFirst.mockResolvedValue(null);
   mocks.findSupplierIdByName.mockResolvedValue(null);
   mocks.client.getPurchaseInvoiceXml.mockResolvedValue('<xml/>');
+  mocks.client.getPurchaseInvoice.mockResolvedValue({ status: 'Seen', comment: null });
   mocks.parse.mockReturnValue(document);
   mocks.createCompanyExpense.mockImplementation((input) =>
     Promise.resolve({ id: 'exp-1', ...input }),
@@ -208,6 +210,16 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
     await expect(createExpenseFromSefPurchaseInvoice('5752011', classification)).rejects.toThrow(
       'ručno',
     );
+    expect(mocks.createCompanyExpense).not.toHaveBeenCalled();
+  });
+
+  it('asks SEF for the live status and refuses a rejected invoice', async () => {
+    mocks.client.getPurchaseInvoice.mockResolvedValue({ status: 'Rejected', comment: 'Ne' });
+
+    await expect(createExpenseFromSefPurchaseInvoice('5752011', classification)).rejects.toThrow(
+      'odbijen',
+    );
+    expect(mocks.client.getPurchaseInvoice.mock.calls[0]![1]).toBe('5752011');
     expect(mocks.createCompanyExpense).not.toHaveBeenCalled();
   });
 });

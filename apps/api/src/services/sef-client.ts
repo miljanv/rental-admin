@@ -100,7 +100,28 @@ export const extractSefErrorMessage = (body: string): string | null => {
   }
 };
 
-const statusMessage = (status: number, detail: string | null): string => {
+/**
+ * SEF error codes seen in practice, in words the office understands. Anything else keeps SEF's
+ * own text after "SEF je odbio zahtev:".
+ */
+const SEF_ERROR_TEXT: Record<string, string> = {
+  InvoiceForCancellationNotLongEnoughInSendingStatus:
+    'SEF još isporučuje ovaj račun i dok traje slanje ne dozvoljava otkazivanje. Pokušajte ponovo za nekoliko minuta (osvežite status pre toga).',
+  UBLCompanyWithVATRegistrationCodeIsBudgetUser:
+    'Kupac je javna ustanova: račun mora imati njegov JBKJS. Upišite ga na partneru (Partneri → izmena → JBKJS).',
+  UBLOrderNumberLotNumberOrContractNumberIsRequired:
+    'Kupac je javna ustanova: upišite broj ugovora ili broj narudžbenice.',
+  CompanyWithJBKJSNotFound:
+    'SEF ne prepoznaje JBKJS kupca. Proverite JBKJS na partneru (Partneri → izmena → JBKJS).',
+};
+
+const statusMessage = (status: number, detail: string | null, code: string | null): string => {
+  const known = code ? SEF_ERROR_TEXT[code] : undefined;
+
+  if (known) {
+    return known;
+  }
+
   if (status === 401 || status === 403) {
     return 'SEF je odbio API ključ. Proverite ključ i okruženje u Podešavanja → SEF.';
   }
@@ -168,7 +189,7 @@ const sefRequest = async <T>(
   if (!response.ok) {
     throw new SefApiError(
       response.status,
-      statusMessage(response.status, extractSefErrorMessage(text)),
+      statusMessage(response.status, extractSefErrorMessage(text), extractSefErrorCode(text)),
       text.slice(0, 4000),
     );
   }
@@ -299,6 +320,73 @@ export const getSalesInvoice = async (
     await sefRequest<unknown>(
       connection,
       { method: 'GET', path: 'sales-invoice', query: { invoiceId: salesInvoiceId } },
+      fetchImpl,
+    ),
+  );
+
+export interface SefSalesInvoiceChange {
+  eventId: number;
+  salesInvoiceId: string;
+  status: string;
+  comment: string | null;
+  /** When SEF logged the change; null when it sent no readable date. */
+  occurredAt: Date | null;
+}
+
+/**
+ * POST /api/publicApi/sales-invoice/changes?date=YYYY-MM-DD: every status change of the firm's
+ * outgoing invoices on that day, whoever made it (the buyer, SEF itself, or the SEF portal).
+ */
+export const listSalesInvoiceChanges = async (
+  connection: SefConnection,
+  date: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceChange[]> => {
+  const rows = await sefRequest<unknown>(
+    connection,
+    { method: 'POST', path: 'sales-invoice/changes', query: { date } },
+    fetchImpl,
+  );
+
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+
+  return rows.flatMap((row: unknown): SefSalesInvoiceChange[] => {
+    if (typeof row !== 'object' || row === null) {
+      return [];
+    }
+
+    const record = row as Record<string, unknown>;
+    const { EventId, SalesInvoiceId, NewInvoiceStatus, Comment, Date: logged } = record;
+    const occurredAt = typeof logged === 'string' ? new Date(logged) : null;
+
+    if (typeof SalesInvoiceId !== 'number' || typeof NewInvoiceStatus !== 'string') {
+      return [];
+    }
+
+    return [
+      {
+        eventId: typeof EventId === 'number' ? EventId : 0,
+        salesInvoiceId: String(SalesInvoiceId),
+        status: NewInvoiceStatus,
+        comment: typeof Comment === 'string' && Comment.trim() ? Comment.trim() : null,
+        occurredAt: occurredAt && !Number.isNaN(occurredAt.getTime()) ? occurredAt : null,
+      },
+    ];
+  });
+};
+
+/** GET /api/publicApi/purchase-invoice?invoiceId= — the incoming invoice's current status. */
+export const getPurchaseInvoice = async (
+  connection: SefConnection,
+  invoiceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceState> =>
+  toState(
+    await sefRequest<unknown>(
+      connection,
+      { method: 'GET', path: 'purchase-invoice', query: { invoiceId } },
       fetchImpl,
     ),
   );
@@ -445,7 +533,7 @@ export const fetchSefBudgetUsers = async (
     const text = await response.text().catch(() => '');
     throw new SefApiError(
       response.status,
-      statusMessage(response.status, extractSefErrorMessage(text)),
+      statusMessage(response.status, extractSefErrorMessage(text), extractSefErrorCode(text)),
       text.slice(0, 4000),
     );
   }

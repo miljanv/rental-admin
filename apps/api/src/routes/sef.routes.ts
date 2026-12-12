@@ -6,6 +6,7 @@ import {
   sefPurchaseInvoiceExpenseSchema,
   sefPurchaseInvoiceIdParamsSchema,
   sefPurchaseInvoiceListQuerySchema,
+  sefSalesInvoiceListQuerySchema,
   sefSettingsWriteSchema,
   tripIdParamsSchema,
 } from '@rental-admin/shared';
@@ -47,6 +48,14 @@ sefRouter.post(
   validateRequest({ params: tripIdParamsSchema, body: sefInvoiceSendSchema }),
   asyncHandler(sefController.sendTripSefInvoice),
 );
+
+sefRouter.get(
+  '/invoices',
+  validateRequest({ query: sefSalesInvoiceListQuerySchema }),
+  asyncHandler(sefController.listSefSalesInvoices),
+);
+
+sefRouter.post('/invoices/refresh', asyncHandler(sefController.refreshOpenSefInvoices));
 
 sefRouter.post(
   '/invoices/:id/refresh',

@@ -22,6 +22,7 @@ import { recordAuditEvent } from './audit.service';
 import { createCompanyExpense } from './company-expense.service';
 import {
   answerPurchaseInvoice,
+  getPurchaseInvoice,
   getPurchaseInvoiceXml,
   listPurchaseInvoices,
   SefApiError,
@@ -243,11 +244,11 @@ const describe = (document: SefPurchaseDocument): string => {
   return text.length > 500 ? `${text.slice(0, 497)}…` : text;
 };
 
-const assertBookable = (document: SefPurchaseDocument): void => {
+const assertBookable = (document: SefPurchaseDocument, status: SefPurchaseInvoiceStatus): void => {
   const reason = expenseBlockedReason({
     documentType:
       !document.isCreditNote && document.typeCode === UBL_COMMERCIAL_INVOICE ? 'Invoice' : 'Other',
-    status: 'SEEN',
+    status,
     currency: document.currency,
     grossAmount: document.grossAmount,
   });
@@ -259,6 +260,22 @@ const assertBookable = (document: SefPurchaseDocument): void => {
   if (!document.issueDate) {
     throw badRequest('Na računu nema datuma izdavanja. Unesite ga u troškove ručno.');
   }
+};
+
+/**
+ * The invoice's document, refused when it cannot become an expense. Its status is read live from
+ * SEF: a rejected, cancelled or stornoed invoice is never booked, whatever the screen showed.
+ */
+const loadBookableDocument = async (invoiceId: string): Promise<SefPurchaseDocument> => {
+  const connection = await loadSefCredentials();
+  const [document, state] = await Promise.all([
+    loadDocument(invoiceId),
+    getPurchaseInvoice(connection, invoiceId).catch(toSefFailure),
+  ]);
+
+  assertBookable(document, toSefPurchaseInvoiceStatus(state.status));
+
+  return document;
 };
 
 const assertNotBooked = async (invoiceId: string): Promise<void> => {
@@ -277,8 +294,7 @@ export const getSefPurchaseInvoiceExpenseDraft = async (
   invoiceId: string,
 ): Promise<SefPurchaseInvoiceExpenseDraftDto> => {
   await assertNotBooked(invoiceId);
-  const document = await loadDocument(invoiceId);
-  assertBookable(document);
+  const document = await loadBookableDocument(invoiceId);
   const supplier = await findSupplier(document);
   const issuedAt = document.issueDate ?? '';
 
@@ -311,8 +327,7 @@ export const createExpenseFromSefPurchaseInvoice = async (
   input: SefPurchaseInvoiceExpenseRequest,
 ): Promise<CompanyExpenseDto> => {
   await assertNotBooked(invoiceId);
-  const document = await loadDocument(invoiceId);
-  assertBookable(document);
+  const document = await loadBookableDocument(invoiceId);
   const issuedAt = document.issueDate ?? '';
 
   let supplier = await findSupplier(document);

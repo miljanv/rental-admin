@@ -17,6 +17,7 @@ import {
   type TripInvoiceWriteInput,
   type TripInvoiceWriteRequest,
 } from '@rental-admin/shared';
+import Link from 'next/link';
 import { useEffect } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
@@ -41,6 +42,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { SefLockNotice } from '@/features/sef/components/sef-lock-notice';
+import { useTripSefLock } from '@/features/sef/hooks/use-trip-sef';
 import { useInvoiceTrip } from '@/features/trips/hooks/use-invoice-trip';
 import { useTrips } from '@/features/trips/hooks/use-trips';
 import { formatEuro, formatMoney, formatMonthYear, localTodayIso } from '@/lib/format';
@@ -126,6 +129,7 @@ const invoiceFormValues = (trip: TripDto | null): TripInvoiceWriteInput => ({
 
 export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) {
   const invoiceMutation = useInvoiceTrip(trip?.id ?? '');
+  const sefLock = useTripSefLock(trip);
   const month = trip ? invoiceMonthBounds(trip.departureDate) : null;
   const form = useForm<TripInvoiceWriteInput, unknown, TripInvoiceWriteRequest>({
     resolver: zodResolver(tripInvoiceWriteSchema),
@@ -233,419 +237,434 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
           </SheetDescription>
         </SheetHeader>
 
-        <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-4 px-4 pb-4">
-          <Field
-            id="invoice-reference"
-            label="RN broj (opciono)"
-            error={errors.referenceNumber?.message}
-          >
-            <Input
-              id="invoice-reference"
-              disabled={invoiceMutation.isPending}
-              {...form.register('referenceNumber')}
-            />
-          </Field>
-          <Field
-            id="invoice-date"
-            label={isCash ? 'Datum evidencije' : 'Datum fakture'}
-            error={errors.invoicedAt?.message}
-          >
-            <Controller
-              control={form.control}
-              name="invoicedAt"
-              render={({ field }) => (
-                <DateField
-                  id="invoice-date"
-                  value={field.value}
-                  onChange={field.onChange}
-                  disabled={invoiceMutation.isPending}
-                />
-              )}
-            />
-          </Field>
-          {!isCash ? (
+        {sefLock ? (
+          <div className="space-y-4 px-4 pb-4">
+            <SefLockNotice invoice={sefLock} />
+            {trip ? (
+              <Button type="button" variant="outline" asChild>
+                <Link href={`/trips/${trip.id}`}>Otvori vožnju i SEF karticu</Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-4 px-4 pb-4">
             <Field
-              id="invoice-supply-date"
-              label="Datum prometa"
-              error={errors.supplyDate?.message}
+              id="invoice-reference"
+              label="RN broj (opciono)"
+              error={errors.referenceNumber?.message}
+            >
+              <Input
+                id="invoice-reference"
+                disabled={invoiceMutation.isPending}
+                {...form.register('referenceNumber')}
+              />
+            </Field>
+            <Field
+              id="invoice-date"
+              label={isCash ? 'Datum evidencije' : 'Datum fakture'}
+              error={errors.invoicedAt?.message}
             >
               <Controller
                 control={form.control}
-                name="supplyDate"
+                name="invoicedAt"
                 render={({ field }) => (
                   <DateField
-                    id="invoice-supply-date"
-                    value={field.value ?? ''}
+                    id="invoice-date"
+                    value={field.value}
                     onChange={field.onChange}
                     disabled={invoiceMutation.isPending}
                   />
                 )}
               />
-              <p className="text-muted-foreground text-xs">
-                PDV se prikazuje u mesecu ovog datuma, nezavisno od datuma fakture.
-              </p>
             </Field>
-          ) : null}
-          <Field id="invoice-description" label="Napomena" error={errors.description?.message}>
-            <Textarea
-              id="invoice-description"
-              rows={3}
-              placeholder="Detalji fakture: relacija, kilometri, period, vozila."
-              disabled={invoiceMutation.isPending}
-              {...form.register('description')}
-            />
-          </Field>
-
-          {trip?.seriesId && !isCash ? (
-            <Controller
-              control={form.control}
-              name="billSeriesMonth"
-              render={({ field }) => (
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    checked={Boolean(field.value)}
-                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                    disabled={invoiceMutation.isPending}
-                  />
-                  <span>
-                    Prevoz radnika: fakturiši ceo mesec
-                    {month ? ` (${formatMonthYear(month.year, month.month)})` : ''}. Obe cene su
-                    iznos po danu.
-                  </span>
-                </label>
-              )}
-            />
-          ) : null}
-
-          {canUseForeign || !billSeriesMonth ? (
-            <div className="grid grid-cols-3 items-start gap-2">
-              {canUseForeign ? (
+            {!isCash ? (
+              <Field
+                id="invoice-supply-date"
+                label="Datum prometa"
+                error={errors.supplyDate?.message}
+              >
                 <Controller
                   control={form.control}
-                  name="currency"
+                  name="supplyDate"
                   render={({ field }) => (
-                    <Field
-                      id="invoice-currency"
-                      label="Valuta fakture"
-                      error={errors.currency?.message}
-                    >
-                      <Select
-                        value={field.value ?? 'RSD'}
-                        onValueChange={field.onChange}
-                        disabled={invoiceMutation.isPending}
-                      >
-                        <SelectTrigger id="invoice-currency" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {CURRENCIES.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {CURRENCY_LABELS[value]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
+                    <DateField
+                      id="invoice-supply-date"
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      disabled={invoiceMutation.isPending}
+                    />
                   )}
                 />
-              ) : null}
-              {!billSeriesMonth ? (
-                <>
+                <p className="text-muted-foreground text-xs">
+                  PDV se prikazuje u mesecu ovog datuma, nezavisno od datuma fakture.
+                </p>
+              </Field>
+            ) : null}
+            <Field id="invoice-description" label="Napomena" error={errors.description?.message}>
+              <Textarea
+                id="invoice-description"
+                rows={3}
+                placeholder="Detalji fakture: relacija, kilometri, period, vozila."
+                disabled={invoiceMutation.isPending}
+                {...form.register('description')}
+              />
+            </Field>
+
+            {trip?.seriesId && !isCash ? (
+              <Controller
+                control={form.control}
+                name="billSeriesMonth"
+                render={({ field }) => (
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      checked={Boolean(field.value)}
+                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                      disabled={invoiceMutation.isPending}
+                    />
+                    <span>
+                      Prevoz radnika: fakturiši ceo mesec
+                      {month ? ` (${formatMonthYear(month.year, month.month)})` : ''}. Obe cene su
+                      iznos po danu.
+                    </span>
+                  </label>
+                )}
+              />
+            ) : null}
+
+            {canUseForeign || !billSeriesMonth ? (
+              <div className="grid grid-cols-3 items-start gap-2">
+                {canUseForeign ? (
                   <Controller
                     control={form.control}
-                    name="extraDescription"
-                    render={({ field }) => {
-                      const value = EXTRA_COST_PRESETS.includes(field.value ?? '')
-                        ? (field.value ?? DEFAULT_EXTRA_COST)
-                        : CUSTOM_EXTRA_COST;
-
-                      return (
-                        <Field
-                          id="invoice-extra-description"
-                          label="Dodatni troškovi"
-                          error={isCustomExtra ? undefined : errors.extraDescription?.message}
+                    name="currency"
+                    render={({ field }) => (
+                      <Field
+                        id="invoice-currency"
+                        label="Valuta fakture"
+                        error={errors.currency?.message}
+                      >
+                        <Select
+                          value={field.value ?? 'RSD'}
+                          onValueChange={field.onChange}
+                          disabled={invoiceMutation.isPending}
                         >
-                          <Select
-                            value={value}
-                            onValueChange={(next) =>
-                              field.onChange(next === CUSTOM_EXTRA_COST ? '' : next)
+                          <SelectTrigger id="invoice-currency" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CURRENCIES.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {CURRENCY_LABELS[value]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    )}
+                  />
+                ) : null}
+                {!billSeriesMonth ? (
+                  <>
+                    <Controller
+                      control={form.control}
+                      name="extraDescription"
+                      render={({ field }) => {
+                        const value = EXTRA_COST_PRESETS.includes(field.value ?? '')
+                          ? (field.value ?? DEFAULT_EXTRA_COST)
+                          : CUSTOM_EXTRA_COST;
+
+                        return (
+                          <Field
+                            id="invoice-extra-description"
+                            label="Dodatni troškovi"
+                            error={isCustomExtra ? undefined : errors.extraDescription?.message}
+                          >
+                            <Select
+                              value={value}
+                              onValueChange={(next) =>
+                                field.onChange(next === CUSTOM_EXTRA_COST ? '' : next)
+                              }
+                              disabled={invoiceMutation.isPending}
+                            >
+                              <SelectTrigger id="invoice-extra-description" className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {[...EXTRA_COST_PRESETS, CUSTOM_EXTRA_COST].map((option) => (
+                                  <SelectItem key={option} value={option}>
+                                    {option}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                        );
+                      }}
+                    />
+                    <Field
+                      id="invoice-extra-amount"
+                      label={`Iznos${isForeign ? ' (EUR)' : ''}`}
+                      error={errors.extraAmount?.message as string | undefined}
+                    >
+                      <Input
+                        id="invoice-extra-amount"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        placeholder="0,00"
+                        disabled={invoiceMutation.isPending}
+                        aria-invalid={Boolean(errors.extraAmount)}
+                        {...form.register('extraAmount', { valueAsNumber: true })}
+                      />
+                    </Field>
+                    {isCustomExtra ? (
+                      <div className="col-span-3">
+                        <Field
+                          id="invoice-extra-custom"
+                          label="Opis dodatnih troškova"
+                          error={errors.extraDescription?.message}
+                        >
+                          <Input
+                            id="invoice-extra-custom"
+                            placeholder="npr. vinjeta, pranje vozila"
+                            value={extraDescription ?? ''}
+                            onChange={(event) =>
+                              form.setValue('extraDescription', event.target.value, {
+                                shouldDirty: true,
+                                shouldValidate: form.formState.isSubmitted,
+                              })
                             }
                             disabled={invoiceMutation.isPending}
-                          >
-                            <SelectTrigger id="invoice-extra-description" className="w-full">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {[...EXTRA_COST_PRESETS, CUSTOM_EXTRA_COST].map((option) => (
-                                <SelectItem key={option} value={option}>
-                                  {option}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          />
                         </Field>
-                      );
-                    }}
-                  />
+                      </div>
+                    ) : null}
+                    <p className="text-muted-foreground col-span-3 text-xs">
+                      Dodatni troškovi (putarine i sl.) ulaze u iznos fakture i promet, ali ne i u
+                      PDV obračun.
+                    </p>
+                  </>
+                ) : null}
+                {isForeign ? (
                   <Field
-                    id="invoice-extra-amount"
-                    label={`Iznos${isForeign ? ' (EUR)' : ''}`}
-                    error={errors.extraAmount?.message as string | undefined}
+                    id="invoice-exchange-rate"
+                    label="Kurs sa fakture"
+                    error={errors.exchangeRate?.message}
                   >
                     <Input
-                      id="invoice-extra-amount"
+                      id="invoice-exchange-rate"
                       type="number"
                       inputMode="decimal"
-                      step="0.01"
-                      placeholder="0,00"
+                      step="0.0001"
+                      placeholder="npr. 117,4007"
                       disabled={invoiceMutation.isPending}
-                      aria-invalid={Boolean(errors.extraAmount)}
-                      {...form.register('extraAmount', { valueAsNumber: true })}
+                      aria-invalid={Boolean(errors.exchangeRate)}
+                      {...form.register('exchangeRate', { valueAsNumber: true })}
                     />
                   </Field>
-                  {isCustomExtra ? (
-                    <div className="col-span-3">
-                      <Field
-                        id="invoice-extra-custom"
-                        label="Opis dodatnih troškova"
-                        error={errors.extraDescription?.message}
-                      >
-                        <Input
-                          id="invoice-extra-custom"
-                          placeholder="npr. vinjeta, pranje vozila"
-                          value={extraDescription ?? ''}
-                          onChange={(event) =>
-                            form.setValue('extraDescription', event.target.value, {
-                              shouldDirty: true,
-                              shouldValidate: form.formState.isSubmitted,
-                            })
-                          }
-                          disabled={invoiceMutation.isPending}
-                        />
-                      </Field>
-                    </div>
-                  ) : null}
-                  <p className="text-muted-foreground col-span-3 text-xs">
-                    Dodatni troškovi (putarine i sl.) ulaze u iznos fakture i promet, ali ne i u PDV
-                    obračun.
-                  </p>
-                </>
-              ) : null}
-              {isForeign ? (
-                <Field
-                  id="invoice-exchange-rate"
-                  label="Kurs sa fakture"
-                  error={errors.exchangeRate?.message}
-                >
-                  <Input
-                    id="invoice-exchange-rate"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.0001"
-                    placeholder="npr. 117,4007"
-                    disabled={invoiceMutation.isPending}
-                    aria-invalid={Boolean(errors.exchangeRate)}
-                    {...form.register('exchangeRate', { valueAsNumber: true })}
-                  />
-                </Field>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-3 items-start gap-2">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor="invoice-domestic-price" className="leading-tight">
-                Cena u zemlji{isForeign ? ' (EUR)' : ''}
-              </Label>
-              <Input
-                id="invoice-domestic-price"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                className="min-w-0"
-                disabled={invoiceMutation.isPending}
-                aria-invalid={Boolean(errors.domesticPrice)}
-                {...form.register('domesticPrice', { valueAsNumber: true })}
-              />
-              {isCash ? (
-                <p className="text-muted-foreground text-xs leading-tight">
-                  Interna evidencija, bez obračuna PDV-a
-                </p>
-              ) : (
-                <Controller
-                  control={form.control}
-                  name="priceIncludesVat"
-                  render={({ field }) => (
-                    <div className="grid grid-cols-1 gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={field.value ? 'outline' : 'default'}
-                        className="h-7 w-full shrink px-1 text-xs"
-                        onClick={() => field.onChange(false)}
-                      >
-                        Bez PDV-a
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={field.value ? 'default' : 'outline'}
-                        className="h-7 w-full shrink px-1 text-xs"
-                        onClick={() => field.onChange(true)}
-                      >
-                        Sa PDV-om
-                      </Button>
-                    </div>
-                  )}
-                />
-              )}
-              {unitFare && !isCash ? (
-                <p className="text-muted-foreground text-xs leading-tight">
-                  Sa PDV-om: {formatTyped(unitFare.domesticGross)}
-                </p>
-              ) : null}
-              {errors.domesticPrice?.message ? (
-                <p className="text-destructive text-xs">{errors.domesticPrice.message as string}</p>
-              ) : null}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor="invoice-foreign-price" className="leading-tight">
-                Cena u inostranstvu{isForeign ? ' (EUR)' : ''}
-              </Label>
-              <Input
-                id="invoice-foreign-price"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                className="min-w-0"
-                disabled={invoiceMutation.isPending}
-                aria-invalid={Boolean(errors.foreignPrice)}
-                {...form.register('foreignPrice', { valueAsNumber: true })}
-              />
-              <p className="text-muted-foreground text-xs leading-tight">Uvek bez PDV-a</p>
-              {errors.foreignPrice?.message ? (
-                <p className="text-destructive text-xs">{errors.foreignPrice.message as string}</p>
-              ) : null}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <Label htmlFor="invoice-total" className="leading-tight">
-                Ukupno
-              </Label>
-              <div
-                id="invoice-total"
-                className="border-input bg-muted flex h-8 min-w-0 items-center rounded-lg border px-2 text-sm font-medium"
-              >
-                {unitFare ? formatTyped(unitFare.grossAmount) : '—'}
+                ) : null}
               </div>
-              <p className="text-muted-foreground text-xs leading-tight">
-                {dinarFare
-                  ? `= ${formatMoney(dinarFare.grossAmount)}`
-                  : typedExtra > 0
-                    ? 'Zbir cena i dodatnih troškova'
-                    : 'Zbir te dve cene'}
-              </p>
-              {billSeriesMonth && dayCount > 0 ? (
-                <p className="text-muted-foreground text-xs">{dayCount} dana</p>
-              ) : null}
-            </div>
-          </div>
+            ) : null}
 
-          {isForeign && unitFare ? (
-            <p className="border-primary/40 bg-primary/5 text-foreground rounded-lg border px-3 py-2 text-sm font-semibold">
-              {dinarFare
-                ? `U dinarima po kursu ${rateFormatter.format(exchangeRate ?? 0)}: osnovica u zemlji ${formatMoney(dinarFare.domesticNet)}, PDV ${TRANSPORT_VAT_RATE}% ${formatMoney(dinarFare.vatAmount)}, inostranstvo ${formatMoney(dinarFare.foreignNet)}${dinarFare.extraAmount > 0 ? `, dodatni troškovi ${formatMoney(dinarFare.extraAmount)} (bez PDV-a)` : ''}, ukupno ${formatMoney(dinarFare.grossAmount)}. Ovi dinarski iznosi idu u PDV obračun i zaduženja.`
-                : 'Unesite kurs sa fakture da biste videli dinarske iznose i PDV.'}
-            </p>
-          ) : unitFare && !isCash ? (
-            <p className="border-primary/40 bg-primary/5 text-foreground rounded-lg border px-3 py-2 text-sm font-semibold">
-              PDV {TRANSPORT_VAT_RATE}% na zemlju: {formatMoney(unitFare.vatAmount)}. Ukupno je
-              zemlja sa PDV-om ({formatMoney(unitFare.domesticGross)}) + inostranstvo (
-              {formatMoney(unitFare.foreignNet)})
-              {unitFare.extraAmount > 0
-                ? ` + dodatni troškovi (${formatMoney(unitFare.extraAmount)}, bez PDV-a)`
-                : ''}
-              .
-              {billSeriesMonth && preview && dayCount > 1
-                ? ` Za ${dayCount} dana: ${formatMoney(preview.grossAmount)}.`
-                : ''}
-            </p>
-          ) : null}
-
-          <Controller
-            control={form.control}
-            name="paymentMethod"
-            render={({ field }) => (
-              <Field
-                id="invoice-payment"
-                label="Način plaćanja"
-                error={errors.paymentMethod?.message}
-              >
-                <Select
-                  value={field.value}
-                  onValueChange={(value) => {
-                    field.onChange(value);
-                    if (value === 'CASH') {
-                      form.setValue('billSeriesMonth', false);
-                      form.setValue('priceIncludesVat', false);
-                      form.setValue('supplyDate', '');
-                    } else if (!form.getValues('supplyDate')) {
-                      form.setValue('supplyDate', defaultInvoiceSupplyDate(trip));
-                    }
-                  }}
+            <div className="grid grid-cols-3 items-start gap-2">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="invoice-domestic-price" className="leading-tight">
+                  Cena u zemlji{isForeign ? ' (EUR)' : ''}
+                </Label>
+                <Input
+                  id="invoice-domestic-price"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  className="min-w-0"
                   disabled={invoiceMutation.isPending}
+                  aria-invalid={Boolean(errors.domesticPrice)}
+                  {...form.register('domesticPrice', { valueAsNumber: true })}
+                />
+                {isCash ? (
+                  <p className="text-muted-foreground text-xs leading-tight">
+                    Interna evidencija, bez obračuna PDV-a
+                  </p>
+                ) : (
+                  <Controller
+                    control={form.control}
+                    name="priceIncludesVat"
+                    render={({ field }) => (
+                      <div className="grid grid-cols-1 gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={field.value ? 'outline' : 'default'}
+                          className="h-7 w-full shrink px-1 text-xs"
+                          onClick={() => field.onChange(false)}
+                        >
+                          Bez PDV-a
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={field.value ? 'default' : 'outline'}
+                          className="h-7 w-full shrink px-1 text-xs"
+                          onClick={() => field.onChange(true)}
+                        >
+                          Sa PDV-om
+                        </Button>
+                      </div>
+                    )}
+                  />
+                )}
+                {unitFare && !isCash ? (
+                  <p className="text-muted-foreground text-xs leading-tight">
+                    Sa PDV-om: {formatTyped(unitFare.domesticGross)}
+                  </p>
+                ) : null}
+                {errors.domesticPrice?.message ? (
+                  <p className="text-destructive text-xs">
+                    {errors.domesticPrice.message as string}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="invoice-foreign-price" className="leading-tight">
+                  Cena u inostranstvu{isForeign ? ' (EUR)' : ''}
+                </Label>
+                <Input
+                  id="invoice-foreign-price"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  className="min-w-0"
+                  disabled={invoiceMutation.isPending}
+                  aria-invalid={Boolean(errors.foreignPrice)}
+                  {...form.register('foreignPrice', { valueAsNumber: true })}
+                />
+                <p className="text-muted-foreground text-xs leading-tight">Uvek bez PDV-a</p>
+                {errors.foreignPrice?.message ? (
+                  <p className="text-destructive text-xs">
+                    {errors.foreignPrice.message as string}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor="invoice-total" className="leading-tight">
+                  Ukupno
+                </Label>
+                <div
+                  id="invoice-total"
+                  className="border-input bg-muted flex h-8 min-w-0 items-center rounded-lg border px-2 text-sm font-medium"
                 >
-                  <SelectTrigger id="invoice-payment" className="w-full">
-                    <SelectValue placeholder="Izaberite način" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_METHODS.map((method) => (
-                      <SelectItem key={method} value={method}>
-                        {PAYMENT_METHOD_LABELS[method]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-          />
+                  {unitFare ? formatTyped(unitFare.grossAmount) : '—'}
+                </div>
+                <p className="text-muted-foreground text-xs leading-tight">
+                  {dinarFare
+                    ? `= ${formatMoney(dinarFare.grossAmount)}`
+                    : typedExtra > 0
+                      ? 'Zbir cena i dodatnih troškova'
+                      : 'Zbir te dve cene'}
+                </p>
+                {billSeriesMonth && dayCount > 0 ? (
+                  <p className="text-muted-foreground text-xs">{dayCount} dana</p>
+                ) : null}
+              </div>
+            </div>
 
-          {isCash ? (
-            <Field
-              id="invoice-cash-recipient"
-              label="Keš ide kod osobe"
-              error={errors.cashRecipient?.message}
-            >
-              <Input
+            {isForeign && unitFare ? (
+              <p className="border-primary/40 bg-primary/5 text-foreground rounded-lg border px-3 py-2 text-sm font-semibold">
+                {dinarFare
+                  ? `U dinarima po kursu ${rateFormatter.format(exchangeRate ?? 0)}: osnovica u zemlji ${formatMoney(dinarFare.domesticNet)}, PDV ${TRANSPORT_VAT_RATE}% ${formatMoney(dinarFare.vatAmount)}, inostranstvo ${formatMoney(dinarFare.foreignNet)}${dinarFare.extraAmount > 0 ? `, dodatni troškovi ${formatMoney(dinarFare.extraAmount)} (bez PDV-a)` : ''}, ukupno ${formatMoney(dinarFare.grossAmount)}. Ovi dinarski iznosi idu u PDV obračun i zaduženja.`
+                  : 'Unesite kurs sa fakture da biste videli dinarske iznose i PDV.'}
+              </p>
+            ) : unitFare && !isCash ? (
+              <p className="border-primary/40 bg-primary/5 text-foreground rounded-lg border px-3 py-2 text-sm font-semibold">
+                PDV {TRANSPORT_VAT_RATE}% na zemlju: {formatMoney(unitFare.vatAmount)}. Ukupno je
+                zemlja sa PDV-om ({formatMoney(unitFare.domesticGross)}) + inostranstvo (
+                {formatMoney(unitFare.foreignNet)})
+                {unitFare.extraAmount > 0
+                  ? ` + dodatni troškovi (${formatMoney(unitFare.extraAmount)}, bez PDV-a)`
+                  : ''}
+                .
+                {billSeriesMonth && preview && dayCount > 1
+                  ? ` Za ${dayCount} dana: ${formatMoney(preview.grossAmount)}.`
+                  : ''}
+              </p>
+            ) : null}
+
+            <Controller
+              control={form.control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <Field
+                  id="invoice-payment"
+                  label="Način plaćanja"
+                  error={errors.paymentMethod?.message}
+                >
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      if (value === 'CASH') {
+                        form.setValue('billSeriesMonth', false);
+                        form.setValue('priceIncludesVat', false);
+                        form.setValue('supplyDate', '');
+                      } else if (!form.getValues('supplyDate')) {
+                        form.setValue('supplyDate', defaultInvoiceSupplyDate(trip));
+                      }
+                    }}
+                    disabled={invoiceMutation.isPending}
+                  >
+                    <SelectTrigger id="invoice-payment" className="w-full">
+                      <SelectValue placeholder="Izaberite način" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PAYMENT_METHODS.map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {PAYMENT_METHOD_LABELS[method]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            />
+
+            {isCash ? (
+              <Field
                 id="invoice-cash-recipient"
-                placeholder="Ime i prezime osobe"
-                disabled={invoiceMutation.isPending}
-                {...form.register('cashRecipient')}
-              />
-            </Field>
-          ) : null}
+                label="Keš ide kod osobe"
+                error={errors.cashRecipient?.message}
+              >
+                <Input
+                  id="invoice-cash-recipient"
+                  placeholder="Ime i prezime osobe"
+                  disabled={invoiceMutation.isPending}
+                  {...form.register('cashRecipient')}
+                />
+              </Field>
+            ) : null}
 
-          {billSeriesMonth && seriesQuery.isPending ? (
-            <p className="text-muted-foreground text-sm">Brojanje vožnji u mesecu…</p>
-          ) : null}
-          {billSeriesMonth && !seriesQuery.isPending ? (
-            <p className="text-muted-foreground text-xs">
-              U finansijama je jedan račun za ceo mesec. Na rasporedu svaki dan pokazuje iznos tog
-              dana.
-            </p>
-          ) : null}
+            {billSeriesMonth && seriesQuery.isPending ? (
+              <p className="text-muted-foreground text-sm">Brojanje vožnji u mesecu…</p>
+            ) : null}
+            {billSeriesMonth && !seriesQuery.isPending ? (
+              <p className="text-muted-foreground text-xs">
+                U finansijama je jedan račun za ceo mesec. Na rasporedu svaki dan pokazuje iznos tog
+                dana.
+              </p>
+            ) : null}
 
-          <SheetFooter className="px-0">
-            <Button type="submit" disabled={invoiceMutation.isPending || !trip}>
-              {invoiceMutation.isPending
-                ? 'Čuvanje…'
-                : isCash
-                  ? 'Evidentiraj keš vožnju'
-                  : 'Evidentiraj fakturu'}
-            </Button>
-          </SheetFooter>
-        </form>
+            <SheetFooter className="px-0">
+              <Button type="submit" disabled={invoiceMutation.isPending || !trip}>
+                {invoiceMutation.isPending
+                  ? 'Čuvanje…'
+                  : isCash
+                    ? 'Evidentiraj keš vožnju'
+                    : 'Evidentiraj fakturu'}
+              </Button>
+            </SheetFooter>
+          </form>
+        )}
       </SheetContent>
     </Sheet>
   );

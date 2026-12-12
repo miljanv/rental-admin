@@ -68,6 +68,8 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
   });
   const { errors } = form.formState;
   const scope = useWatch({ control: form.control, name: 'scope' });
+  const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
+  const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null;
 
   useEffect(() => {
     if (draft.data) {
@@ -207,7 +209,17 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                           <Label htmlFor="sef-expense-vehicle">Vozilo</Label>
                           <Select
                             value={field.value ?? ''}
-                            onValueChange={field.onChange}
+                            onValueChange={(value) => {
+                              field.onChange(value);
+                              const picked = vehicles.find((vehicle) => vehicle.id === value);
+
+                              // Suggest the odometer we already know; the user corrects it if needed.
+                              if (picked) {
+                                form.setValue('odometerKm', picked.currentMileage, {
+                                  shouldValidate: form.formState.isSubmitted,
+                                });
+                              }
+                            }}
                             disabled={create.isPending || vehiclesQuery.isPending}
                           >
                             <SelectTrigger id="sef-expense-vehicle" className="w-full">
@@ -228,7 +240,7 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                       )}
                     />
                     <div className="space-y-1.5">
-                      <Label htmlFor="sef-expense-km">Km</Label>
+                      <Label htmlFor="sef-expense-km">Kilometraža vozila</Label>
                       <Input
                         id="sef-expense-km"
                         type="number"
@@ -239,6 +251,11 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                       />
                       {errors.odometerKm ? (
                         <p className="text-destructive text-xs">{errors.odometerKm.message}</p>
+                      ) : selectedVehicle ? (
+                        <p className="text-muted-foreground text-xs">
+                          Predloženo trenutno stanje iz evidencije:{' '}
+                          {selectedVehicle.currentMileage.toLocaleString('sr-RS')} km
+                        </p>
                       ) : null}
                     </div>
                   </>

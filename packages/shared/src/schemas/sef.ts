@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { SEF_ENVIRONMENTS, SEF_PURCHASE_INVOICE_STATUS_FILTERS } from '../types/sef';
+import { PAGINATION_DEFAULTS } from '../constants';
+import {
+  SEF_ENVIRONMENTS,
+  SEF_PURCHASE_INVOICE_STATUS_FILTERS,
+  SEF_SALES_INVOICE_FILTERS,
+} from '../types/sef';
 import {
   companyExpenseClassificationShape,
   companyExpenseDescriptionSchema,
@@ -77,6 +82,26 @@ export const sefInvoiceIdParamsSchema = z.object({
 });
 
 export type SefInvoiceIdParams = z.infer<typeof sefInvoiceIdParamsSchema>;
+
+/** "Izlazni računi": invoices this firm sent to SEF, newest first. */
+export const sefSalesInvoiceListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(PAGINATION_DEFAULTS.page),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(PAGINATION_DEFAULTS.maxLimit)
+    .default(PAGINATION_DEFAULTS.limit),
+  filter: z.enum(SEF_SALES_INVOICE_FILTERS).default('ALL'),
+  /** Part of the invoice number, e.g. "0007" or "RC-2026". */
+  search: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().max(50).optional(),
+  ),
+});
+
+export type SefSalesInvoiceListQuery = z.output<typeof sefSalesInvoiceListQuerySchema>;
+export type SefSalesInvoiceListQueryInput = z.input<typeof sefSalesInvoiceListQuerySchema>;
 
 const optionalReference = (label: string) =>
   z

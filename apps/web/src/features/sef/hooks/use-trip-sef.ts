@@ -1,6 +1,11 @@
 'use client';
 
-import type { SefInvoiceDto, SefInvoiceSendInput } from '@rental-admin/shared';
+import {
+  isSefInvoiceActive,
+  type SefInvoiceDto,
+  type SefInvoiceSendInput,
+  type TripDto,
+} from '@rental-admin/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -12,8 +17,12 @@ import {
   sendTripSefInvoice,
   stornoSefInvoice,
 } from '@/features/sef/api/sef-api';
+import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { queryKeys } from '@/lib/query-keys';
+
+/** How often an open screen re-reads statuses the API synced from SEF (our database, not SEF). */
+export const SEF_STATUS_POLL_MS = 60_000;
 
 /** SEF state of a trip's invoice. Asked for only while the firm has SEF switched on. */
 export const useTripSefState = (tripId: string, enabled: boolean) =>
@@ -21,7 +30,27 @@ export const useTripSefState = (tripId: string, enabled: boolean) =>
     queryKey: queryKeys.sef.trip(tripId),
     queryFn: ({ signal }) => fetchTripSefState(tripId, signal),
     enabled,
+    // The API syncs statuses from SEF in the background; pick them up while the invoice is live.
+    refetchInterval: (query) => {
+      const current = query.state.data?.current;
+
+      return current && isSefInvoiceActive(current.status) ? SEF_STATUS_POLL_MS : false;
+    },
   });
+
+/**
+ * The invoice that stands on SEF and locks the trip's invoice and deletion, or null. Shares the
+ * SEF card's query, so the trip screen locks the moment an invoice is sent, without a reload.
+ */
+export const useTripSefLock = (trip: TripDto | null): SefInvoiceDto | null => {
+  const usage = useOrganizationUsage();
+  const enabled =
+    trip !== null && Boolean(usage.data?.features.sef) && trip.paymentMethod !== 'CASH';
+  const state = useTripSefState(trip?.id ?? '', enabled);
+  const current = enabled ? (state.data?.current ?? null) : null;
+
+  return current && isSefInvoiceActive(current.status) ? current : null;
+};
 
 /** What would be sent: asks SEF about the buyer each time the dialog opens. */
 export const useSefInvoicePreview = (tripId: string, enabled: boolean) =>

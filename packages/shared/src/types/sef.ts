@@ -107,6 +107,51 @@ export const SEF_INVOICE_STORNO_STATUSES: readonly SefInvoiceStatus[] = [
 
 export type SefInvoiceTargetType = 'TRIP' | 'TRIP_SERIES_MONTH';
 
+/** Groups of the outgoing invoices list ("Izlazni računi"). */
+export const SEF_SALES_INVOICE_FILTERS = [
+  'ALL',
+  'ATTENTION',
+  'WAITING',
+  'APPROVED',
+  'CLOSED',
+] as const;
+
+export type SefSalesInvoiceFilter = (typeof SEF_SALES_INVOICE_FILTERS)[number];
+
+export const SEF_SALES_INVOICE_FILTER_LABELS: Record<SefSalesInvoiceFilter, string> = {
+  ALL: 'Svi',
+  ATTENTION: 'Traže pažnju',
+  WAITING: 'Čekaju kupca',
+  APPROVED: 'Prihvaćeni',
+  CLOSED: 'Otkazani i stornirani',
+};
+
+/**
+ * Statuses behind each group. ATTENTION lists only the latest attempt of an invoice: a failed one
+ * that was sent again since needs nothing more.
+ */
+export const SEF_SALES_INVOICE_FILTER_STATUSES: Record<
+  Exclude<SefSalesInvoiceFilter, 'ALL'>,
+  readonly SefInvoiceStatus[]
+> = {
+  ATTENTION: ['MISTAKE', 'REJECTED', 'FAILED', 'UNKNOWN'],
+  WAITING: ['PENDING', 'NEW', 'DRAFT', 'SENDING', 'SENT'],
+  APPROVED: ['APPROVED', 'PAID', 'OVERDUE', 'ARCHIVED'],
+  CLOSED: ['CANCELLED', 'STORNO', 'DELETED'],
+};
+
+/** One row of "Izlazni računi": the SEF invoice, its buyer and the trip to open. */
+export interface SefSalesInvoiceListItemDto extends SefInvoiceDto {
+  buyerName: string | null;
+  /** The trip to open: the invoiced trip, or the first day of a series month. */
+  tripId: string | null;
+  tripReferenceNumber: string | null;
+  /** Trips on the invoice (more than one for a series month). */
+  tripCount: number;
+  /** A later attempt of the same invoice exists (sent again after a failure or cancellation). */
+  superseded: boolean;
+}
+
 /** VAT category of one invoice line, as SEF names it. */
 export type SefTaxCategory = 'S' | 'O' | 'OE';
 

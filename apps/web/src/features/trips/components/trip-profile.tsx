@@ -25,6 +25,8 @@ import { DeleteTripDialog } from '@/features/trips/components/delete-trip-dialog
 import { TripInvoiceSheet } from '@/features/trips/components/trip-invoice-sheet';
 import { TripDriverReportsCard } from '@/features/driver-reports/components/trip-driver-reports-card';
 import { SefInvoiceCard } from '@/features/sef/components/sef-invoice-card';
+import { SefLockNotice } from '@/features/sef/components/sef-lock-notice';
+import { useTripSefLock } from '@/features/sef/hooks/use-trip-sef';
 import { TripSettlementSection } from '@/features/trips/components/trip-settlement-section';
 import { TripStatusBadge } from '@/features/trips/components/trip-status-badge';
 import { useTrip } from '@/features/trips/hooks/use-trip';
@@ -49,6 +51,7 @@ function DetailItem({ label, value }: DetailItemProps) {
 }
 
 function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => void }) {
+  const sefLock = useTripSefLock(trip);
   const generateContractDocument = useGenerateContractDocument(trip.contract?.id ?? '');
   const billingDate = trip.paymentMethod === 'CASH' ? trip.cashRecordedAt : trip.invoicedAt;
 
@@ -215,7 +218,7 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
                 : 'Cena i način plaćanja unose se kroz jedinstven tok fakturisanja.'}
             </CardDescription>
           </div>
-          <Button type="button" onClick={onInvoice}>
+          <Button type="button" onClick={onInvoice} disabled={sefLock !== null}>
             <ReceiptText className="size-4" aria-hidden />
             {billingDate
               ? trip.paymentMethod === 'CASH'
@@ -225,7 +228,8 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
           </Button>
         </CardHeader>
         {billingDate ? (
-          <CardContent>
+          <CardContent className="space-y-4">
+            {sefLock ? <SefLockNotice invoice={sefLock} /> : null}
             <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <DetailItem
                 label={trip.paymentMethod === 'CASH' ? 'Datum evidencije' : 'Datum fakture'}
@@ -298,6 +302,27 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
   );
 }
 
+/** A trip whose invoice stands on SEF cannot be deleted; the API refuses it too. */
+function DeleteTripButton({ trip, onDelete }: { trip: TripDto; onDelete: () => void }) {
+  const sefLock = useTripSefLock(trip);
+
+  return (
+    <Button
+      variant="destructive"
+      onClick={onDelete}
+      disabled={sefLock !== null}
+      title={
+        sefLock
+          ? `Račun ${sefLock.invoiceNumber} je poslat na SEF. Pre brisanja ga otkažite ili stornirajte.`
+          : undefined
+      }
+    >
+      <Trash2 className="size-4" aria-hidden />
+      Obriši
+    </Button>
+  );
+}
+
 export function TripProfile({ tripId }: TripProfileProps) {
   const query = useTrip(tripId);
   const [tripToDelete, setTripToDelete] = useState<TripDto | null>(null);
@@ -344,10 +369,7 @@ export function TripProfile({ tripId }: TripProfileProps) {
                 Izmeni
               </Link>
             </Button>
-            <Button variant="destructive" onClick={() => setTripToDelete(trip)}>
-              <Trash2 className="size-4" aria-hidden />
-              Obriši
-            </Button>
+            <DeleteTripButton trip={trip} onDelete={() => setTripToDelete(trip)} />
           </div>
         }
       />

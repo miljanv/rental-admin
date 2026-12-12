@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   prisma: {
     trip: { findUnique: vi.fn(), findMany: vi.fn() },
-    partner: { findUnique: vi.fn(), update: vi.fn() },
+    partner: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     tripBillingDocument: { findFirst: vi.fn() },
     sefInvoice: {
       findMany: vi.fn(),
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
   },
   client: {
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     cancelSalesInvoice: vi.fn(),
     stornoSalesInvoice: vi.fn(),
     checkSefCompany: vi.fn(),
+    listSalesInvoiceChanges: vi.fn(),
   },
   findJbkjs: vi.fn(),
   loadSefConfiguration: vi.fn(),
@@ -44,7 +46,10 @@ import { SefApiError } from './sef-client';
 import {
   belgradeToday,
   cancelSefInvoice,
+  listSefSalesInvoices,
   previewTripSefInvoice,
+  refreshOpenSefInvoices,
+  syncSefInvoiceStatusChanges,
   sendTripSefInvoice,
   toSefInvoiceStatus,
 } from './sef-invoice.service';
@@ -206,6 +211,27 @@ describe('sendTripSefInvoice', () => {
     );
     expect(mocks.client.uploadSalesInvoiceUbl).not.toHaveBeenCalled();
     expect(mocks.prisma.sefInvoice.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a send of the same invoice while another one is still on its way', async () => {
+    let finishUpload: (value: unknown) => void = () => undefined;
+    const original = mocks.client.uploadSalesInvoiceUbl.getMockImplementation();
+    mocks.client.uploadSalesInvoiceUbl.mockImplementationOnce(
+      (...args: unknown[]) =>
+        new Promise((resolve) => {
+          finishUpload = () => resolve(original?.(...args));
+        }),
+    );
+
+    const first = asFirm(() => sendTripSefInvoice('trip-1', noReferences));
+    await vi.waitFor(() => expect(mocks.client.uploadSalesInvoiceUbl).toHaveBeenCalledTimes(1));
+
+    await expect(asFirm(() => sendTripSefInvoice('trip-1', noReferences))).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    finishUpload(undefined);
+    await expect(first).resolves.toMatchObject({ invoiceNumber: 'RC-2026-0007' });
+    expect(mocks.prisma.sefInvoice.create).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a second send while one stands on SEF', async () => {
@@ -391,5 +417,177 @@ describe('cancelSefInvoice', () => {
       comment: 'Pogrešna cena',
     });
     expect(result.status).toBe('CANCELLED');
+  });
+});
+
+describe('listSefSalesInvoices', () => {
+  const failed = row({
+    id: 'sef-old',
+    status: 'MISTAKE',
+    partnerId: 'partner-1',
+    createdAt: new Date('2026-12-11T10:00:00Z'),
+  });
+  const resent = row({
+    id: 'sef-new',
+    status: 'SENT',
+    invoiceNumber: 'RC-2026-0007-1',
+    partnerId: 'partner-1',
+    createdAt: new Date('2026-12-12T10:00:00Z'),
+  });
+
+  beforeEach(() => {
+    mocks.prisma.trip.findMany.mockResolvedValue([
+      {
+        id: 'trip-1',
+        invoiceGroupId: null,
+        referenceNumber: 'RN-7',
+        clientName: null,
+        partnerId: 'partner-1',
+      },
+    ]);
+    mocks.prisma.partner.findMany.mockResolvedValue([
+      {
+        id: 'partner-1',
+        type: 'COMPANY',
+        companyName: 'OŠ Svetozar Miletić',
+        firstName: null,
+        lastName: null,
+      },
+    ]);
+  });
+
+  it('marks an attempt that was sent again and names the buyer and the trip', async () => {
+    mocks.prisma.sefInvoice.findMany
+      .mockResolvedValueOnce([resent, failed])
+      .mockResolvedValueOnce([resent, failed]);
+    mocks.prisma.sefInvoice.count.mockResolvedValue(2);
+
+    const { invoices, pagination } = await asFirm(() =>
+      listSefSalesInvoices({ page: 1, limit: 20, filter: 'ALL' }),
+    );
+
+    expect(pagination).toEqual({ page: 1, limit: 20, total: 2, totalPages: 1 });
+    expect(invoices.map((invoice) => [invoice.id, invoice.superseded])).toEqual([
+      ['sef-new', false],
+      ['sef-old', true],
+    ]);
+    expect(invoices[0]).toMatchObject({
+      buyerName: 'OŠ Svetozar Miletić',
+      tripId: 'trip-1',
+      tripReferenceNumber: 'RN-7',
+      tripCount: 1,
+    });
+  });
+
+  it('leaves a failure that was already sent again out of "Traže pažnju"', async () => {
+    mocks.prisma.sefInvoice.findMany
+      .mockResolvedValueOnce([failed])
+      .mockResolvedValueOnce([resent, failed]);
+
+    const { invoices, pagination } = await asFirm(() =>
+      listSefSalesInvoices({ page: 1, limit: 20, filter: 'ATTENTION' }),
+    );
+
+    expect(invoices).toEqual([]);
+    expect(pagination.total).toBe(0);
+    expect(mocks.prisma.sefInvoice.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { status: { in: ['MISTAKE', 'REJECTED', 'FAILED', 'UNKNOWN'] } },
+    });
+  });
+});
+
+describe('refreshOpenSefInvoices', () => {
+  it('saves new statuses and keeps going when one invoice cannot be read', async () => {
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      { id: 'a', status: 'SENDING', sefSalesInvoiceId: '1' },
+      { id: 'b', status: 'SENDING', sefSalesInvoiceId: '2' },
+      { id: 'c', status: 'SENT', sefSalesInvoiceId: '3' },
+    ]);
+    mocks.client.getSalesInvoice
+      .mockResolvedValueOnce({ status: 'Mistake', comment: null })
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ status: 'Sent', comment: null });
+
+    await expect(asFirm(() => refreshOpenSefInvoices())).resolves.toEqual({
+      checked: 2,
+      changed: 1,
+    });
+    expect(mocks.prisma.sefInvoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a' },
+        data: expect.objectContaining({ status: 'MISTAKE' }),
+      }),
+    );
+  });
+});
+
+describe('syncSefInvoiceStatusChanges', () => {
+  const now = new Date('2026-12-12T10:00:00Z');
+  const event = (salesInvoiceId: string, status: string, at: string) => ({
+    eventId: 1,
+    salesInvoiceId,
+    status,
+    comment: null,
+    occurredAt: new Date(at),
+  });
+
+  it('reads logged invoices live from SEF, so an older logged status never wins', async () => {
+    mocks.client.listSalesInvoiceChanges.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      // Logged yesterday as Sent; SEF says Approved now.
+      event('100', 'Sent', '2026-12-11T09:00:00Z'),
+      event('999', 'Approved', '2026-12-11T09:00:00Z'),
+    ]);
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      { id: 'a', status: 'SENT', sefSalesInvoiceId: '100', statusCheckedAt: null },
+    ]);
+    mocks.client.getSalesInvoice.mockResolvedValue({ status: 'Approved', comment: null });
+
+    await expect(asFirm(() => syncSefInvoiceStatusChanges(now))).resolves.toEqual({
+      changed: 1,
+    });
+    expect(mocks.client.listSalesInvoiceChanges.mock.calls.map((call) => call[1])).toEqual([
+      '2026-12-10',
+      '2026-12-11',
+    ]);
+    expect(mocks.client.getSalesInvoice).toHaveBeenCalledTimes(1);
+    expect(mocks.prisma.sefInvoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a' },
+        data: expect.objectContaining({ status: 'APPROVED' }),
+      }),
+    );
+  });
+
+  it('skips an invoice already read from SEF well after its logged change', async () => {
+    mocks.client.listSalesInvoiceChanges
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([event('100', 'Sent', '2026-12-11T09:00:00Z')]);
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      {
+        id: 'a',
+        status: 'APPROVED',
+        sefSalesInvoiceId: '100',
+        statusCheckedAt: new Date('2026-12-12T09:00:00Z'),
+      },
+    ]);
+
+    await expect(asFirm(() => syncSefInvoiceStatusChanges(now))).resolves.toEqual({
+      changed: 0,
+    });
+    expect(mocks.client.getSalesInvoice).not.toHaveBeenCalled();
+    expect(mocks.prisma.sefInvoice.update).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a firm without a usable key', async () => {
+    mocks.loadSefConfiguration.mockResolvedValueOnce({
+      environment: 'DEMO',
+      apiKey: null,
+      keyProblem: 'Prvo unesite i sačuvajte SEF API ključ.',
+      bankAccount: null,
+      paymentDays: 15,
+    });
+
+    await expect(asFirm(() => syncSefInvoiceStatusChanges())).resolves.toEqual({ changed: 0 });
+    expect(mocks.client.listSalesInvoiceChanges).not.toHaveBeenCalled();
   });
 });

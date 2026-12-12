@@ -7,6 +7,7 @@ import {
   FileText,
   Fuel,
   Inbox,
+  Send,
   LayoutDashboard,
   Megaphone,
   ReceiptText,
@@ -101,6 +102,13 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/incoming-invoices',
     icon: Inbox,
     description: 'Računi dobavljača sa SEF-a',
+    feature: 'sef',
+  },
+  {
+    title: 'Izlazni računi',
+    href: '/outgoing-invoices',
+    icon: Send,
+    description: 'Računi poslati kupcima preko SEF-a',
     feature: 'sef',
   },
   {

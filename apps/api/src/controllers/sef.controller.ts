@@ -6,6 +6,7 @@ import type {
   SefPurchaseInvoiceExpenseRequest,
   SefPurchaseInvoiceIdParams,
   SefPurchaseInvoiceListQuery,
+  SefSalesInvoiceListQuery,
   SefSettingsWriteRequest,
   TripIdParams,
 } from '@rental-admin/shared';
@@ -15,7 +16,7 @@ import { validated } from '../middleware/validate-request';
 import * as sefInvoiceService from '../services/sef-invoice.service';
 import * as sefPurchaseInvoiceService from '../services/sef-purchase-invoice.service';
 import * as sefService from '../services/sef.service';
-import { sendSuccess } from '../utils/api-response';
+import { sendPaginated, sendSuccess } from '../utils/api-response';
 import { buildContentDisposition } from '../utils/storage-key';
 
 export const getSefSettings = async (_req: Request, res: Response): Promise<void> => {
@@ -34,6 +35,17 @@ export const deleteSefApiKey = async (_req: Request, res: Response): Promise<voi
 
 export const testSefConnection = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await sefService.testSefConnection());
+};
+
+export const listSefSalesInvoices = async (req: Request, res: Response): Promise<void> => {
+  const query = validated<SefSalesInvoiceListQuery>(req, 'query');
+  const { invoices, pagination } = await sefInvoiceService.listSefSalesInvoices(query);
+
+  sendPaginated(res, invoices, pagination);
+};
+
+export const refreshOpenSefInvoices = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await sefInvoiceService.refreshOpenSefInvoices());
 };
 
 export const getTripSefState = async (req: Request, res: Response): Promise<void> => {

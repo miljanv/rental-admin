@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSefDraft,
   SEF_FOREIGN_TRANSPORT_EXEMPTION,
-  SEF_PASS_THROUGH_EXEMPTION,
   sefLinesForTrip,
   type SefDraftInput,
   type SefDraftTrip,
@@ -116,7 +115,7 @@ describe('sefLinesForTrip', () => {
         30000,
         SEF_FOREIGN_TRANSPORT_EXEMPTION,
       ],
-      [undefined, 'OE', 2500, SEF_PASS_THROUGH_EXEMPTION],
+      [undefined, 'O', 2500, SEF_FOREIGN_TRANSPORT_EXEMPTION],
     ]);
     expect(lines[2]?.name).toBe('Putarina Austrija');
   });

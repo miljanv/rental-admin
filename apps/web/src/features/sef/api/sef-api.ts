@@ -1,5 +1,7 @@
 import type {
+  ApiPaginatedResponse,
   ApiResponse,
+  PaginationMeta,
   CompanyExpenseDto,
   SefConnectionTestDto,
   SefInvoiceCommentRequest,
@@ -12,6 +14,8 @@ import type {
   SefPurchaseInvoiceExpenseInput,
   SefPurchaseInvoiceListQuery,
   SefPurchaseInvoiceStatus,
+  SefSalesInvoiceListItemDto,
+  SefSalesInvoiceListQueryInput,
   SefSettingsDto,
   SefSettingsWriteRequest,
   TripSefStateDto,
@@ -40,6 +44,34 @@ export const deleteSefApiKey = async (): Promise<SefSettingsDto> => {
 
 export const testSefConnection = async (): Promise<SefConnectionTestDto> => {
   const response = await apiClient.post<ApiResponse<SefConnectionTestDto>>('/sef/settings/test');
+
+  return unwrap(response.data);
+};
+
+export interface SefSalesInvoicePage {
+  invoices: SefSalesInvoiceListItemDto[];
+  pagination: PaginationMeta;
+}
+
+export const fetchSefSalesInvoices = async (
+  params: SefSalesInvoiceListQueryInput,
+  signal?: AbortSignal,
+): Promise<SefSalesInvoicePage> => {
+  const response = await apiClient.get<ApiPaginatedResponse<SefSalesInvoiceListItemDto>>(
+    '/sef/invoices',
+    { params, signal },
+  );
+
+  return { invoices: response.data.data, pagination: response.data.pagination };
+};
+
+/** Asks SEF about up to 50 waiting invoices, one by one, so it gets more time than usual. */
+export const refreshOpenSefInvoices = async (): Promise<{ checked: number; changed: number }> => {
+  const response = await apiClient.post<ApiResponse<{ checked: number; changed: number }>>(
+    '/sef/invoices/refresh',
+    undefined,
+    { timeout: 60_000 },
+  );
 
   return unwrap(response.data);
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sefSettingsWriteSchema } from './sef';
+import { sefSalesInvoiceListQuerySchema, sefSettingsWriteSchema } from './sef';
 
 const KEY = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
 
@@ -58,5 +58,23 @@ describe('SEF bank account and payment days', () => {
 
   it('defaults the payment term to 15 days', () => {
     expect(sefSettingsWriteSchema.parse({ environment: 'DEMO' }).paymentDays).toBe(15);
+  });
+});
+
+describe('sefSalesInvoiceListQuerySchema', () => {
+  it('defaults to the first page of every invoice and drops a blank search', () => {
+    expect(sefSalesInvoiceListQuerySchema.parse({ search: '  ' })).toEqual({
+      page: 1,
+      limit: 10,
+      filter: 'ALL',
+    });
+  });
+
+  it('reads query-string numbers and rejects an unknown group', () => {
+    expect(sefSalesInvoiceListQuerySchema.parse({ page: '2', filter: 'ATTENTION' })).toMatchObject({
+      page: 2,
+      filter: 'ATTENTION',
+    });
+    expect(sefSalesInvoiceListQuerySchema.safeParse({ filter: 'LATE' }).success).toBe(false);
   });
 });

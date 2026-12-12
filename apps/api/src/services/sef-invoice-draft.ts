@@ -15,16 +15,14 @@ import {
 } from '../utils/sef-ubl';
 
 /**
- * VAT exemption codes for the parts of a passenger-transport invoice that carry no VAT, from
+ * VAT exemption code for every part of a passenger-transport invoice that carries no VAT, from
  * SEF's own list (GET /api/publicApi/sales-invoice/getValueAddedTaxExemptionReasonList):
- * - PDV-RS-12-6-2 (O): place of supply of passenger transport is where it is performed; only
- *   the part in Serbia is taxed — the foreign part of the trip.
- * - PDV-RS-17-4-3 (OE): amounts the seller paid in the buyer's name and for the buyer's account,
- *   kept separately — tolls passed on to the customer.
- * Change them here only, after the firm's accountant confirms.
+ * PDV-RS-12-6-2 (category O), place of supply of passenger transport is where it is performed,
+ * so only the part in Serbia is taxed. The firm confirmed (2026-12-11) that the foreign part of
+ * the trip and the tolls passed on to the customer both go as O with this code. The Serbian part
+ * is S 10%, which needs no code. Change it here only, after the firm's accountant confirms.
  */
 export const SEF_FOREIGN_TRANSPORT_EXEMPTION = 'PDV-RS-12-6-2';
-export const SEF_PASS_THROUGH_EXEMPTION = 'PDV-RS-17-4-3';
 
 export interface SefDraftTrip {
   id: string;
@@ -178,9 +176,10 @@ export const sefLinesForTrip = (trip: SefDraftTrip, isSeriesDay: boolean): SefUb
         'Putarine i drugi troškovi plaćeni u ime i za račun kupca',
       quantity: 1,
       unitPrice: fare.extraAmount,
-      taxCategory: 'OE',
+      // Tolls go with the foreign part: no VAT, same category and code.
+      taxCategory: 'O',
       vatRate: 0,
-      exemptionCode: SEF_PASS_THROUGH_EXEMPTION,
+      exemptionCode: SEF_FOREIGN_TRANSPORT_EXEMPTION,
     });
   }
 

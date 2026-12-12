@@ -18,6 +18,7 @@ import type {
   PartnerLedgerQuery,
   PaymentMethod,
   SefPurchaseInvoiceListQuery,
+  SefSalesInvoiceListQueryInput,
   SortOrder,
   SupplierSortField,
   SupplierLedgerQuery,
@@ -316,6 +317,8 @@ export const queryKeys = {
     settings: () => ['sef', 'settings'] as const,
     trip: (tripId: string) => ['sef', 'trip', tripId] as const,
     preview: (tripId: string) => ['sef', 'preview', tripId] as const,
+    salesInvoices: (params: SefSalesInvoiceListQueryInput) =>
+      ['sef', 'sales-invoices', params] as const,
     purchaseInvoices: (params: SefPurchaseInvoiceListQuery) =>
       ['sef', 'purchase-invoices', params] as const,
     purchaseExpenseDraft: (invoiceId: string) =>

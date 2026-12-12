@@ -1,0 +1,257 @@
+'use client';
+
+import {
+  SEF_SALES_INVOICE_FILTER_LABELS,
+  SEF_SALES_INVOICE_FILTERS,
+  type SefSalesInvoiceFilter,
+  type SefSalesInvoiceListItemDto,
+} from '@rental-admin/shared';
+import { ExternalLink, RefreshCw, Send } from 'lucide-react';
+import Link from 'next/link';
+import { useDeferredValue, useState } from 'react';
+
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
+import { PageHeader } from '@/components/common/page-header';
+import { TableSkeleton } from '@/components/common/table-skeleton';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SefInvoiceStatusBadge } from '@/features/sef/components/sef-invoice-status-badge';
+import {
+  useRefreshOpenSefInvoices,
+  useSefSalesInvoices,
+} from '@/features/sef/hooks/use-sef-sales-invoices';
+import { formatDateTime, formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+const COLUMNS = 7;
+const PAGE_SIZE = 20;
+
+const EMPTY_TITLES: Record<SefSalesInvoiceFilter, string> = {
+  ALL: 'Još nijedan račun nije poslat na SEF',
+  ATTENTION: 'Nijedan račun ne traži pažnju',
+  WAITING: 'Nijedan račun ne čeka kupca',
+  APPROVED: 'Nema prihvaćenih računa',
+  CLOSED: 'Nema otkazanih ni storniranih računa',
+};
+
+function tripLabel(invoice: SefSalesInvoiceListItemDto): string {
+  if (invoice.targetType === 'TRIP_SERIES_MONTH') {
+    return `Serija, ${invoice.tripCount} ${invoice.tripCount === 1 ? 'vožnja' : 'vožnji'}`;
+  }
+
+  return invoice.tripReferenceNumber ?? 'Vožnja';
+}
+
+/**
+ * Outgoing invoices: everything the firm sent to SEF, with its status. Sending, cancelling and
+ * storno stay on the trip, where the invoice is made.
+ */
+export function SefSalesInvoicesManager() {
+  const [filter, setFilter] = useState<SefSalesInvoiceFilter>('ALL');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const deferredSearch = useDeferredValue(search.trim());
+  const query = useSefSalesInvoices({
+    page,
+    limit: PAGE_SIZE,
+    filter,
+    search: deferredSearch || undefined,
+  });
+  const refresh = useRefreshOpenSefInvoices();
+  const invoices = query.data?.invoices;
+  const pagination = query.data?.pagination;
+
+  return (
+    <>
+      <PageHeader
+        title="Izlazni računi"
+        description="Računi poslati kupcima preko SEF-a i njihov status. Slanje, otkazivanje i storno rade se na vožnji."
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate()}
+          >
+            <RefreshCw className={cn('size-4', refresh.isPending && 'animate-spin')} aria-hidden />
+            {refresh.isPending ? 'Proveravam na SEF-u…' : 'Osveži statuse sa SEF-a'}
+          </Button>
+        }
+      />
+
+      <Card className="mb-4 shadow-none">
+        <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Prikaz računa">
+            {SEF_SALES_INVOICE_FILTERS.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={filter === value ? 'default' : 'outline'}
+                aria-pressed={filter === value}
+                onClick={() => {
+                  setFilter(value);
+                  setPage(1);
+                }}
+              >
+                {SEF_SALES_INVOICE_FILTER_LABELS[value]}
+              </Button>
+            ))}
+          </div>
+          <div className="space-y-1.5 lg:w-64">
+            <Label htmlFor="sef-sales-search">Broj računa</Label>
+            <Input
+              id="sef-sales-search"
+              placeholder="npr. RC-2026-0007"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-none">
+        <CardContent className="space-y-4 px-0">
+          {query.isError ? (
+            <ErrorState
+              error={query.error}
+              title="Izlazni računi nisu učitani"
+              retryLabel="Pokušaj ponovo"
+              retryingLabel="Učitavanje…"
+              onRetry={() => void query.refetch()}
+              isRetrying={query.isFetching}
+              className="m-6"
+            />
+          ) : invoices && invoices.length === 0 ? (
+            <EmptyState
+              icon={Send}
+              title={deferredSearch ? 'Nema računa sa tim brojem' : EMPTY_TITLES[filter]}
+              description={
+                filter === 'ALL' && !deferredSearch
+                  ? 'Račun se šalje sa stranice fakturisane vožnje, dugmetom „Pošalji na SEF“.'
+                  : 'Promenite prikaz ili pretragu.'
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-6">Poslat</TableHead>
+                    <TableHead>Broj računa</TableHead>
+                    <TableHead>Kupac</TableHead>
+                    <TableHead>Vožnja</TableHead>
+                    <TableHead className="text-right">Iznos</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="pr-6 text-right">Akcije</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {!invoices ? (
+                    <TableSkeleton columns={COLUMNS} />
+                  ) : (
+                    invoices.map((invoice) => (
+                      <TableRow key={invoice.id} className={cn(invoice.superseded && 'opacity-60')}>
+                        <TableCell className="pl-6 whitespace-nowrap">
+                          {invoice.sentAt ? formatDateTime(invoice.sentAt) : '—'}
+                          {invoice.sentByUsername ? (
+                            <span className="text-muted-foreground block text-xs">
+                              {invoice.sentByUsername}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="font-medium">{invoice.invoiceNumber}</span>
+                          {invoice.environment === 'DEMO' ? (
+                            <Badge variant="outline" className="ml-2">
+                              Demo
+                            </Badge>
+                          ) : null}
+                          {invoice.superseded ? (
+                            <span className="text-muted-foreground block text-xs">
+                              Kasnije poslat ponovo
+                            </span>
+                          ) : invoice.stornoNumber ? (
+                            <span className="text-muted-foreground block text-xs">
+                              Storno {invoice.stornoNumber}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="max-w-64 whitespace-normal">
+                          {invoice.buyerName ?? '—'}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">{tripLabel(invoice)}</TableCell>
+                        <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                          {formatMoney(invoice.grossAmount)}
+                        </TableCell>
+                        <TableCell className="max-w-56 whitespace-normal">
+                          <SefInvoiceStatusBadge status={invoice.status} />
+                          {invoice.lastError ? (
+                            <span className="text-destructive mt-1 block text-xs">
+                              {invoice.lastError}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="pr-6 text-right">
+                          {invoice.tripId ? (
+                            <Button type="button" size="sm" variant="ghost" asChild>
+                              <Link href={`/trips/${invoice.tripId}`}>
+                                <ExternalLink className="size-4" aria-hidden />
+                                Otvori vožnju
+                              </Link>
+                            </Button>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">Vožnja obrisana</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {pagination && pagination.totalPages > 1 ? (
+            <div className="flex items-center justify-end gap-2 px-6">
+              <span className="text-muted-foreground text-xs tabular-nums">
+                Strana {pagination.page} od {pagination.totalPages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Prethodna
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page >= pagination.totalPages}
+                onClick={() => setPage(page + 1)}
+              >
+                Sledeća
+              </Button>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+    </>
+  );
+}

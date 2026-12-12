@@ -6,6 +6,7 @@ import { env } from './config/env';
 import { disconnectPrisma } from './config/prisma';
 import { destroyS3Client } from './config/s3';
 import { ensureBootstrapSuperadmin } from './services/bootstrap.service';
+import { startSefStatusSync } from './services/sef-status-sync';
 import { logger } from './utils/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -25,6 +26,9 @@ void ensureBootstrapSuperadmin().catch((error: unknown) => {
   logger.error('Could not create the bootstrap superadmin', error);
 });
 
+// Keeps SEF invoice statuses current without anyone opening the trip.
+const stopSefStatusSync = env.isTest ? () => undefined : startSefStatusSync();
+
 let isShuttingDown = false;
 
 const shutdown = async (signal: string): Promise<void> => {
@@ -41,6 +45,7 @@ const shutdown = async (signal: string): Promise<void> => {
   }, SHUTDOWN_TIMEOUT_MS);
 
   forceExit.unref();
+  stopSefStatusSync();
 
   try {
     await new Promise<void>((resolve, reject) => {

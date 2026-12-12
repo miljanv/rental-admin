@@ -9,6 +9,7 @@ import {
   getPurchaseInvoiceXml,
   getSalesInvoice,
   listPurchaseInvoices,
+  listSalesInvoiceChanges,
   pingSef,
   SefApiError,
   sefUrl,
@@ -369,5 +370,67 @@ describe('purchase invoice calls', () => {
       accepted: true,
       comment: null,
     });
+  });
+});
+
+describe('listSalesInvoiceChanges', () => {
+  it('asks for one day of changes and keeps only usable events', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            EventId: 18592966,
+            Date: '2026-12-11T23:00:01.3189370Z',
+            NewInvoiceStatus: 'Mistake',
+            SalesInvoiceId: 5896487,
+            Comment: null,
+          },
+          { EventId: 1, NewInvoiceStatus: 'Sent' },
+        ]),
+        { status: 200 },
+      ),
+    );
+
+    const changes = await listSalesInvoiceChanges(
+      { environment: 'DEMO', apiKey: 'key-1' },
+      '2026-12-11',
+      fetchMock,
+    );
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      'https://demoefaktura.mfin.gov.rs/api/publicApi/sales-invoice/changes?date=2026-12-11',
+    );
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST' });
+    expect(changes).toEqual([
+      {
+        eventId: 18592966,
+        salesInvoiceId: '5896487',
+        status: 'Mistake',
+        comment: null,
+        occurredAt: new Date('2026-12-11T23:00:01.3189370Z'),
+      },
+    ]);
+  });
+});
+
+describe('SEF error texts', () => {
+  it('explains a known SEF error code in Serbian instead of passing SEF text through', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          Message: 'Invoice for cancellation not long enough in sending status',
+          ErrorCode: 'InvoiceForCancellationNotLongEnoughInSendingStatus',
+        }),
+        { status: 400 },
+      ),
+    );
+
+    await expect(
+      cancelSalesInvoice(
+        { environment: 'DEMO', apiKey: 'key-1' },
+        { salesInvoiceId: '5896433', comment: 'Pogrešan iznos' },
+        fetchMock,
+      ),
+    ).rejects.toThrow('SEF još isporučuje ovaj račun');
   });
 });
