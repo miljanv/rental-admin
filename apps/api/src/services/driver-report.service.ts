@@ -397,6 +397,12 @@ export const acceptDriverReport = async (
   input: AcceptDriverReportRequest,
 ): Promise<DriverReportAdminDto> => {
   const report = await loadReport(id);
+  const assignment = await prisma.tripDriver.findUnique({
+    where: { tripId_driverId: { tripId: report.tripId, driverId: report.driverId } },
+    select: { advanceAmount: true, advanceStatus: true },
+  });
+  const hasPaidAdvance =
+    assignment?.advanceStatus !== 'DRAFT' && (assignment?.advanceAmount ?? 0) > 0;
   const byId = new Map(report.expenses.map((expense) => [expense.id, expense]));
 
   for (const decision of input.expenses) {
@@ -502,6 +508,7 @@ export const acceptDriverReport = async (
         amount: next.amount,
         paymentMethod: next.paymentMethod,
         paymentCardId: next.paymentCardId ?? null,
+        driverId: next.paymentMethod === 'CASH' && hasPaidAdvance ? report.driverId : null,
         note: next.note,
         fileId: expense.fileId,
       });

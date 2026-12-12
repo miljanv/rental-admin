@@ -79,6 +79,15 @@ export const TRANSACTION_STATUSES = ['OPEN', 'SETTLED'] as const;
 
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
 
+export const ADVANCE_TYPES = ['DRIVER_ADVANCE', 'SUPPLIER_ADVANCE'] as const;
+
+export type AdvanceType = (typeof ADVANCE_TYPES)[number];
+
+export const ADVANCE_TYPE_LABELS: Record<AdvanceType, string> = {
+  DRIVER_ADVANCE: 'Akontacija vozaču',
+  SUPPLIER_ADVANCE: 'Avans dobavljaču',
+};
+
 export const TRANSACTION_STATUS_LABELS: Record<TransactionStatus, string> = {
   OPEN: 'Nerazdužen',
   SETTLED: 'Razdužen',
@@ -170,6 +179,7 @@ export interface TransactionDto {
   driver: TransactionDriverDto | null;
   contractId: string | null;
   isAdvance: boolean;
+  advanceType: AdvanceType | null;
   status: TransactionStatus;
   linkedTransactionId: string | null;
   sourceType: TransactionSourceType;
@@ -194,6 +204,7 @@ export interface BankStatementImportResult {
   accountNumber: string | null;
   imported: number;
   skipped: number;
+  userSkipped: number;
   duplicateSkipped: number;
   invalidSkipped: number;
   matchedPartners: number;
@@ -325,4 +336,52 @@ export interface SettlementTargetsDto {
 export interface CreatePaymentAllocationResult {
   allocation: PaymentAllocationDto;
   transaction: TransactionDto;
+}
+
+export const FINANCE_RECONCILIATION_ISSUE_CODES = [
+  'MISSING_POSTING',
+  'POSTING_MISMATCH',
+  'ORPHAN_POSTING',
+  'DUPLICATE_POSTING',
+  'INVALID_ADVANCE_TYPE',
+  'POSSIBLE_DUPLICATE_EXPENSE',
+] as const;
+
+export type FinanceReconciliationIssueCode = (typeof FINANCE_RECONCILIATION_ISSUE_CODES)[number];
+
+export interface FinanceReconciliationIssueDto {
+  code: FinanceReconciliationIssueCode;
+  severity: 'ERROR' | 'WARNING';
+  sourceType: TransactionSourceType | 'COMPANY_EXPENSE';
+  sourceId: string;
+  transactionId: string | null;
+  message: string;
+  expectedAmount: number | null;
+  actualAmount: number | null;
+  /** Candidate operational source for an explicitly confirmed duplicate link. */
+  relatedSourceType: 'FUEL_LOG' | 'MAINTENANCE' | null;
+  relatedSourceId: string | null;
+}
+
+export interface FinanceReconciliationDto {
+  generatedAt: string;
+  truncated: boolean;
+  summary: {
+    checkedSources: number;
+    totalIssues: number;
+    errors: number;
+    warnings: number;
+    missingPostings: number;
+    mismatchedPostings: number;
+    orphanPostings: number;
+    duplicatePostings: number;
+    possibleDuplicateExpenses: number;
+  };
+  issues: FinanceReconciliationIssueDto[];
+}
+
+export interface FinanceReconciliationRunResult extends FinanceReconciliationDto {
+  mode: 'DRY_RUN' | 'APPLY';
+  repaired: number;
+  skipped: number;
 }

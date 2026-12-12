@@ -5,19 +5,21 @@ import {
   type DeleteTripExpenseResult,
   type TripDto,
   type TripExpenseDto,
+  type TripExpenseCategory,
   type TripExpensePaymentMethod,
   type TripExpenseWriteRequest,
   type TripSettlementDto,
   type TripSettlementWriteRequest,
 } from '@rental-admin/shared';
 
-import { prisma } from '../config/prisma';
+import { prisma, type TransactionClient } from '../config/prisma';
 import { badRequest, notFound } from '../utils/app-error';
+import { financeWrite } from '../utils/finance-write';
 import { logger } from '../utils/logger';
 import { toTripDto } from '../utils/trip-mapper';
 import { toTripExpenseDto, type TripExpenseRecord } from '../utils/trip-expense-mapper';
 import { assertUploadedFile, deleteAttachedFile } from './file-attachment.service';
-import { deleteOperationalTransaction, upsertOperationalExpense } from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 import {
   assertDriversExist,
   parseDate,
@@ -28,7 +30,80 @@ import {
 import { lastKnownOdometerKm, odometerFloorIssues } from './driver-portal.service';
 import { applyTripVehicleKm } from './trip-vehicle-km.service';
 
-const expenseInclude = { file: true, paymentCard: { select: { id: true, name: true } } } as const;
+const expenseInclude = {
+  file: true,
+  paymentCard: { select: { id: true, name: true } },
+  tripDriver: {
+    select: { driver: { select: { id: true, firstName: true, lastName: true } } },
+  },
+} as const;
+
+const tripExpenseCategory = (category: TripExpenseCategory) => {
+  if (category === 'FUEL') return 'FUEL' as const;
+  if (category === 'ROADSIDE_REPAIR') return 'PARTS' as const;
+  if (category === 'PER_DIEM') return 'SALARY' as const;
+  return 'OTHER' as const;
+};
+
+const tripExpensePaymentMethod = (paymentMethod: TripExpensePaymentMethod) =>
+  paymentMethod === 'CASH' ? ('CASH' as const) : ('ACCOUNT' as const);
+
+const resolveTripDriverId = async (
+  tx: TransactionClient,
+  tripId: string,
+  input: Pick<TripExpenseWriteRequest, 'driverId' | 'paymentMethod'>,
+): Promise<string | null> => {
+  if (!input.driverId) return null;
+
+  const assignment = await tx.tripDriver.findUnique({
+    where: { tripId_driverId: { tripId, driverId: input.driverId } },
+    select: { id: true, advanceAmount: true, advanceStatus: true },
+  });
+
+  if (!assignment) {
+    throw badRequest('Izabrani vozač nije raspoređen na ovu vožnju.');
+  }
+
+  if (
+    input.paymentMethod !== 'CASH' ||
+    assignment.advanceStatus === 'DRAFT' ||
+    (assignment.advanceAmount ?? 0) <= 0
+  ) {
+    throw badRequest('Trošak može da se veže samo za isplaćenu akontaciju vozača.');
+  }
+
+  return assignment.id;
+};
+
+const postTripExpense = async (
+  tx: TransactionClient,
+  expense: {
+    id: string;
+    category: TripExpenseCategory;
+    amount: number;
+    paymentMethod: TripExpensePaymentMethod;
+    note: string | null;
+    tripDriver: { driver: { id: string } } | null;
+  },
+  trip: TripDto,
+): Promise<void> => {
+  await postOperationalExpense(
+    {
+      sourceType: 'TRIP_EXPENSE',
+      sourceId: expense.id,
+      category: tripExpenseCategory(expense.category),
+      amount: expense.amount,
+      paymentMethod: tripExpensePaymentMethod(expense.paymentMethod),
+      occurredAt: trip.departureDate,
+      vehicleId: trip.vehicles[0]?.id ?? null,
+      driverId: expense.tripDriver?.driver.id ?? null,
+      partner: tripClientDisplayName(trip) || null,
+      route: tripRouteLabel(trip),
+      note: expense.note ?? `Trošak vožnje — ${trip.referenceNumber ?? tripRouteLabel(trip)}`,
+    },
+    tx,
+  );
+};
 
 const loadTrip = async (tripId: string) => {
   const record = await prisma.trip.findUnique({ where: { id: tripId }, include: tripInclude });
@@ -78,7 +153,7 @@ export const syncTripDriverPayouts = async (tripId: string): Promise<void> => {
       route: tripRouteLabel(trip),
     };
 
-    await upsertOperationalExpense({
+    await postOperationalExpense({
       ...shared,
       sourceType: 'TRIP_DRIVER_PER_DIEM',
       sourceId: assignment.id,
@@ -89,7 +164,7 @@ export const syncTripDriverPayouts = async (tripId: string): Promise<void> => {
       note: `Dnevnica — ${driverName} (${label})`,
     });
 
-    await upsertOperationalExpense({
+    await postOperationalExpense({
       ...shared,
       sourceType: 'TRIP_DRIVER_ADVANCE',
       sourceId: assignment.id,
@@ -97,7 +172,8 @@ export const syncTripDriverPayouts = async (tripId: string): Promise<void> => {
       amount: assignment.advanceStatus === 'DRAFT' ? null : assignment.advanceAmount,
       paymentMethod: assignment.advanceStatus === 'DRAFT' ? null : 'CASH',
       occurredAt: assignment.advancePaidAt?.toISOString().slice(0, 10) ?? trip.departureDate,
-      isAdvance: true,
+      advanceType: 'DRIVER_ADVANCE',
+      status: assignment.advanceStatus === 'SETTLED' ? 'SETTLED' : 'OPEN',
       note: `Akontacija za putne troškove — ${driverName} (${label})`,
     });
   }
@@ -131,15 +207,18 @@ export const listTripExpenses = async (tripId: string): Promise<TripExpenseDto[]
 };
 
 /** A card is kept only for a company-card payment, and only one this firm has. */
-export const resolvePaymentCardId = async (input: {
-  paymentMethod: TripExpensePaymentMethod;
-  paymentCardId: string | null;
-}): Promise<string | null> => {
+export const resolvePaymentCardId = async (
+  input: {
+    paymentMethod: TripExpensePaymentMethod;
+    paymentCardId: string | null;
+  },
+  tx: TransactionClient = prisma,
+): Promise<string | null> => {
   if (input.paymentMethod !== 'COMPANY_CARD' || !input.paymentCardId) {
     return null;
   }
 
-  const card = await prisma.paymentCard.findFirst({
+  const card = await tx.paymentCard.findFirst({
     where: { id: input.paymentCardId },
     select: { id: true },
   });
@@ -155,20 +234,26 @@ export const createTripExpense = async (
   tripId: string,
   input: TripExpenseWriteRequest,
 ): Promise<TripExpenseDto> => {
-  await loadTrip(tripId);
   await assertUploadedFile(input.fileId);
+  const trip = toTripDto(await loadTrip(tripId));
 
-  const record = await prisma.tripExpense.create({
-    data: {
-      tripId,
-      category: input.category,
-      amount: input.amount,
-      paymentMethod: input.paymentMethod,
-      paymentCardId: await resolvePaymentCardId(input),
-      note: input.note,
-      fileId: input.fileId,
-    },
-    include: expenseInclude,
+  const record = await financeWrite(async (tx) => {
+    const created = await tx.tripExpense.create({
+      data: {
+        tripId,
+        tripDriverId: await resolveTripDriverId(tx, tripId, input),
+        category: input.category,
+        amount: input.amount,
+        paymentMethod: input.paymentMethod,
+        paymentCardId: await resolvePaymentCardId(input, tx),
+        note: input.note,
+        fileId: input.fileId,
+      },
+      include: expenseInclude,
+    });
+
+    await postTripExpense(tx, created, trip);
+    return created;
   });
 
   logger.info('Trip expense created', { tripId, expenseId: record.id });
@@ -183,18 +268,25 @@ export const updateTripExpense = async (
 ): Promise<TripExpenseDto> => {
   const existing = await loadExpense(tripId, expenseId);
   await assertUploadedFile(input.fileId);
+  const trip = toTripDto(await loadTrip(tripId));
 
-  const record = await prisma.tripExpense.update({
-    where: { id: expenseId },
-    data: {
-      category: input.category,
-      amount: input.amount,
-      paymentMethod: input.paymentMethod,
-      paymentCardId: await resolvePaymentCardId(input),
-      note: input.note,
-      fileId: input.fileId,
-    },
-    include: expenseInclude,
+  const record = await financeWrite(async (tx) => {
+    const updated = await tx.tripExpense.update({
+      where: { id: expenseId },
+      data: {
+        tripDriverId: await resolveTripDriverId(tx, tripId, input),
+        category: input.category,
+        amount: input.amount,
+        paymentMethod: input.paymentMethod,
+        paymentCardId: await resolvePaymentCardId(input, tx),
+        note: input.note,
+        fileId: input.fileId,
+      },
+      include: expenseInclude,
+    });
+
+    await postTripExpense(tx, updated, trip);
+    return updated;
   });
 
   if (existing.fileId && existing.fileId !== input.fileId) {
@@ -212,17 +304,19 @@ export const deleteTripExpense = async (
 ): Promise<DeleteTripExpenseResult> => {
   const existing = await loadExpense(tripId, expenseId);
 
-  await deleteOperationalTransaction('TRIP_EXPENSE', expenseId);
-  // An expense a driver reported and the office accepted counts as rejected once deleted.
-  await prisma.driverTripReportExpense.updateMany({
-    where: { tripExpenseId: expenseId },
-    data: {
-      status: 'REJECTED',
-      tripExpenseId: null,
-      rejectionReason: 'Trošak je obrisan u kancelariji.',
-    },
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('TRIP_EXPENSE', expenseId, undefined, tx);
+    // An expense a driver reported and the office accepted counts as rejected once deleted.
+    await tx.driverTripReportExpense.updateMany({
+      where: { tripExpenseId: expenseId },
+      data: {
+        status: 'REJECTED',
+        tripExpenseId: null,
+        rejectionReason: 'Trošak je obrisan u kancelariji.',
+      },
+    });
+    await tx.tripExpense.delete({ where: { id: expenseId } });
   });
-  await prisma.tripExpense.delete({ where: { id: expenseId } });
   await deleteAttachedFile(existing.fileId);
   logger.info('Trip expense deleted', { tripId, expenseId });
 

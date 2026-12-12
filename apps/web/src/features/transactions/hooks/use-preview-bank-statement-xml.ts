@@ -1,6 +1,6 @@
 'use client';
 
-import type { BankStatementXmlImportRequest } from '@rental-admin/shared';
+import type { BankStatementXmlImportInput } from '@rental-admin/shared';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -9,7 +9,7 @@ import { getApiErrorMessage } from '@/lib/api-error';
 
 export const usePreviewBankStatementXml = () =>
   useMutation({
-    mutationFn: (body: BankStatementXmlImportRequest) => previewBankStatementXml(body),
+    mutationFn: (body: BankStatementXmlImportInput) => previewBankStatementXml(body),
     onError: (error) => {
       toast.error('Izvod nije analiziran.', { description: getApiErrorMessage(error) });
     },

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ADVANCE_TYPE_LABELS,
   TRANSACTION_STATUS_LABELS,
   TRANSACTION_TYPE_LABELS,
   type TransactionDto,
@@ -31,7 +32,7 @@ export function TransactionTypeBadge({ type, className }: TransactionTypeBadgePr
 }
 
 interface AdvanceStatusBadgeProps {
-  transaction: Pick<TransactionDto, 'isAdvance' | 'status'>;
+  transaction: Pick<TransactionDto, 'isAdvance' | 'advanceType' | 'status'>;
   className?: string;
 }
 
@@ -50,6 +51,7 @@ export function AdvanceStatusBadge({ transaction, className }: AdvanceStatusBadg
         className,
       )}
     >
+      {transaction.advanceType ? ADVANCE_TYPE_LABELS[transaction.advanceType] : 'Avans'} ·{' '}
       {TRANSACTION_STATUS_LABELS[transaction.status]}
     </Badge>
   );

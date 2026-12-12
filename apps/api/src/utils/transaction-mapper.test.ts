@@ -19,6 +19,7 @@ const record: FinanceTransactionRecord = {
   driverId: null,
   contractId: null,
   isAdvance: true,
+  advanceType: 'SUPPLIER_ADVANCE',
   status: 'OPEN',
   linkedTransactionId: null,
   sourceType: 'MANUAL',

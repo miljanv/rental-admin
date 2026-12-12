@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table';
 import { ExpenseCategoryPie } from '@/features/transactions/components/expense-category-pie';
 import { FinanceExportMenu } from '@/features/transactions/components/finance-export-menu';
+import { FinanceReconciliationCard } from '@/features/transactions/components/finance-reconciliation-card';
 import { MonthlyIncomeExpenseChart } from '@/features/transactions/components/monthly-income-expense-chart';
 import { OpenItemsSummary } from '@/features/transactions/components/open-items-summary';
 import { PaymentMethodBreakdown } from '@/features/transactions/components/payment-method-breakdown';
@@ -93,6 +94,8 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
           </div>
 
           <OpenItemsSummary />
+
+          <FinanceReconciliationCard />
 
           <Card className="shadow-none">
             <CardHeader>

@@ -4,7 +4,7 @@ const { prismaMock, createTripExpenseMock, createFuelLogMock, auditMock } = vi.h
   const mock = {
     driverTripReport: { findFirst: vi.fn(), update: vi.fn(), count: vi.fn() },
     trip: { findFirst: vi.fn(), update: vi.fn() },
-    tripDriver: { findMany: vi.fn() },
+    tripDriver: { findMany: vi.fn(), findUnique: vi.fn() },
     driverTripReportExpense: { updateMany: vi.fn(), update: vi.fn(), findMany: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -93,6 +93,7 @@ beforeEach(() => {
     work(prismaMock),
   );
   prismaMock.driverTripReport.findFirst.mockResolvedValue(report());
+  prismaMock.tripDriver.findUnique.mockResolvedValue(null);
   prismaMock.driverTripReportExpense.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.driverTripReportExpense.update.mockResolvedValue({});
   prismaMock.driverTripReportExpense.findMany.mockResolvedValue([{ status: 'ACCEPTED' }]);
@@ -149,6 +150,7 @@ describe('acceptDriverReport', () => {
       amount: 1_840,
       paymentMethod: 'CASH',
       paymentCardId: null,
+      driverId: null,
       note: null,
       fileId: 'file_1',
     });
@@ -160,6 +162,23 @@ describe('acceptDriverReport', () => {
       where: { id: 'rep_1' },
       data: expect.objectContaining({ status: 'ACCEPTED', reviewedById: 'user_1' }),
     });
+  });
+
+  it('links a reported cash expense to the driver when a paid advance exists', async () => {
+    prismaMock.tripDriver.findUnique.mockResolvedValue({
+      advanceAmount: 10_000,
+      advanceStatus: 'PAID',
+    });
+
+    await acceptDriverReport('rep_1', {
+      expenses: [{ id: 'exp_1', accept: true }],
+      comment: null,
+    });
+
+    expect(createTripExpenseMock).toHaveBeenCalledWith(
+      'trip_1',
+      expect.objectContaining({ driverId: 'drv_1' }),
+    );
   });
 
   it('writes an untouched expense without a trace of a correction', async () => {

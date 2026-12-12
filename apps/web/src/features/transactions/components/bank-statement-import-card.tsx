@@ -10,8 +10,6 @@ import type {
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { useImportBankStatementXml } from '@/features/transactions/hooks/use-import-bank-statement-xml';
 import { usePreviewBankStatementXml } from '@/features/transactions/hooks/use-preview-bank-statement-xml';
 import { BankStatementPreviewSheet } from '@/features/transactions/components/bank-statement-preview-sheet';
@@ -24,7 +22,6 @@ interface PendingImport {
 
 export function BankStatementImportCard() {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [rememberMatchedAccounts, setRememberMatchedAccounts] = useState(true);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const previewMutation = usePreviewBankStatementXml();
   const importMutation = useImportBankStatementXml();
@@ -42,7 +39,11 @@ export function BankStatementImportCard() {
 
     try {
       const xml = await file.text();
-      const body = { xml, rememberMatchedAccounts };
+      const body: BankStatementXmlImportRequest = {
+        xml,
+        rememberMatchedAccounts: false,
+        decisions: [],
+      };
       const preview = await previewMutation.mutateAsync(body);
       setPendingImport({ fileName: file.name, body, preview });
     } catch {
@@ -72,18 +73,7 @@ export function BankStatementImportCard() {
           Neraspoređeni iznosi ostaju u evidenciji za ručno povezivanje.
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="remember-matched-accounts"
-            checked={rememberMatchedAccounts}
-            onCheckedChange={(value) => setRememberMatchedAccounts(value === true)}
-            disabled={isPending}
-          />
-          <Label htmlFor="remember-matched-accounts" className="text-sm">
-            Zapamti račun ako je kupac ili dobavljač pronađen po nazivu
-          </Label>
-        </div>
+      <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-end">
         <div className="flex items-center gap-2">
           <input
             ref={inputRef}
@@ -107,9 +97,22 @@ export function BankStatementImportCard() {
         fileName={pendingImport?.fileName ?? null}
         preview={pendingImport?.preview ?? null}
         isImporting={importMutation.isPending}
+        decisions={pendingImport?.body.decisions ?? []}
         onOpenChange={(open) => {
           if (!open && !importMutation.isPending) setPendingImport(null);
         }}
+        onDecisionChange={(decision) =>
+          setPendingImport((current) => {
+            if (!current) return current;
+            const decisions = current.body.decisions.filter(
+              (candidate) => candidate.rowId !== decision.rowId,
+            );
+            return {
+              ...current,
+              body: { ...current.body, decisions: [...decisions, decision] },
+            };
+          })
+        }
         onConfirm={() => void confirmImport()}
       />
     </Card>

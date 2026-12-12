@@ -99,6 +99,7 @@ export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetP
   const [expenseCategory, setExpenseCategory] = useState<TripExpenseCategory>('TOLL');
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expensePayment, setExpensePayment] = useState<TripExpensePaymentMethod>('CASH');
+  const [expenseDriverId, setExpenseDriverId] = useState('');
 
   const form = useForm<TripSettlementWriteInput, unknown, TripSettlementWriteRequest>({
     resolver: zodResolver(tripSettlementWriteSchema),
@@ -172,10 +173,12 @@ export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetP
       amount,
       paymentMethod: expensePayment,
       paymentCardId: null,
+      driverId: expensePayment === 'CASH' ? expenseDriverId || null : null,
       note: null,
       fileId: null,
     });
     setExpenseAmount('');
+    setExpenseDriverId('');
   };
 
   return (
@@ -443,7 +446,10 @@ export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetP
                 <Field id="expense-payment" label="Plaćeno">
                   <Select
                     value={expensePayment}
-                    onValueChange={(value) => setExpensePayment(value as TripExpensePaymentMethod)}
+                    onValueChange={(value) => {
+                      setExpensePayment(value as TripExpensePaymentMethod);
+                      if (value !== 'CASH') setExpenseDriverId('');
+                    }}
                   >
                     <SelectTrigger id="expense-payment" className="w-full">
                       <SelectValue />
@@ -457,6 +463,34 @@ export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetP
                     </SelectContent>
                   </Select>
                 </Field>
+                {expensePayment === 'CASH' &&
+                settlement.drivers.some(
+                  (driver) => driver.advanceStatus !== 'DRAFT' && (driver.advanceAmount ?? 0) > 0,
+                ) ? (
+                  <Field id="expense-driver" label="Akontacija vozača">
+                    <Select
+                      value={expenseDriverId || 'none'}
+                      onValueChange={(value) => setExpenseDriverId(value === 'none' ? '' : value)}
+                    >
+                      <SelectTrigger id="expense-driver" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Nije iz akontacije</SelectItem>
+                        {settlement.drivers
+                          .filter(
+                            (driver) =>
+                              driver.advanceStatus !== 'DRAFT' && (driver.advanceAmount ?? 0) > 0,
+                          )
+                          .map((driver) => (
+                            <SelectItem key={driver.id} value={driver.id}>
+                              {driver.firstName} {driver.lastName}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                ) : null}
               </div>
               <Button
                 type="button"

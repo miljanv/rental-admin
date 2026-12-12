@@ -23,15 +23,15 @@ import {
 
 import { assertDocumentHasNoAllocations } from '../utils/settled-document';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
-import { prisma } from '../config/prisma';
+import { prisma, type TransactionClient } from '../config/prisma';
 import { badRequest, notFound } from '../utils/app-error';
 import { buildPaginationMeta } from '../utils/api-response';
 import { toTripDto, type TripRecord } from '../utils/trip-mapper';
 import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { deleteAttachedFile } from './file-attachment.service';
+import { deleteOperationalPosting } from './finance-posting.service';
 import { assertNoActiveSefInvoice } from './sef-invoice-lock';
-import { deleteOperationalTransaction } from './transaction.service';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
@@ -143,7 +143,7 @@ const assertReferencesExist = async (input: TripWriteRequest): Promise<void> => 
 };
 
 export const syncTripDrivers = async (
-  tx: Pick<typeof prisma, 'tripDriver'>,
+  tx: TransactionClient,
   tripId: string,
   driverIds: string[],
 ): Promise<void> => {
@@ -157,12 +157,10 @@ export const syncTripDrivers = async (
 
   // A dropped driver's per-diem/advance Finance rows would otherwise point
   // at a TripDriver id that no longer exists.
-  await Promise.all(
-    removed.flatMap((row) => [
-      deleteOperationalTransaction('TRIP_DRIVER_PER_DIEM', row.id),
-      deleteOperationalTransaction('TRIP_DRIVER_ADVANCE', row.id),
-    ]),
-  );
+  for (const row of removed) {
+    await deleteOperationalPosting('TRIP_DRIVER_PER_DIEM', row.id, undefined, tx);
+    await deleteOperationalPosting('TRIP_DRIVER_ADVANCE', row.id, undefined, tx);
+  }
 
   const toCreate = driverIds.filter((driverId) => !existingIds.has(driverId));
 
@@ -174,7 +172,7 @@ export const syncTripDrivers = async (
 };
 
 export const syncTripRevenue = async (trip: TripDto): Promise<void> => {
-  await deleteOperationalTransaction('TRIP_REVENUE', trip.id, { includeSettled: true });
+  await deleteOperationalPosting('TRIP_REVENUE', trip.id, { includeSettled: true });
 };
 
 const syncSeriesInvoiceRevenue = async (groupId: string): Promise<void> => {
@@ -185,14 +183,14 @@ const syncSeriesInvoiceRevenue = async (groupId: string): Promise<void> => {
   });
 
   if (records.length === 0) {
-    await deleteOperationalTransaction('TRIP_REVENUE', groupId);
+    await deleteOperationalPosting('TRIP_REVENUE', groupId);
     return;
   }
 
-  await deleteOperationalTransaction('TRIP_REVENUE', groupId, { includeSettled: true });
+  await deleteOperationalPosting('TRIP_REVENUE', groupId, { includeSettled: true });
   await Promise.all(
     records.map((trip) =>
-      deleteOperationalTransaction('TRIP_REVENUE', trip.id, { includeSettled: true }),
+      deleteOperationalPosting('TRIP_REVENUE', trip.id, { includeSettled: true }),
     ),
   );
 };
@@ -862,14 +860,14 @@ export const deleteTrip = async (id: string): Promise<DeleteTripResult> => {
 
   await Promise.all([
     ...expenses.map(async (expense) => {
-      await deleteOperationalTransaction('TRIP_EXPENSE', expense.id);
+      await deleteOperationalPosting('TRIP_EXPENSE', expense.id);
       await deleteAttachedFile(expense.fileId);
     }),
     ...tripDrivers.flatMap((tripDriver) => [
-      deleteOperationalTransaction('TRIP_DRIVER_PER_DIEM', tripDriver.id),
-      deleteOperationalTransaction('TRIP_DRIVER_ADVANCE', tripDriver.id),
+      deleteOperationalPosting('TRIP_DRIVER_PER_DIEM', tripDriver.id),
+      deleteOperationalPosting('TRIP_DRIVER_ADVANCE', tripDriver.id),
     ]),
-    deleteOperationalTransaction('TRIP_REVENUE', id),
+    deleteOperationalPosting('TRIP_REVENUE', id),
   ]);
 
   // TripVehicle/TripDriver/TripExpense rows cascade automatically (onDelete: Cascade).

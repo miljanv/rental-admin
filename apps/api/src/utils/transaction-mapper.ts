@@ -1,4 +1,5 @@
 import type {
+  AdvanceType,
   Currency,
   PaymentMethod,
   TransactionCategory,
@@ -39,6 +40,7 @@ export interface FinanceTransactionRecord {
   driverId: string | null;
   contractId: string | null;
   isAdvance: boolean;
+  advanceType: AdvanceType | null;
   status: TransactionStatus;
   linkedTransactionId: string | null;
   sourceType: TransactionSourceType;
@@ -120,6 +122,7 @@ export const toTransactionDto = (record: FinanceTransactionRecord): TransactionD
     driver: record.driver ? toDriverDto(record.driver) : null,
     contractId: record.contractId,
     isAdvance: record.isAdvance,
+    advanceType: record.advanceType,
     status: record.status,
     linkedTransactionId: record.linkedTransactionId,
     sourceType: record.sourceType,

@@ -4,6 +4,7 @@ import type {
   BankStatementEntryWriteRequest,
   BankStatementImportResult,
   BankStatementPreviewResult,
+  BankStatementXmlImportInput,
   BankStatementXmlImportRequest,
   Currency,
   DeleteTransactionResult,
@@ -15,7 +16,6 @@ import type {
   MissingSupplyDatesDto,
   OpenItemsTotalsDto,
   PaginationMeta,
-  PaymentMethod,
   PaymentAllocationDto,
   PaymentAllocationWriteRequest,
   SettleAdvancesRequest,
@@ -35,6 +35,7 @@ import type {
 } from '@rental-admin/shared';
 import {
   buildFinanceReport,
+  bankStatementXmlImportSchema,
   companyExpenseFinanceCategory,
   defaultFinanceReportRange,
   isUnallocatableCategory,
@@ -546,6 +547,28 @@ const isValidStatementEntry = (entry: ParsedStatementEntry): boolean =>
   Number.isFinite(entry.amount) &&
   entry.amount > 0;
 
+const statementEntryIdentity = (
+  parsed: ParsedBankStatementXml,
+  entry: ParsedStatementEntry,
+  occurrence: number,
+): { bankReference: string; sourceId: string } => {
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify({
+        account: canonicalBankAccount(parsed.accountNumber),
+        statement: parsed.statementNumber,
+        entry,
+      }),
+    )
+    .digest('hex');
+  const bankReference = entry.fitId ?? `xml:${fingerprint}:${occurrence}`;
+
+  return {
+    bankReference,
+    sourceId: `bank:${canonicalBankAccount(parsed.accountNumber)}:${bankReference}`,
+  };
+};
+
 const assertVehicleExists = async (vehicleId: string | null): Promise<void> => {
   if (!vehicleId) {
     return;
@@ -646,6 +669,7 @@ const toManualWriteData = async (input: TransactionWriteRequest) => ({
   driverId: input.driverId,
   contractId: input.contractId,
   isAdvance: input.isAdvance,
+  advanceType: input.isAdvance ? ('SUPPLIER_ADVANCE' as const) : null,
   status: input.isAdvance ? ('OPEN' as const) : ('OPEN' as const),
   sourceType: 'MANUAL' as const,
   sourceId: null,
@@ -670,6 +694,7 @@ const toBankStatementWriteData = async (input: BankStatementEntryWriteRequest) =
   driverId: input.driverId,
   contractId: input.contractId,
   isAdvance: false,
+  advanceType: null,
   status: 'SETTLED' as const,
   sourceType: 'BANK_STATEMENT' as const,
   sourceId: null,
@@ -777,8 +802,9 @@ export const createBankStatementEntry = async (
 const STATEMENT_ROW_WRITE_OPTIONS = { timeout: 120_000 };
 
 export const importBankStatementXml = async (
-  input: BankStatementXmlImportRequest,
+  rawInput: BankStatementXmlImportInput,
 ): Promise<BankStatementImportResult> => {
+  const input: BankStatementXmlImportRequest = bankStatementXmlImportSchema.parse(rawInput);
   const parsed = parseBankStatementXml(input.xml);
   assertDinarStatement(parsed);
 
@@ -787,8 +813,10 @@ export const importBankStatementXml = async (
   }
 
   const imported: FinanceTransactionRecord[] = [];
+  const decisions = new Map(input.decisions.map((decision) => [decision.rowId, decision]));
   let duplicateSkipped = 0;
   let invalidSkipped = 0;
+  let userSkipped = 0;
   let matchedPartners = 0;
   let matchedSuppliers = 0;
   let allocated = 0;
@@ -803,19 +831,16 @@ export const importBankStatementXml = async (
 
     // Some banks omit FITID. Keep every row, including identical rows in one
     // statement, while making a repeat import of that statement idempotent.
-    const fingerprint = createHash('sha256')
-      .update(
-        JSON.stringify({
-          account: canonicalBankAccount(parsed.accountNumber),
-          statement: parsed.statementNumber,
-          entry,
-        }),
-      )
-      .digest('hex');
-    const occurrence = occurrences.get(fingerprint) ?? 0;
-    occurrences.set(fingerprint, occurrence + 1);
-    const bankReference = entry.fitId ?? `xml:${fingerprint}:${occurrence}`;
-    const sourceId = `bank:${canonicalBankAccount(parsed.accountNumber)}:${bankReference}`;
+    const occurrenceKey = JSON.stringify(entry);
+    const occurrence = occurrences.get(occurrenceKey) ?? 0;
+    occurrences.set(occurrenceKey, occurrence + 1);
+    const { bankReference, sourceId } = statementEntryIdentity(parsed, entry, occurrence);
+    const decision = decisions.get(sourceId);
+
+    if (decision?.action === 'SKIP') {
+      userSkipped += 1;
+      continue;
+    }
 
     const accountNumber = normalizeBankAccount(entry.payeeAccountNumber);
     const isIncome = entry.type === 'INCOME';
@@ -823,46 +848,49 @@ export const importBankStatementXml = async (
     let matchedSupplier: MatchableSupplier | null = null;
     let matchedByAccount = false;
     let conflictReason: string | null = null;
+    const hasCounterpartyOverride = decision?.counterpartyId !== undefined;
+    const manuallySelected = typeof decision?.counterpartyId === 'string';
 
     if (isIncome) {
-      const resolution = await resolvePartnerForStatementEntry(entry.payeeName, accountNumber);
-      matchedPartner = resolution.counterparty;
-      matchedByAccount = resolution.matchedByAccount;
-      conflictReason = resolution.conflictReason;
-
-      if (
-        matchedPartner &&
-        !matchedByAccount &&
-        input.rememberMatchedAccounts &&
-        accountNumber &&
-        !isSharedTreasuryAccountNumber(accountNumber)
-      ) {
-        await prisma.partnerBankAccount
-          .create({
-            data: {
-              organizationId: requireOrganizationId(),
-              partnerId: matchedPartner.id,
-              accountNumber,
-            },
-          })
-          .catch(() => null);
+      if (manuallySelected) {
+        matchedPartner = await prisma.partner.findUnique({
+          where: { id: decision.counterpartyId! },
+          select: {
+            id: true,
+            type: true,
+            companyName: true,
+            firstName: true,
+            lastName: true,
+            nickname: true,
+          },
+        });
+        if (!matchedPartner) throw badRequest('Izabrani kupac za stavku izvoda ne postoji.');
+      } else if (!hasCounterpartyOverride) {
+        const resolution = await resolvePartnerForStatementEntry(entry.payeeName, accountNumber);
+        matchedPartner = resolution.counterparty;
+        matchedByAccount = resolution.matchedByAccount;
+        conflictReason = resolution.conflictReason;
       }
 
       if (matchedPartner) {
         matchedPartners += 1;
       }
     } else {
-      const resolution = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
-      matchedSupplier = resolution.counterparty;
-      matchedByAccount = resolution.matchedByAccount;
-      conflictReason = resolution.conflictReason;
+      if (manuallySelected) {
+        matchedSupplier = await prisma.supplier.findUnique({
+          where: { id: decision.counterpartyId! },
+          select: { id: true, name: true },
+        });
+        if (!matchedSupplier) throw badRequest('Izabrani dobavljač za stavku izvoda ne postoji.');
+      } else if (!hasCounterpartyOverride) {
+        const resolution = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
+        matchedSupplier = resolution.counterparty;
+        matchedByAccount = resolution.matchedByAccount;
+        conflictReason = resolution.conflictReason;
+      }
 
       if (matchedSupplier) {
         matchedSuppliers += 1;
-
-        if (!matchedByAccount && input.rememberMatchedAccounts && accountNumber) {
-          await rememberSupplierBankAccount(matchedSupplier.id, accountNumber);
-        }
       }
     }
 
@@ -873,8 +901,14 @@ export const importBankStatementXml = async (
       entry.purposeCode ? `Šifra ${entry.purposeCode}` : null,
       entry.payeeReferenceNumber ? `Poziv ${entry.payeeReferenceNumber}` : null,
       accountNumber ? `Račun ${accountNumber}` : null,
-      !matchedByAccount && matchedPartner ? 'Kupac povezan po nazivu' : null,
-      !matchedByAccount && matchedSupplier ? 'Dobavljač povezan po nazivu' : null,
+      !matchedByAccount && matchedPartner && !manuallySelected ? 'Kupac povezan po nazivu' : null,
+      !matchedByAccount && matchedSupplier && !manuallySelected
+        ? 'Dobavljač povezan po nazivu'
+        : null,
+      manuallySelected ? 'Stranka ručno potvrđena pri uvozu' : null,
+      hasCounterpartyOverride && !manuallySelected
+        ? 'Povezivanje sa strankom isključeno pri uvozu'
+        : null,
       conflictReason,
     ].filter(Boolean);
 
@@ -950,6 +984,7 @@ export const importBankStatementXml = async (
           driverId: null,
           contractId: null,
           isAdvance: false,
+          advanceType: null,
           status: 'SETTLED',
           sourceType: 'BANK_STATEMENT',
           sourceId,
@@ -969,6 +1004,25 @@ export const importBankStatementXml = async (
         }),
       };
     }, STATEMENT_ROW_WRITE_OPTIONS);
+    const shouldRememberAccount =
+      decision?.rememberAccount === true &&
+      !matchedByAccount &&
+      accountNumber !== null &&
+      !isSharedTreasuryAccountNumber(accountNumber);
+
+    if (shouldRememberAccount && accountNumber && matchedPartner) {
+      await prisma.partnerBankAccount
+        .create({
+          data: {
+            organizationId: requireOrganizationId(),
+            partnerId: matchedPartner.id,
+            accountNumber,
+          },
+        })
+        .catch(() => null);
+    } else if (shouldRememberAccount && accountNumber && matchedSupplier) {
+      await rememberSupplierBankAccount(matchedSupplier.id, accountNumber);
+    }
     const dto = toTransactionDto(outcome.record);
     if (dto.allocatedAmount > MONEY_EPSILON) allocated += 1;
     if (dto.unallocatedAmount > MONEY_EPSILON) unallocated += 1;
@@ -988,7 +1042,8 @@ export const importBankStatementXml = async (
     statementNumber: parsed.statementNumber,
     accountNumber: normalizeBankAccount(parsed.accountNumber),
     imported: imported.length,
-    skipped: duplicateSkipped + invalidSkipped,
+    skipped: duplicateSkipped + invalidSkipped + userSkipped,
+    userSkipped,
     duplicateSkipped,
     invalidSkipped,
     matchedPartners,
@@ -1180,8 +1235,9 @@ const reconcileStatement = async (
 };
 
 export const previewBankStatementXml = async (
-  input: BankStatementXmlImportRequest,
+  rawInput: BankStatementXmlImportInput,
 ): Promise<BankStatementPreviewResult> => {
+  const input: BankStatementXmlImportRequest = bankStatementXmlImportSchema.parse(rawInput);
   const parsed = parseBankStatementXml(input.xml);
   assertDinarStatement(parsed);
 
@@ -1348,19 +1404,14 @@ export const previewBankStatementXml = async (
           : matchMethod === 'NAME'
             ? 'REVIEW'
             : 'READY';
-    const canRememberAccount =
-      matchMethod === 'NAME' &&
-      input.rememberMatchedAccounts &&
-      accountNumber !== null &&
-      !isSharedTreasuryAccountNumber(accountNumber);
+    // Preview never promises to learn a name match. The user confirms account learning per row.
+    const canRememberAccount = false;
     const matchReason = conflictReason
       ? conflictReason
       : matchMethod === 'BANK_ACCOUNT'
         ? 'Partner je pronađen po bankovnom računu.'
         : matchMethod === 'NAME'
-          ? canRememberAccount
-            ? 'Partner je pronađen po nazivu; račun će biti zapamćen pri uvozu.'
-            : 'Partner je pronađen samo po nazivu.'
+          ? 'Partner je pronađen samo po nazivu.'
           : 'Partner ili dobavljač nije pronađen.';
 
     rows.push({
@@ -1517,11 +1568,11 @@ export const listUnsettledAdvances = async (
 ): Promise<UnsettledAdvancesDto> => {
   const records = await prisma.financeTransaction.findMany({
     where: {
-      isAdvance: true,
+      advanceType: 'SUPPLIER_ADVANCE',
       status: 'OPEN',
       ...(query.supplier
         ? { supplier: { equals: query.supplier, mode: 'insensitive' as const } }
-        : {}),
+        : { supplier: { not: null } }),
     },
     include: transactionInclude,
     orderBy: [{ supplier: 'asc' }, { occurredAt: 'asc' }],
@@ -1552,7 +1603,7 @@ export const settleAdvances = async (
   input: SettleAdvancesRequest,
 ): Promise<SettleAdvancesResult> => {
   const where = {
-    isAdvance: true,
+    advanceType: 'SUPPLIER_ADVANCE' as const,
     status: 'OPEN' as const,
     supplier: { equals: input.supplier, mode: 'insensitive' as const },
     ...(input.advanceIds ? { id: { in: input.advanceIds } } : {}),
@@ -1573,6 +1624,17 @@ export const settleAdvances = async (
 
   if (advances.length === 0) {
     throw badRequest('Nema nerazduženih avansa za ovog dobavljača u izabranom periodu.');
+  }
+
+  if (
+    advances.some(
+      (advance) =>
+        advance.advanceType !== 'SUPPLIER_ADVANCE' ||
+        !advance.isAdvance ||
+        !advance.supplier?.trim(),
+    )
+  ) {
+    throw badRequest('Vozačke akontacije se ne razdužuju kroz avanse dobavljača.');
   }
 
   if (input.advanceIds && input.advanceIds.length !== advances.length) {
@@ -1597,6 +1659,7 @@ export const settleAdvances = async (
         supplier: input.supplier,
         supplierId,
         isAdvance: false,
+        advanceType: null,
         status: 'SETTLED',
         sourceType: 'MANUAL',
         sourceId: null,
@@ -2686,125 +2749,6 @@ export const createPaymentAllocation = async (
   transactionId: string,
   input: PaymentAllocationWriteRequest,
 ) => financeWrite((tx) => applyPaymentAllocation(tx, transactionId, input));
-
-export interface OperationalExpenseInput {
-  sourceType: Exclude<TransactionSourceType, 'MANUAL' | 'BANK_STATEMENT'>;
-  sourceId: string;
-  category: TransactionCategory;
-  amount: number | null | undefined;
-  paymentMethod: PaymentMethod | null | undefined;
-  occurredAt: string;
-  vehicleId?: string | null;
-  driverId?: string | null;
-  supplier?: string | null;
-  partner?: string | null;
-  route?: string | null;
-  note?: string | null;
-  /** Cash advanced for a future justification: keep it out of profit/loss totals. */
-  isAdvance?: boolean;
-  /** When set, the caller owns open/settled. Omitted calls leave a settled row untouched. */
-  status?: 'OPEN' | 'SETTLED';
-}
-
-const postedFields = (
-  amount: number | null | undefined,
-  paymentMethod: PaymentMethod | null | undefined,
-): { amount: number; paymentMethod: PaymentMethod } | null => {
-  if (
-    amount === null ||
-    amount === undefined ||
-    amount <= 0 ||
-    paymentMethod === null ||
-    paymentMethod === undefined
-  ) {
-    return null;
-  }
-
-  return { amount, paymentMethod };
-};
-
-/**
- * Keeps one FinanceTransaction in sync with an operational source row —
- * an amount of `null`/`undefined` (or one with no payment method) removes
- * the transaction instead of leaving a stale/zero row behind. Shared by
- * every "auto-posted" side effect (fuel, maintenance, trip costs, and now
- * trip revenue and driver payouts) — only the `type` differs.
- */
-const upsertOperationalTransaction = async (
-  type: 'INCOME' | 'EXPENSE',
-  input: OperationalExpenseInput,
-): Promise<void> => {
-  const existing = await prisma.financeTransaction.findFirst({
-    where: { sourceType: input.sourceType, sourceId: input.sourceId },
-    select: { id: true, status: true, isAdvance: true },
-  });
-  const posted = postedFields(input.amount, input.paymentMethod);
-
-  if (!posted) {
-    if (existing && existing.status !== 'SETTLED') {
-      await prisma.financeTransaction.delete({ where: { id: existing.id } });
-    }
-
-    return;
-  }
-
-  const data = {
-    type,
-    category: input.category,
-    amount: posted.amount,
-    occurredAt: parseDate(input.occurredAt),
-    paymentMethod: posted.paymentMethod,
-    note: input.note ?? null,
-    supplier: input.supplier ?? null,
-    supplierId: await findSupplierIdByName(input.supplier),
-    partner: input.partner ?? null,
-    route: input.route ?? null,
-    vehicleId: input.vehicleId ?? null,
-    driverId: input.driverId ?? null,
-    isAdvance: input.isAdvance ?? false,
-    status: input.status ?? 'OPEN',
-    sourceType: input.sourceType,
-    sourceId: input.sourceId,
-  };
-
-  if (existing) {
-    if (existing.isAdvance) {
-      return;
-    }
-
-    if (existing.status === 'SETTLED' && input.status === undefined) {
-      return;
-    }
-
-    await prisma.financeTransaction.update({ where: { id: existing.id }, data });
-    return;
-  }
-
-  await prisma.financeTransaction.create({
-    data: { ...data, organizationId: requireOrganizationId() },
-  });
-};
-
-export const upsertOperationalExpense = (input: OperationalExpenseInput): Promise<void> =>
-  upsertOperationalTransaction('EXPENSE', input);
-
-/** Same upsert-in-place behavior as `upsertOperationalExpense`, posted as INCOME instead. */
-export const upsertOperationalIncome = (input: OperationalExpenseInput): Promise<void> =>
-  upsertOperationalTransaction('INCOME', input);
-
-export const deleteOperationalTransaction = async (
-  sourceType: Exclude<TransactionSourceType, 'MANUAL' | 'BANK_STATEMENT'>,
-  sourceId: string,
-  options?: { includeSettled?: boolean },
-): Promise<void> => {
-  await prisma.financeTransaction.deleteMany({
-    where: {
-      sourceType,
-      sourceId,
-      ...(options?.includeSettled ? {} : { status: { not: 'SETTLED' as const } }),
-    },
-  });
-};
 
 export const getFinanceReport = async (
   query: FinanceReportQueryRequest,

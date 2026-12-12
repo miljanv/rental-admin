@@ -588,6 +588,11 @@ enum CompanyExpenseScope {
   BANK
 }
 
+enum CompanyExpenseSourceType {
+  FUEL_LOG
+  MAINTENANCE
+}
+
 model CompanyExpense {
   id                   String              @id @default(cuid())
   organizationId       String
@@ -610,6 +615,10 @@ model CompanyExpense {
   odometerKm           Int?
   /// Incoming SEF invoice this expense was made from ("Prebaci u troškove"); one expense per invoice.
   sefPurchaseInvoiceId String?
+  /// Explicitly confirmed operational record represented by this supplier
+  /// invoice. Reports count the invoice and exclude that operational cost.
+  operationalSourceType CompanyExpenseSourceType?
+  operationalSourceId   String?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
@@ -619,6 +628,7 @@ model CompanyExpense {
   createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, sefPurchaseInvoiceId])
+  @@unique([organizationId, operationalSourceType, operationalSourceId])
   @@index([issuedAt])
   @@index([supplyDate])
   @@index([paidAt])
@@ -629,6 +639,7 @@ model CompanyExpense {
   @@index([vehicleId])
   @@index([organizationId])
   @@index([createdById])
+  @@index([operationalSourceType, operationalSourceId])
   @@map("company_expenses")
 }
 
@@ -966,6 +977,11 @@ enum TransactionStatus {
   SETTLED
 }
 
+enum AdvanceType {
+  DRIVER_ADVANCE
+  SUPPLIER_ADVANCE
+}
+
 enum TransactionSourceType {
   OPENING_BALANCE
   MANUAL
@@ -1013,6 +1029,7 @@ model FinanceTransaction {
   driverId            String?
   contractId          String?
   isAdvance           Boolean               @default(false)
+  advanceType         AdvanceType?
   status              TransactionStatus     @default(OPEN)
   linkedTransactionId String?
   sourceType          TransactionSourceType @default(MANUAL)
@@ -1046,6 +1063,7 @@ model FinanceTransaction {
   @@index([vehicleId])
   @@index([driverId])
   @@index([supplier, isAdvance, status])
+  @@index([advanceType, status])
   @@index([supplierId])
   @@index([partner])
   @@index([partnerId])
@@ -1354,6 +1372,8 @@ model TripDriver {
   trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
   driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
 
+  advanceExpenses TripExpense[]
+
   @@unique([tripId, driverId])
   @@index([driverId])
   @@map("trip_drivers")
@@ -1399,6 +1419,9 @@ enum TripExpensePaymentMethod {
 model TripExpense {
   id            String                   @id @default(cuid())
   tripId        String
+  /// Assignment whose travel advance funded this cash expense. Null means the
+  /// expense was paid directly by the company or cannot be attributed safely.
+  tripDriverId  String?
   category      TripExpenseCategory
   amount        Float
   paymentMethod TripExpensePaymentMethod
@@ -1410,12 +1433,14 @@ model TripExpense {
   updatedAt     DateTime                 @updatedAt
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  tripDriver  TripDriver?  @relation(fields: [tripDriverId], references: [id], onDelete: SetNull)
   file        FileObject?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
   paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
 
   driverReportExpense DriverTripReportExpense?
 
   @@index([tripId])
+  @@index([tripDriverId])
   @@map("trip_expenses")
 }
 

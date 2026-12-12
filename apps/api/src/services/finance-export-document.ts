@@ -1,4 +1,5 @@
 import {
+  ADVANCE_TYPE_LABELS,
   PAYMENT_METHOD_LABELS,
   TRANSACTION_CATEGORY_LABELS,
   TRANSACTION_SOURCE_TYPE_LABELS,
@@ -193,11 +194,7 @@ export const buildFinanceExportDocument = (input: {
       title: 'Rashod po dobavljaču',
       sheetName: 'Dobavljaci',
       headers: ['Dobavljač', 'Rashod', 'Knjiženja'],
-      rows: report.bySupplier.map((item) => [
-        item.supplier,
-        roundMoney(item.expense),
-        item.count,
-      ]),
+      rows: report.bySupplier.map((item) => [item.supplier, roundMoney(item.expense), item.count]),
     },
     {
       title: 'Profit po relaciji',
@@ -231,7 +228,7 @@ export const buildFinanceExportDocument = (input: {
         'Relacija',
         'Vozilo',
         'Vozač',
-        'Avans',
+        'Tip avansa',
         'Status',
         'Izvor',
         'Napomena',
@@ -247,7 +244,7 @@ export const buildFinanceExportDocument = (input: {
         transaction.route ?? '',
         vehicleExportLabel(transaction.vehicle),
         driverExportLabel(transaction),
-        transaction.isAdvance ? 'Da' : 'Ne',
+        transaction.advanceType ? ADVANCE_TYPE_LABELS[transaction.advanceType] : '',
         TRANSACTION_STATUS_LABELS[transaction.status],
         TRANSACTION_SOURCE_TYPE_LABELS[transaction.sourceType],
         transaction.note ?? '',

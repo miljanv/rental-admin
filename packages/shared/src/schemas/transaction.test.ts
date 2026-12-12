@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  bankStatementXmlImportSchema,
   financeExportQuerySchema,
   financeReportQuerySchema,
   listTransactionsQuerySchema,
@@ -9,6 +10,33 @@ import {
   settleAdvancesSchema,
   transactionWriteSchema,
 } from './transaction';
+
+describe('bankStatementXmlImportSchema', () => {
+  it('defaults to no row decisions and never learns accounts implicitly', () => {
+    expect(bankStatementXmlImportSchema.parse({ xml: '<statement />' })).toMatchObject({
+      rememberMatchedAccounts: false,
+      decisions: [],
+    });
+  });
+
+  it('requires a selected counterparty before remembering an account', () => {
+    expect(
+      bankStatementXmlImportSchema.safeParse({
+        xml: '<statement />',
+        decisions: [{ rowId: 'bank:row-1', rememberAccount: true }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects duplicate decisions for the same statement row', () => {
+    expect(
+      bankStatementXmlImportSchema.safeParse({
+        xml: '<statement />',
+        decisions: [{ rowId: 'bank:row-1' }, { rowId: 'bank:row-1', action: 'SKIP' }],
+      }).success,
+    ).toBe(false);
+  });
+});
 
 const validManual = {
   type: 'EXPENSE',

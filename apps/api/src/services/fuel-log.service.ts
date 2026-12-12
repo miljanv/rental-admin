@@ -17,12 +17,13 @@ import type {
 } from '@rental-admin/shared';
 
 import { prisma } from '../config/prisma';
+import { financeWrite } from '../utils/finance-write';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { badRequest, notFound } from '../utils/app-error';
 import { toFuelLogDto, type FuelLogRecord } from '../utils/fuel-log-mapper';
 import { logger } from '../utils/logger';
 import { findSupplierIdByName, listSupplierNames } from './supplier.service';
-import { deleteOperationalTransaction, upsertOperationalExpense } from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -165,45 +166,52 @@ export const createFuelLog = async (
   );
 
   const supplierId = await findSupplierIdByName(input.supplier);
-  if (input.cost !== null)
-    await assertAfterOpeningCutover(prisma, {
-      supplierId,
-      occurredAt: parseDate(input.fueledAt),
-      paymentMethod: input.paymentMethod,
+  const record = await financeWrite(async (tx) => {
+    if (input.cost !== null)
+      await assertAfterOpeningCutover(tx, {
+        supplierId,
+        occurredAt: parseDate(input.fueledAt),
+        paymentMethod: input.paymentMethod,
+      });
+    const created = await tx.fuelLog.create({
+      data: {
+        vehicleId: input.vehicleId,
+        fueledAt: parseDate(input.fueledAt),
+        location: input.location,
+        driverId: input.driverId,
+        fuelType: input.fuelType,
+        litersFilled: input.litersFilled,
+        odometerKm: input.odometerKm,
+        cost: input.cost,
+        paymentMethod: input.paymentMethod,
+        supplier: input.supplier,
+        supplierId,
+        note: input.note,
+        kmDriven,
+        consumptionPer100Km,
+      },
+      include: fuelLogInclude,
     });
-  const record = await prisma.fuelLog.create({
-    data: {
-      vehicleId: input.vehicleId,
-      fueledAt: parseDate(input.fueledAt),
-      location: input.location,
-      driverId: input.driverId,
-      fuelType: input.fuelType,
-      litersFilled: input.litersFilled,
-      odometerKm: input.odometerKm,
-      cost: input.cost,
-      paymentMethod: input.paymentMethod,
-      supplier: input.supplier,
-      supplierId,
-      note: input.note,
-      kmDriven,
-      consumptionPer100Km,
-    },
-    include: fuelLogInclude,
+
+    await postOperationalExpense(
+      {
+        sourceType: 'FUEL_LOG',
+        sourceId: created.id,
+        category: 'FUEL',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.fueledAt,
+        vehicleId: input.vehicleId,
+        driverId: input.driverId,
+        supplier: input.supplier,
+        note: expenseNote(input),
+      },
+      tx,
+    );
+    return created;
   });
 
   await bumpVehicleMileage(input.vehicleId, input.odometerKm);
-  await upsertOperationalExpense({
-    sourceType: 'FUEL_LOG',
-    sourceId: record.id,
-    category: 'FUEL',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.fueledAt,
-    vehicleId: input.vehicleId,
-    driverId: input.driverId,
-    supplier: input.supplier,
-    note: expenseNote(input),
-  });
 
   logger.info('Fuel log created', {
     vehicleId: input.vehicleId,
@@ -288,46 +296,53 @@ export const updateFuelLog = async (
   );
 
   const supplierId = await findSupplierIdByName(input.supplier);
-  if (input.cost !== null)
-    await assertAfterOpeningCutover(prisma, {
-      supplierId,
-      occurredAt: parseDate(input.fueledAt),
-      paymentMethod: input.paymentMethod,
+  const record = await financeWrite(async (tx) => {
+    if (input.cost !== null)
+      await assertAfterOpeningCutover(tx, {
+        supplierId,
+        occurredAt: parseDate(input.fueledAt),
+        paymentMethod: input.paymentMethod,
+      });
+    const updated = await tx.fuelLog.update({
+      where: { id: fuelLogId },
+      data: {
+        vehicleId: input.vehicleId,
+        fueledAt: parseDate(input.fueledAt),
+        location: input.location,
+        driverId: input.driverId,
+        fuelType: input.fuelType,
+        litersFilled: input.litersFilled,
+        odometerKm: input.odometerKm,
+        cost: input.cost,
+        paymentMethod: input.paymentMethod,
+        supplier: input.supplier,
+        supplierId,
+        note: input.note,
+        kmDriven,
+        consumptionPer100Km,
+      },
+      include: fuelLogInclude,
     });
-  const record = await prisma.fuelLog.update({
-    where: { id: fuelLogId },
-    data: {
-      vehicleId: input.vehicleId,
-      fueledAt: parseDate(input.fueledAt),
-      location: input.location,
-      driverId: input.driverId,
-      fuelType: input.fuelType,
-      litersFilled: input.litersFilled,
-      odometerKm: input.odometerKm,
-      cost: input.cost,
-      paymentMethod: input.paymentMethod,
-      supplier: input.supplier,
-      supplierId,
-      note: input.note,
-      kmDriven,
-      consumptionPer100Km,
-    },
-    include: fuelLogInclude,
+
+    await postOperationalExpense(
+      {
+        sourceType: 'FUEL_LOG',
+        sourceId: updated.id,
+        category: 'FUEL',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.fueledAt,
+        vehicleId: input.vehicleId,
+        driverId: input.driverId,
+        supplier: input.supplier,
+        note: expenseNote(input),
+      },
+      tx,
+    );
+    return updated;
   });
 
   await bumpVehicleMileage(input.vehicleId, input.odometerKm);
-  await upsertOperationalExpense({
-    sourceType: 'FUEL_LOG',
-    sourceId: record.id,
-    category: 'FUEL',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.fueledAt,
-    vehicleId: input.vehicleId,
-    driverId: input.driverId,
-    supplier: input.supplier,
-    note: expenseNote(input),
-  });
 
   logger.info('Fuel log updated', { vehicleId: input.vehicleId, fuelLogId });
 
@@ -341,8 +356,10 @@ export const deleteFuelLog = async (fuelLogId: string): Promise<DeleteFuelLogRes
     throw notFound('Zapis o točenju nije pronađen.');
   }
 
-  await deleteOperationalTransaction('FUEL_LOG', fuelLogId);
-  await prisma.fuelLog.delete({ where: { id: fuelLogId } });
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('FUEL_LOG', fuelLogId, undefined, tx);
+    await tx.fuelLog.delete({ where: { id: fuelLogId } });
+  });
   logger.info('Fuel log deleted', { vehicleId: existing.vehicleId, fuelLogId });
 
   return { id: fuelLogId, deleted: true };

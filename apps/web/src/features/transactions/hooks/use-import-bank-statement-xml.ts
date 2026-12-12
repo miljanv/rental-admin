@@ -1,6 +1,6 @@
 'use client';
 
-import type { BankStatementXmlImportRequest } from '@rental-admin/shared';
+import type { BankStatementXmlImportInput } from '@rental-admin/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -12,10 +12,10 @@ export const useImportBankStatementXml = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (body: BankStatementXmlImportRequest) => importBankStatementXml(body),
+    mutationFn: (body: BankStatementXmlImportInput) => importBankStatementXml(body),
     onSuccess: (result) => {
       toast.success('Izvod je uvezen.', {
-        description: `Novo dodato: ${result.imported}. Već postoji: ${result.duplicateSkipped}. Neispravno: ${result.invalidSkipped}. Kupci: ${result.matchedPartners}. Dobavljači: ${result.matchedSuppliers}. Rasknjiženo: ${result.allocated}. Čeka raspoređivanje: ${result.unallocated}.`,
+        description: `Novo dodato: ${result.imported}. Preskočeno po izboru: ${result.userSkipped}. Već postoji: ${result.duplicateSkipped}. Neispravno: ${result.invalidSkipped}. Kupci: ${result.matchedPartners}. Dobavljači: ${result.matchedSuppliers}. Rasknjiženo: ${result.allocated}. Čeka raspoređivanje: ${result.unallocated}.`,
       });
     },
     onError: (error) => {

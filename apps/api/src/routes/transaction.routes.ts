@@ -15,6 +15,8 @@ import {
   bankStatementEntryWriteSchema,
   bankStatementXmlImportSchema,
   financeExportQuerySchema,
+  financeDuplicateExpenseLinkSchema,
+  financeReconciliationRunSchema,
   financeReportQuerySchema,
   listSettlementTargetsQuerySchema,
   listTransactionsQuerySchema,
@@ -85,6 +87,23 @@ transactionRouter.get(
 transactionRouter.get(
   '/reports/open-items',
   asyncHandler(transactionController.getOpenItemsTotals),
+);
+
+transactionRouter.get(
+  '/reports/reconciliation',
+  asyncHandler(transactionController.getFinanceReconciliation),
+);
+
+transactionRouter.post(
+  '/reports/reconciliation',
+  validateRequest({ body: financeReconciliationRunSchema }),
+  asyncHandler(transactionController.runFinanceReconciliation),
+);
+
+transactionRouter.post(
+  '/reports/reconciliation/link-expense',
+  validateRequest({ body: financeDuplicateExpenseLinkSchema }),
+  asyncHandler(transactionController.linkDuplicateCompanyExpense),
 );
 
 transactionRouter.get(

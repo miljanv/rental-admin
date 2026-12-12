@@ -13,6 +13,9 @@ export interface TripExpenseRecord {
   amount: number;
   paymentMethod: TripExpensePaymentMethod;
   paymentCard?: { id: string; name: string } | null;
+  tripDriver?: {
+    driver: { id: string; firstName: string; lastName: string };
+  } | null;
   note: string | null;
   fileId: string | null;
   createdAt: Date;
@@ -27,6 +30,7 @@ export const toTripExpenseDto = (record: TripExpenseRecord): TripExpenseDto => (
   amount: record.amount,
   paymentMethod: record.paymentMethod,
   paymentCard: record.paymentCard ?? null,
+  advanceDriver: record.tripDriver?.driver ?? null,
   note: record.note,
   file: toAttachedFileDto(record.file),
   createdAt: record.createdAt.toISOString(),

@@ -5,11 +5,15 @@ import type {
   BankStatementPreviewResult,
   MissingSupplyDatesDto,
   OpenItemsTotalsDto,
-  BankStatementXmlImportRequest,
+  BankStatementXmlImportInput,
   BankStatementEntryWriteRequest,
   CreatePaymentAllocationResult,
   DeleteTransactionResult,
   FinanceReportDto,
+  FinanceDuplicateExpenseLinkRequest,
+  FinanceReconciliationDto,
+  FinanceReconciliationRunRequest,
+  FinanceReconciliationRunResult,
   PaymentAllocationWriteRequest,
   PaginationMeta,
   PaymentMethod,
@@ -104,7 +108,7 @@ export const createBankStatementEntry = async (
 };
 
 export const importBankStatementXml = async (
-  body: BankStatementXmlImportRequest,
+  body: BankStatementXmlImportInput,
 ): Promise<BankStatementImportResult> => {
   const response = await apiClient.post<ApiResponse<BankStatementImportResult>>(
     '/transactions/bank-statements/import-xml',
@@ -116,7 +120,7 @@ export const importBankStatementXml = async (
 };
 
 export const previewBankStatementXml = async (
-  body: BankStatementXmlImportRequest,
+  body: BankStatementXmlImportInput,
 ): Promise<BankStatementPreviewResult> => {
   const response = await apiClient.post<ApiResponse<BankStatementPreviewResult>>(
     '/transactions/bank-statements/preview-xml',
@@ -206,6 +210,39 @@ export const fetchOpenItemsTotals = async (signal?: AbortSignal): Promise<OpenIt
   const response = await apiClient.get<ApiResponse<OpenItemsTotalsDto>>(
     '/transactions/reports/open-items',
     { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchFinanceReconciliation = async (
+  signal?: AbortSignal,
+): Promise<FinanceReconciliationDto> => {
+  const response = await apiClient.get<ApiResponse<FinanceReconciliationDto>>(
+    '/transactions/reports/reconciliation',
+    { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const runFinanceReconciliation = async (
+  body: FinanceReconciliationRunRequest,
+): Promise<FinanceReconciliationRunResult> => {
+  const response = await apiClient.post<ApiResponse<FinanceReconciliationRunResult>>(
+    '/transactions/reports/reconciliation',
+    body,
+  );
+
+  return unwrap(response.data);
+};
+
+export const linkDuplicateCompanyExpense = async (
+  body: FinanceDuplicateExpenseLinkRequest,
+): Promise<FinanceReconciliationDto> => {
+  const response = await apiClient.post<ApiResponse<FinanceReconciliationDto>>(
+    '/transactions/reports/reconciliation/link-expense',
+    body,
   );
 
   return unwrap(response.data);

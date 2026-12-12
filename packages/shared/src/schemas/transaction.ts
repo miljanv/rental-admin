@@ -206,10 +206,44 @@ export const bankStatementEntryWriteSchema = z.object({
 export type BankStatementEntryWriteInput = z.input<typeof bankStatementEntryWriteSchema>;
 export type BankStatementEntryWriteRequest = z.output<typeof bankStatementEntryWriteSchema>;
 
-export const bankStatementXmlImportSchema = z.object({
-  xml: z.string().min(1, 'XML fajl je obavezan.').max(2_000_000, 'XML fajl je prevelik.'),
-  rememberMatchedAccounts: z.boolean().default(false),
+const bankStatementImportDecisionSchema = z.object({
+  rowId: z.string().trim().min(1).max(200),
+  action: z.enum(['IMPORT', 'SKIP']).default('IMPORT'),
+  /** Undefined keeps automatic matching; null explicitly imports without a linked counterparty. */
+  counterpartyId: z.string().trim().min(1).max(64).nullable().optional(),
+  /** Remembering a name match is always an explicit decision for this row. */
+  rememberAccount: z.boolean().default(false),
 });
+
+export const bankStatementXmlImportSchema = z
+  .object({
+    xml: z.string().min(1, 'XML fajl je obavezan.').max(2_000_000, 'XML fajl je prevelik.'),
+    /** Kept for request compatibility; account learning is confirmed per row in decisions. */
+    rememberMatchedAccounts: z.boolean().default(false),
+    decisions: z.array(bankStatementImportDecisionSchema).max(5_000).default([]),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+
+    for (const [index, decision] of value.decisions.entries()) {
+      if (seen.has(decision.rowId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['decisions', index, 'rowId'],
+          message: 'Odluka za stavku izvoda je poslata više puta.',
+        });
+      }
+      seen.add(decision.rowId);
+
+      if (decision.rememberAccount && !decision.counterpartyId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['decisions', index, 'rememberAccount'],
+          message: 'Izaberite stranku pre pamćenja bankovnog računa.',
+        });
+      }
+    }
+  });
 
 export type BankStatementXmlImportInput = z.input<typeof bankStatementXmlImportSchema>;
 export type BankStatementXmlImportRequest = z.output<typeof bankStatementXmlImportSchema>;
@@ -375,3 +409,23 @@ export const financeExportQuerySchema = listTransactionsQuerySchema
 
 export type FinanceExportQueryInput = z.input<typeof financeExportQuerySchema>;
 export type FinanceExportQueryRequest = z.output<typeof financeExportQuerySchema>;
+
+export const financeReconciliationRunSchema = z.object({
+  mode: z.enum(['DRY_RUN', 'APPLY']).default('DRY_RUN'),
+});
+
+export type FinanceReconciliationRunInput = z.input<typeof financeReconciliationRunSchema>;
+export type FinanceReconciliationRunRequest = z.output<typeof financeReconciliationRunSchema>;
+
+export const financeDuplicateExpenseLinkSchema = z.object({
+  companyExpenseId: z.string().trim().min(1).max(64),
+  sourceType: z.enum(['FUEL_LOG', 'MAINTENANCE']),
+  sourceId: z.string().trim().min(1).max(64),
+});
+
+export type FinanceDuplicateExpenseLinkInput = z.input<
+  typeof financeDuplicateExpenseLinkSchema
+>;
+export type FinanceDuplicateExpenseLinkRequest = z.output<
+  typeof financeDuplicateExpenseLinkSchema
+>;

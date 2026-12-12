@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config/prisma', () => ({ prisma: {} }));
-vi.mock('./transaction.service', () => ({ deleteOperationalTransaction: vi.fn() }));
+vi.mock('./finance-posting.service', () => ({ deleteOperationalPosting: vi.fn() }));
 vi.mock('./file-attachment.service', () => ({ deleteAttachedFile: vi.fn() }));
 
 import {

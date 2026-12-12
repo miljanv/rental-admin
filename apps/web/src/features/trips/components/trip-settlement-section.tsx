@@ -596,6 +596,7 @@ export function TripSettlementSection({ tripId }: TripSettlementSectionProps) {
         <TripExpenseForm
           key={editing?.id ?? 'new'}
           tripId={tripId}
+          drivers={settlement.drivers}
           expense={editing}
           onDone={() => {
             setIsFormOpen(false);

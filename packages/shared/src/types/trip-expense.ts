@@ -52,6 +52,8 @@ export interface TripExpenseDto {
   paymentMethod: TripExpensePaymentMethod;
   /** The company card that paid, for COMPANY_CARD. */
   paymentCard: { id: string; name: string } | null;
+  /** Driver whose paid travel advance funded this cash expense. */
+  advanceDriver: { id: string; firstName: string; lastName: string } | null;
   note: string | null;
   file: AttachedFileDto | null;
   createdAt: string;

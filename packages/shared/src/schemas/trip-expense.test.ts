@@ -14,6 +14,26 @@ describe('tripExpenseWriteSchema', () => {
     expect(result.success).toBe(true);
     expect(result.data?.note).toBeNull();
     expect(result.data?.fileId).toBeNull();
+    expect(result.data?.driverId).toBeNull();
+  });
+
+  it('allows an assigned driver only for a cash expense', () => {
+    expect(
+      tripExpenseWriteSchema.safeParse({
+        category: 'TOLL',
+        amount: 1_000,
+        paymentMethod: 'CASH',
+        driverId: 'drv_1',
+      }).success,
+    ).toBe(true);
+    expect(
+      tripExpenseWriteSchema.safeParse({
+        category: 'TOLL',
+        amount: 1_000,
+        paymentMethod: 'INVOICE',
+        driverId: 'drv_1',
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects a zero amount', () => {

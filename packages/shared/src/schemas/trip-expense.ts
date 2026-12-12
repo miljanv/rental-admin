@@ -28,54 +28,71 @@ const optionalNote = z
   .optional()
   .transform((value) => (value ? value : null));
 
-export const tripExpenseWriteSchema = z.object({
-  category: tripExpenseCategorySchema,
-  amount: z.number().positive('Iznos mora biti veći od nule.').max(100_000_000_000, 'Iznos nije ispravan.'),
-  paymentMethod: tripExpensePaymentMethodSchema,
-  /** Which company card paid; only kept for COMPANY_CARD. */
-  paymentCardId: optionalId,
-  note: optionalNote,
-  fileId: optionalFileId,
-});
+export const tripExpenseWriteSchema = z
+  .object({
+    category: tripExpenseCategorySchema,
+    amount: z
+      .number()
+      .positive('Iznos mora biti veći od nule.')
+      .max(100_000_000_000, 'Iznos nije ispravan.'),
+    paymentMethod: tripExpensePaymentMethodSchema,
+    /** Which company card paid; only kept for COMPANY_CARD. */
+    paymentCardId: optionalId,
+    /** Assigned driver whose paid advance funded this cash expense. */
+    driverId: optionalId,
+    note: optionalNote,
+    fileId: optionalFileId,
+  })
+  .superRefine((value, context) => {
+    if (value.driverId && value.paymentMethod !== 'CASH') {
+      context.addIssue({
+        code: 'custom',
+        path: ['driverId'],
+        message: 'Akontacija vozača može da pokrije samo gotovinski trošak.',
+      });
+    }
+  });
 
 export type TripExpenseWriteInput = z.input<typeof tripExpenseWriteSchema>;
 export type TripExpenseWriteRequest = z.output<typeof tripExpenseWriteSchema>;
 
-export const tripDriverAllowanceSchema = z.object({
-  driverId: driverIdSchema,
-  perDiemAmount: optionalNonNegative('Dnevnica', 100_000_000_000),
-  perDiemCurrency: z.enum(PER_DIEM_CURRENCIES).default('RSD'),
-  perDiemStatus: z.enum(PER_DIEM_STATUSES).default('DRAFT'),
-  perDiemPaidAmount: optionalNonNegative('Isplaćena dnevnica', 100_000_000_000),
-  perDiemPaidAt: optionalIsoDate,
-  advanceAmount: optionalNonNegative('Akontacija', 100_000_000_000),
-  advanceStatus: z.enum(ADVANCE_STATUSES).default('DRAFT'),
-  advancePaidAt: optionalIsoDate,
-}).superRefine((value, context) => {
-  if (value.perDiemStatus === 'PAID' && (value.perDiemPaidAmount ?? 0) <= 0) {
-    context.addIssue({
-      code: 'custom',
-      path: ['perDiemPaidAmount'],
-      message: 'Za isplaćenu dnevnicu unesite stvarno isplaćen iznos u RSD.',
-    });
-  }
+export const tripDriverAllowanceSchema = z
+  .object({
+    driverId: driverIdSchema,
+    perDiemAmount: optionalNonNegative('Dnevnica', 100_000_000_000),
+    perDiemCurrency: z.enum(PER_DIEM_CURRENCIES).default('RSD'),
+    perDiemStatus: z.enum(PER_DIEM_STATUSES).default('DRAFT'),
+    perDiemPaidAmount: optionalNonNegative('Isplaćena dnevnica', 100_000_000_000),
+    perDiemPaidAt: optionalIsoDate,
+    advanceAmount: optionalNonNegative('Akontacija', 100_000_000_000),
+    advanceStatus: z.enum(ADVANCE_STATUSES).default('DRAFT'),
+    advancePaidAt: optionalIsoDate,
+  })
+  .superRefine((value, context) => {
+    if (value.perDiemStatus === 'PAID' && (value.perDiemPaidAmount ?? 0) <= 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['perDiemPaidAmount'],
+        message: 'Za isplaćenu dnevnicu unesite stvarno isplaćen iznos u RSD.',
+      });
+    }
 
-  if (value.perDiemStatus !== 'PAID' && value.perDiemPaidAmount != null) {
-    context.addIssue({
-      code: 'custom',
-      path: ['perDiemPaidAmount'],
-      message: 'Isplaćen iznos se unosi tek kada je dnevnica isplaćena.',
-    });
-  }
+    if (value.perDiemStatus !== 'PAID' && value.perDiemPaidAmount != null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['perDiemPaidAmount'],
+        message: 'Isplaćen iznos se unosi tek kada je dnevnica isplaćena.',
+      });
+    }
 
-  if (value.advanceStatus !== 'DRAFT' && (value.advanceAmount ?? 0) <= 0) {
-    context.addIssue({
-      code: 'custom',
-      path: ['advanceAmount'],
-      message: 'Za datu ili razduženu akontaciju unesite iznos.',
-    });
-  }
-});
+    if (value.advanceStatus !== 'DRAFT' && (value.advanceAmount ?? 0) <= 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['advanceAmount'],
+        message: 'Za datu ili razduženu akontaciju unesite iznos.',
+      });
+    }
+  });
 
 const odometerKm = (label: string) => optionalNonNegative(label, 100_000_000_000);
 

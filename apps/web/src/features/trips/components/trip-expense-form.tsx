@@ -7,6 +7,7 @@ import {
   TRIP_EXPENSE_PAYMENT_METHODS,
   TRIP_EXPENSE_PAYMENT_METHOD_LABELS,
   type TripExpenseDto,
+  type TripDriverDto,
   type TripExpenseWriteRequest,
 } from '@rental-admin/shared';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -37,6 +38,7 @@ import { useUploadVehicleScan } from '@/features/vehicles/hooks/use-upload-vehic
 
 interface TripExpenseFormProps {
   tripId: string;
+  drivers: TripDriverDto[];
   expense?: TripExpenseDto;
   onDone: () => void;
 }
@@ -58,7 +60,7 @@ function Field({ id, label, error, children }: FieldProps) {
   );
 }
 
-export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProps) {
+export function TripExpenseForm({ tripId, drivers, expense, onDone }: TripExpenseFormProps) {
   const isEdit = Boolean(expense);
   const createMutation = useCreateTripExpense(tripId);
   const updateMutation = useUpdateTripExpense(tripId);
@@ -74,6 +76,7 @@ export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProp
           amount: expense.amount,
           paymentMethod: expense.paymentMethod,
           paymentCardId: expense.paymentCard?.id ?? '',
+          driverId: expense.advanceDriver?.id ?? '',
           note: expense.note ?? '',
           fileId: expense.file?.id ?? '',
         }
@@ -127,7 +130,14 @@ export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProp
               name="category"
               render={({ field }) => (
                 <Field id="category" label="Kategorija" error={errors.category?.message}>
-                  <Select value={field.value} onValueChange={field.onChange} disabled={isPending}>
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      if (value !== 'CASH') form.setValue('driverId', '');
+                    }}
+                    disabled={isPending}
+                  >
                     <SelectTrigger id="category" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -142,7 +152,11 @@ export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProp
                 </Field>
               )}
             />
-            <Field id="amount" label="Iznos (RSD)" error={errors.amount?.message as string | undefined}>
+            <Field
+              id="amount"
+              label="Iznos (RSD)"
+              error={errors.amount?.message as string | undefined}
+            >
               <Input
                 id="amount"
                 type="number"
@@ -156,7 +170,11 @@ export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProp
               control={form.control}
               name="paymentMethod"
               render={({ field }) => (
-                <Field id="paymentMethod" label="Način plaćanja" error={errors.paymentMethod?.message}>
+                <Field
+                  id="paymentMethod"
+                  label="Način plaćanja"
+                  error={errors.paymentMethod?.message}
+                >
                   <Select value={field.value} onValueChange={field.onChange} disabled={isPending}>
                     <SelectTrigger id="paymentMethod" className="w-full">
                       <SelectValue />
@@ -193,6 +211,45 @@ export function TripExpenseForm({ tripId, expense, onDone }: TripExpenseFormProp
                             {card.name}
                           </SelectItem>
                         ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+              />
+            ) : null}
+            {paymentMethod === 'CASH' &&
+            drivers.some(
+              (driver) => driver.advanceStatus !== 'DRAFT' && (driver.advanceAmount ?? 0) > 0,
+            ) ? (
+              <Controller
+                control={form.control}
+                name="driverId"
+                render={({ field }) => (
+                  <Field
+                    id="driverId"
+                    label="Pokrij iz akontacije vozača"
+                    error={errors.driverId?.message}
+                  >
+                    <Select
+                      value={field.value || 'none'}
+                      onValueChange={(value) => field.onChange(value === 'none' ? '' : value)}
+                      disabled={isPending}
+                    >
+                      <SelectTrigger id="driverId" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Nije iz akontacije</SelectItem>
+                        {drivers
+                          .filter(
+                            (driver) =>
+                              driver.advanceStatus !== 'DRAFT' && (driver.advanceAmount ?? 0) > 0,
+                          )
+                          .map((driver) => (
+                            <SelectItem key={driver.id} value={driver.id}>
+                              {driver.firstName} {driver.lastName} · {driver.advanceAmount} RSD
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </Field>

@@ -11,6 +11,7 @@ import type {
 
 import { prisma } from '../config/prisma';
 import { badRequest, notFound } from '../utils/app-error';
+import { financeWrite } from '../utils/finance-write';
 import { logger } from '../utils/logger';
 import {
   toExpiringTachographCalibrationDto,
@@ -18,10 +19,7 @@ import {
   type TachographCalibrationRecord,
 } from '../utils/tachograph-calibration-mapper';
 import { assertUploadedFile, deleteAttachedFile } from './file-attachment.service';
-import {
-  deleteOperationalTransaction,
-  upsertOperationalExpense,
-} from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 
 const calibrationInclude = { file: true } as const;
 
@@ -61,7 +59,10 @@ const assertCalibratable = (tachographType: TachographType): CalibratedTachograp
   return tachographType;
 };
 
-const toWriteData = (tachographType: CalibratedTachographType, input: TachographCalibrationWriteRequest) => ({
+const toWriteData = (
+  tachographType: CalibratedTachographType,
+  input: TachographCalibrationWriteRequest,
+) => ({
   calibratedAt: parseDate(input.calibratedAt),
   expiresAt: parseDate(computeCalibrationExpiry(tachographType, input.calibratedAt)),
   cost: input.cost,
@@ -106,23 +107,28 @@ export const createTachographCalibration = async (
   const tachographType = assertCalibratable(await getVehicleTachographType(vehicleId));
   await assertUploadedFile(input.fileId);
 
-  const record = await prisma.tachographCalibration.create({
-    data: { vehicleId, ...toWriteData(tachographType, input) },
-    include: calibrationInclude,
+  const record = await financeWrite(async (tx) => {
+    const created = await tx.tachographCalibration.create({
+      data: { vehicleId, ...toWriteData(tachographType, input) },
+      include: calibrationInclude,
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'CALIBRATION',
+        sourceId: created.id,
+        category: 'TACHOGRAPH',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.calibratedAt,
+        vehicleId,
+        note: 'Kalibracija tahografa',
+      },
+      tx,
+    );
+    return created;
   });
 
   logger.info('Tachograph calibration created', { vehicleId, calibrationId: record.id });
-
-  await upsertOperationalExpense({
-    sourceType: 'CALIBRATION',
-    sourceId: record.id,
-    category: 'TACHOGRAPH',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.calibratedAt,
-    vehicleId,
-    note: 'Kalibracija tahografa',
-  });
 
   return toTachographCalibrationDto(record);
 };
@@ -144,10 +150,26 @@ export const updateTachographCalibration = async (
 
   const tachographType = assertCalibratable(await getVehicleTachographType(vehicleId));
 
-  const record = await prisma.tachographCalibration.update({
-    where: { id: calibrationId },
-    data: toWriteData(tachographType, input),
-    include: calibrationInclude,
+  const record = await financeWrite(async (tx) => {
+    const updated = await tx.tachographCalibration.update({
+      where: { id: calibrationId },
+      data: toWriteData(tachographType, input),
+      include: calibrationInclude,
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'CALIBRATION',
+        sourceId: updated.id,
+        category: 'TACHOGRAPH',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.calibratedAt,
+        vehicleId,
+        note: 'Kalibracija tahografa',
+      },
+      tx,
+    );
+    return updated;
   });
 
   if (existing.fileId && existing.fileId !== input.fileId) {
@@ -155,17 +177,6 @@ export const updateTachographCalibration = async (
   }
 
   logger.info('Tachograph calibration updated', { vehicleId, calibrationId });
-
-  await upsertOperationalExpense({
-    sourceType: 'CALIBRATION',
-    sourceId: record.id,
-    category: 'TACHOGRAPH',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.calibratedAt,
-    vehicleId,
-    note: 'Kalibracija tahografa',
-  });
 
   return toTachographCalibrationDto(record);
 };
@@ -182,8 +193,10 @@ export const deleteTachographCalibration = async (
     throw notFound('Kalibracija nije pronađena.');
   }
 
-  await deleteOperationalTransaction('CALIBRATION', calibrationId);
-  await prisma.tachographCalibration.delete({ where: { id: calibrationId } });
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('CALIBRATION', calibrationId, undefined, tx);
+    await tx.tachographCalibration.delete({ where: { id: calibrationId } });
+  });
   await deleteAttachedFile(existing.fileId);
   logger.info('Tachograph calibration deleted', { vehicleId, calibrationId });
 

@@ -60,6 +60,7 @@ const document = buildFinanceExportDocument({
       driver: null,
       contractId: null,
       isAdvance: false,
+      advanceType: null,
       status: 'OPEN',
       linkedTransactionId: null,
       sourceType: 'MANUAL',

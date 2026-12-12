@@ -17,7 +17,7 @@ import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
 import { findSupplierIdByName, listSupplierNames, mergeSupplierNames } from './supplier.service';
-import { deleteOperationalTransaction } from './transaction.service';
+import { deleteOperationalPosting } from './finance-posting.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
 
@@ -198,7 +198,7 @@ export const updateCompanyExpense = async (
   });
 
   await bumpVehicleMileage(input.vehicleId, input.odometerKm);
-  await deleteOperationalTransaction('COMPANY_EXPENSE', expenseId, { includeSettled: true });
+  await deleteOperationalPosting('COMPANY_EXPENSE', expenseId, { includeSettled: true });
 
   logger.info('Company expense updated', { expenseId, vehicleId: record.vehicleId });
 
@@ -215,7 +215,7 @@ export const deleteCompanyExpense = async (
   }
   await assertDocumentHasNoAllocations([{ targetType: 'COMPANY_EXPENSE', targetId: expenseId }]);
 
-  await deleteOperationalTransaction('COMPANY_EXPENSE', expenseId, { includeSettled: true });
+  await deleteOperationalPosting('COMPANY_EXPENSE', expenseId, { includeSettled: true });
   await prisma.companyExpense.delete({ where: { id: expenseId } });
   logger.info('Company expense deleted', { expenseId, vehicleId: existing.vehicleId });
   await recordAuditEvent({

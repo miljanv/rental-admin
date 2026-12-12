@@ -3,6 +3,8 @@ import type {
   BankStatementXmlImportRequest,
   ListSettlementTargetsQuery,
   FinanceExportQueryRequest,
+  FinanceDuplicateExpenseLinkRequest,
+  FinanceReconciliationRunRequest,
   FinanceReportQueryRequest,
   ListTransactionsQuery,
   PaymentAllocationWriteRequest,
@@ -15,6 +17,7 @@ import type { Request, Response } from 'express';
 
 import { validated } from '../middleware/validate-request';
 import * as transactionService from '../services/transaction.service';
+import * as reconciliationService from '../services/finance-reconciliation.service';
 import { sendPaginated, sendSuccess } from '../utils/api-response';
 import { buildContentDisposition } from '../utils/storage-key';
 
@@ -59,6 +62,20 @@ export const getMissingSupplyDates = async (_req: Request, res: Response): Promi
 
 export const getOpenItemsTotals = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await transactionService.getOpenItemsTotals());
+};
+
+export const getFinanceReconciliation = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await reconciliationService.getFinanceReconciliation());
+};
+
+export const runFinanceReconciliation = async (req: Request, res: Response): Promise<void> => {
+  const body = validated<FinanceReconciliationRunRequest>(req, 'body');
+  sendSuccess(res, await reconciliationService.runFinanceReconciliation(body));
+};
+
+export const linkDuplicateCompanyExpense = async (req: Request, res: Response): Promise<void> => {
+  const body = validated<FinanceDuplicateExpenseLinkRequest>(req, 'body');
+  sendSuccess(res, await reconciliationService.linkDuplicateCompanyExpense(body));
 };
 
 export const exportFinanceReport = async (req: Request, res: Response): Promise<void> => {

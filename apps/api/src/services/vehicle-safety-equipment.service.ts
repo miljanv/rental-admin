@@ -9,6 +9,7 @@ import type {
 
 import { prisma } from '../config/prisma';
 import { notFound } from '../utils/app-error';
+import { financeWrite } from '../utils/finance-write';
 import { logger } from '../utils/logger';
 import {
   toExpiringVehicleSafetyEquipmentDto,
@@ -16,10 +17,7 @@ import {
   type VehicleSafetyEquipmentRecord,
 } from '../utils/vehicle-safety-equipment-mapper';
 import { assertUploadedFile, deleteAttachedFile } from './file-attachment.service';
-import {
-  deleteOperationalTransaction,
-  upsertOperationalExpense,
-} from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 
 const equipmentInclude = { file: true } as const;
 
@@ -51,9 +49,7 @@ const assertVehicleExists = async (vehicleId: string): Promise<void> => {
 const toWriteData = (input: VehicleSafetyEquipmentWriteRequest) => ({
   type: input.type,
   checkedAt: parseDate(input.checkedAt),
-  expiresAt: parseDate(
-    computeSafetyEquipmentExpiry(input.type, input.checkedAt, input.expiresAt),
-  ),
+  expiresAt: parseDate(computeSafetyEquipmentExpiry(input.type, input.checkedAt, input.expiresAt)),
   cost: input.cost,
   paymentMethod: input.paymentMethod,
   fileId: input.fileId,
@@ -96,9 +92,27 @@ export const createVehicleSafetyEquipment = async (
   await assertVehicleExists(vehicleId);
   await assertUploadedFile(input.fileId);
 
-  const record = await prisma.vehicleSafetyEquipment.create({
-    data: { vehicleId, ...toWriteData(input) },
-    include: equipmentInclude,
+  const record = await financeWrite(async (tx) => {
+    const created = await tx.vehicleSafetyEquipment.create({
+      data: { vehicleId, ...toWriteData(input) },
+      include: equipmentInclude,
+    });
+    if (input.type === 'FIRE_EXTINGUISHER') {
+      await postOperationalExpense(
+        {
+          sourceType: 'SAFETY_EQUIPMENT',
+          sourceId: created.id,
+          category: 'FIRE_EXTINGUISHER',
+          amount: input.cost,
+          paymentMethod: input.paymentMethod,
+          occurredAt: input.checkedAt,
+          vehicleId,
+          note: 'PP aparat',
+        },
+        tx,
+      );
+    }
+    return created;
   });
 
   logger.info('Vehicle safety equipment created', {
@@ -106,19 +120,6 @@ export const createVehicleSafetyEquipment = async (
     equipmentId: record.id,
     type: record.type,
   });
-
-  if (input.type === 'FIRE_EXTINGUISHER') {
-    await upsertOperationalExpense({
-      sourceType: 'SAFETY_EQUIPMENT',
-      sourceId: record.id,
-      category: 'FIRE_EXTINGUISHER',
-      amount: input.cost,
-      paymentMethod: input.paymentMethod,
-      occurredAt: input.checkedAt,
-      vehicleId,
-      note: 'PP aparat',
-    });
-  }
 
   return toVehicleSafetyEquipmentDto(record);
 };
@@ -138,10 +139,30 @@ export const updateVehicleSafetyEquipment = async (
 
   await assertUploadedFile(input.fileId);
 
-  const record = await prisma.vehicleSafetyEquipment.update({
-    where: { id: equipmentId },
-    data: toWriteData(input),
-    include: equipmentInclude,
+  const record = await financeWrite(async (tx) => {
+    const updated = await tx.vehicleSafetyEquipment.update({
+      where: { id: equipmentId },
+      data: toWriteData(input),
+      include: equipmentInclude,
+    });
+    if (input.type === 'FIRE_EXTINGUISHER') {
+      await postOperationalExpense(
+        {
+          sourceType: 'SAFETY_EQUIPMENT',
+          sourceId: updated.id,
+          category: 'FIRE_EXTINGUISHER',
+          amount: input.cost,
+          paymentMethod: input.paymentMethod,
+          occurredAt: input.checkedAt,
+          vehicleId,
+          note: 'PP aparat',
+        },
+        tx,
+      );
+    } else {
+      await deleteOperationalPosting('SAFETY_EQUIPMENT', updated.id, undefined, tx);
+    }
+    return updated;
   });
 
   if (existing.fileId && existing.fileId !== input.fileId) {
@@ -149,21 +170,6 @@ export const updateVehicleSafetyEquipment = async (
   }
 
   logger.info('Vehicle safety equipment updated', { vehicleId, equipmentId });
-
-  if (input.type === 'FIRE_EXTINGUISHER') {
-    await upsertOperationalExpense({
-      sourceType: 'SAFETY_EQUIPMENT',
-      sourceId: record.id,
-      category: 'FIRE_EXTINGUISHER',
-      amount: input.cost,
-      paymentMethod: input.paymentMethod,
-      occurredAt: input.checkedAt,
-      vehicleId,
-      note: 'PP aparat',
-    });
-  } else {
-    await deleteOperationalTransaction('SAFETY_EQUIPMENT', record.id);
-  }
 
   return toVehicleSafetyEquipmentDto(record);
 };
@@ -180,8 +186,10 @@ export const deleteVehicleSafetyEquipment = async (
     throw notFound('Oprema nije pronađena.');
   }
 
-  await deleteOperationalTransaction('SAFETY_EQUIPMENT', equipmentId);
-  await prisma.vehicleSafetyEquipment.delete({ where: { id: equipmentId } });
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('SAFETY_EQUIPMENT', equipmentId, undefined, tx);
+    await tx.vehicleSafetyEquipment.delete({ where: { id: equipmentId } });
+  });
   await deleteAttachedFile(existing.fileId);
   logger.info('Vehicle safety equipment deleted', { vehicleId, equipmentId });
 

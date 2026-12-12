@@ -86,6 +86,9 @@ export function TripExpensesTable({
                 <TableCell>
                   {TRIP_EXPENSE_PAYMENT_METHOD_LABELS[expense.paymentMethod]}
                   {expense.paymentCard ? ` · ${expense.paymentCard.name}` : ''}
+                  {expense.advanceDriver
+                    ? ` · akontacija: ${expense.advanceDriver.firstName} ${expense.advanceDriver.lastName}`
+                    : ''}
                 </TableCell>
                 <TableCell className="max-w-[220px] truncate">{expense.note ?? '—'}</TableCell>
                 <TableCell className="text-right">
@@ -122,7 +125,10 @@ export function TripExpensesTable({
                         </>
                       ) : null}
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onClick={() => onRequestDelete(expense)}>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => onRequestDelete(expense)}
+                      >
                         <Trash2 className="size-4" aria-hidden />
                         Obriši
                       </DropdownMenuItem>

@@ -7,7 +7,8 @@ import type {
   VehicleMaintenanceWriteRequest,
 } from '@rental-admin/shared';
 
-import { prisma } from '../config/prisma';
+import { prisma, type TransactionClient } from '../config/prisma';
+import { financeWrite } from '../utils/finance-write';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
@@ -16,7 +17,7 @@ import {
   type VehicleMaintenanceRecord,
 } from '../utils/vehicle-maintenance-mapper';
 import { findSupplierIdByName } from './supplier.service';
-import { deleteOperationalTransaction, upsertOperationalExpense } from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
@@ -32,9 +33,9 @@ const assertVehicleExists = async (vehicleId: string): Promise<void> => {
   }
 };
 
-const toWriteData = async (input: VehicleMaintenanceWriteRequest) => {
+const toWriteData = async (tx: TransactionClient, input: VehicleMaintenanceWriteRequest) => {
   const supplierId = await findSupplierIdByName(input.supplier);
-  await assertAfterOpeningCutover(prisma, {
+  await assertAfterOpeningCutover(tx, {
     supplierId,
     occurredAt: parseDate(input.date),
     paymentMethod: input.paymentMethod,
@@ -102,20 +103,25 @@ export const createVehicleMaintenance = async (
   await assertVehicleExists(vehicleId);
   await assertVehiclesEnabled([vehicleId]);
 
-  const record = await prisma.vehicleMaintenance.create({
-    data: { vehicleId, ...(await toWriteData(input)) },
-  });
-
-  await upsertOperationalExpense({
-    sourceType: 'MAINTENANCE',
-    sourceId: record.id,
-    category: 'PARTS',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.date,
-    vehicleId,
-    supplier: input.supplier,
-    note: `Zamena: ${input.partName}`,
+  const record = await financeWrite(async (tx) => {
+    const created = await tx.vehicleMaintenance.create({
+      data: { vehicleId, ...(await toWriteData(tx, input)) },
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'MAINTENANCE',
+        sourceId: created.id,
+        category: 'PARTS',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.date,
+        vehicleId,
+        supplier: input.supplier,
+        note: `Zamena: ${input.partName}`,
+      },
+      tx,
+    );
+    return created;
   });
 
   logger.info('Vehicle maintenance created', { vehicleId, maintenanceId: record.id });
@@ -136,21 +142,26 @@ export const updateVehicleMaintenance = async (
     throw notFound('Zapis o održavanju nije pronađen.');
   }
 
-  const record = await prisma.vehicleMaintenance.update({
-    where: { id: maintenanceId },
-    data: await toWriteData(input),
-  });
-
-  await upsertOperationalExpense({
-    sourceType: 'MAINTENANCE',
-    sourceId: record.id,
-    category: 'PARTS',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.date,
-    vehicleId,
-    supplier: input.supplier,
-    note: `Zamena: ${input.partName}`,
+  const record = await financeWrite(async (tx) => {
+    const updated = await tx.vehicleMaintenance.update({
+      where: { id: maintenanceId },
+      data: await toWriteData(tx, input),
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'MAINTENANCE',
+        sourceId: updated.id,
+        category: 'PARTS',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.date,
+        vehicleId,
+        supplier: input.supplier,
+        note: `Zamena: ${input.partName}`,
+      },
+      tx,
+    );
+    return updated;
   });
 
   logger.info('Vehicle maintenance updated', { vehicleId, maintenanceId });
@@ -170,8 +181,10 @@ export const deleteVehicleMaintenance = async (
     throw notFound('Zapis o održavanju nije pronađen.');
   }
 
-  await deleteOperationalTransaction('MAINTENANCE', maintenanceId);
-  await prisma.vehicleMaintenance.delete({ where: { id: maintenanceId } });
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('MAINTENANCE', maintenanceId, undefined, tx);
+    await tx.vehicleMaintenance.delete({ where: { id: maintenanceId } });
+  });
   logger.info('Vehicle maintenance deleted', { vehicleId, maintenanceId });
 
   return { id: maintenanceId, deleted: true };

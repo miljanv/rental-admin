@@ -451,6 +451,7 @@ export const queryKeys = {
       ['transactions', 'reports', from, to, paymentMethod] as const,
     vatReport: (from?: string, to?: string) => ['transactions', 'vat-report', from, to] as const,
     openItems: ['transactions', 'open-items'] as const,
+    reconciliation: ['transactions', 'reconciliation'] as const,
     missingSupplyDates: ['transactions', 'missing-supply-dates'] as const,
   },
   trips: {

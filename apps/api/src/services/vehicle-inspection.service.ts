@@ -9,6 +9,7 @@ import type {
 
 import { prisma } from '../config/prisma';
 import { notFound } from '../utils/app-error';
+import { financeWrite } from '../utils/finance-write';
 import { logger } from '../utils/logger';
 import {
   toExpiringVehicleInspectionDto,
@@ -16,10 +17,7 @@ import {
   type VehicleInspectionRecord,
 } from '../utils/vehicle-inspection-mapper';
 import { assertUploadedFile, deleteAttachedFile } from './file-attachment.service';
-import {
-  deleteOperationalTransaction,
-  upsertOperationalExpense,
-} from './transaction.service';
+import { deleteOperationalPosting, postOperationalExpense } from './finance-posting.service';
 
 const inspectionInclude = { file: true } as const;
 
@@ -94,26 +92,31 @@ export const createVehicleInspection = async (
   await assertVehicleExists(vehicleId);
   await assertUploadedFile(input.fileId);
 
-  const record = await prisma.vehicleInspection.create({
-    data: { vehicleId, ...toWriteData(input) },
-    include: inspectionInclude,
+  const record = await financeWrite(async (tx) => {
+    const created = await tx.vehicleInspection.create({
+      data: { vehicleId, ...toWriteData(input) },
+      include: inspectionInclude,
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'INSPECTION',
+        sourceId: created.id,
+        category: 'TECHNICAL_INSPECTION',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.inspectedAt,
+        vehicleId,
+        note: 'Tehnički pregled',
+      },
+      tx,
+    );
+    return created;
   });
 
   logger.info('Vehicle inspection created', {
     vehicleId,
     inspectionId: record.id,
     type: record.type,
-  });
-
-  await upsertOperationalExpense({
-    sourceType: 'INSPECTION',
-    sourceId: record.id,
-    category: 'TECHNICAL_INSPECTION',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.inspectedAt,
-    vehicleId,
-    note: 'Tehnički pregled',
   });
 
   return toVehicleInspectionDto(record);
@@ -134,10 +137,26 @@ export const updateVehicleInspection = async (
 
   await assertUploadedFile(input.fileId);
 
-  const record = await prisma.vehicleInspection.update({
-    where: { id: inspectionId },
-    data: toWriteData(input),
-    include: inspectionInclude,
+  const record = await financeWrite(async (tx) => {
+    const updated = await tx.vehicleInspection.update({
+      where: { id: inspectionId },
+      data: toWriteData(input),
+      include: inspectionInclude,
+    });
+    await postOperationalExpense(
+      {
+        sourceType: 'INSPECTION',
+        sourceId: updated.id,
+        category: 'TECHNICAL_INSPECTION',
+        amount: input.cost,
+        paymentMethod: input.paymentMethod,
+        occurredAt: input.inspectedAt,
+        vehicleId,
+        note: 'Tehnički pregled',
+      },
+      tx,
+    );
+    return updated;
   });
 
   if (existing.fileId && existing.fileId !== input.fileId) {
@@ -145,17 +164,6 @@ export const updateVehicleInspection = async (
   }
 
   logger.info('Vehicle inspection updated', { vehicleId, inspectionId });
-
-  await upsertOperationalExpense({
-    sourceType: 'INSPECTION',
-    sourceId: record.id,
-    category: 'TECHNICAL_INSPECTION',
-    amount: input.cost,
-    paymentMethod: input.paymentMethod,
-    occurredAt: input.inspectedAt,
-    vehicleId,
-    note: 'Tehnički pregled',
-  });
 
   return toVehicleInspectionDto(record);
 };
@@ -172,8 +180,10 @@ export const deleteVehicleInspection = async (
     throw notFound('Pregled nije pronađen.');
   }
 
-  await deleteOperationalTransaction('INSPECTION', inspectionId);
-  await prisma.vehicleInspection.delete({ where: { id: inspectionId } });
+  await financeWrite(async (tx) => {
+    await deleteOperationalPosting('INSPECTION', inspectionId, undefined, tx);
+    await tx.vehicleInspection.delete({ where: { id: inspectionId } });
+  });
   await deleteAttachedFile(existing.fileId);
   logger.info('Vehicle inspection deleted', { vehicleId, inspectionId });
 

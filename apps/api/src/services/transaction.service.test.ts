@@ -71,7 +71,11 @@ import {
   openingLedgerEntries,
 } from './opening-balance.service';
 import type { FinanceTransactionRecord } from '../utils/transaction-mapper';
-import { findSupplierByBankAccount, findSupplierIdByName } from './supplier.service';
+import {
+  findSupplierByBankAccount,
+  findSupplierIdByName,
+  rememberSupplierBankAccount,
+} from './supplier.service';
 import {
   createPaymentAllocation,
   createTransaction,
@@ -81,9 +85,11 @@ import {
   getOpenItemsTotals,
   getVatReport,
   importBankStatementXml,
+  listUnsettledAdvances,
   listSettlementTargets,
   listTransactions,
   previewBankStatementXml,
+  settleAdvances,
   updateBankStatementEntry,
 } from './transaction.service';
 
@@ -592,6 +598,73 @@ describe('bank statement posting', () => {
     });
     expect(result.unallocated).toBe(1);
     expect(prisma.paymentAllocation.upsert).not.toHaveBeenCalled();
+  });
+  it('imports a row without linking or allocating when the user clears the suggested supplier', async () => {
+    const preview = await previewBankStatementXml({ xml: xml() });
+    const result = await importBankStatementXml({
+      xml: xml(),
+      decisions: [{ rowId: preview.rows[0]!.id, counterpartyId: null }],
+    });
+
+    expect(result.transactions[0]).toMatchObject({
+      supplierId: null,
+      supplier: 'Supplier DOO',
+      unallocatedAmount: 100,
+    });
+    expect(prisma.paymentAllocation.upsert).not.toHaveBeenCalled();
+  });
+  it('uses a manually selected partner and only then remembers its bank account', async () => {
+    const correctedPartner = {
+      ...partner,
+      id: 'partner-corrected',
+      companyName: 'Corrected buyer',
+    };
+    vi.mocked(prisma.partner.findUnique).mockResolvedValue(correctedPartner as never);
+    vi.mocked(prisma.partnerBankAccount.create).mockResolvedValue({} as never);
+    vi.mocked(prisma.trip.findMany).mockResolvedValue([
+      { ...trip, partnerId: correctedPartner.id, partner: correctedPartner },
+    ] as never);
+    const statementXml = xml({ benefit: 'credit', name: 'Wrong buyer', reference: '123/26' });
+    const preview = await previewBankStatementXml({ xml: statementXml });
+    const result = await importBankStatementXml({
+      xml: statementXml,
+      decisions: [
+        {
+          rowId: preview.rows[0]!.id,
+          counterpartyId: correctedPartner.id,
+          rememberAccount: true,
+        },
+      ],
+    });
+
+    expect(result.transactions[0]).toMatchObject({
+      partnerId: correctedPartner.id,
+      partner: 'Corrected buyer',
+    });
+    expect(prisma.partnerBankAccount.create).toHaveBeenCalledWith({
+      data: {
+        organizationId: 'org-test',
+        partnerId: correctedPartner.id,
+        accountNumber: '160-12345-67',
+      },
+    });
+  });
+  it('does not learn a name-matched account from the legacy global flag', async () => {
+    vi.mocked(findSupplierByBankAccount).mockResolvedValue(null);
+
+    await importBankStatementXml({ xml: xml(), rememberMatchedAccounts: true });
+
+    expect(rememberSupplierBankAccount).not.toHaveBeenCalled();
+  });
+  it('skips a statement row selected by the user', async () => {
+    const preview = await previewBankStatementXml({ xml: xml() });
+    const result = await importBankStatementXml({
+      xml: xml(),
+      decisions: [{ rowId: preview.rows[0]!.id, action: 'SKIP' }],
+    });
+
+    expect(result).toMatchObject({ imported: 0, userSkipped: 1, skipped: 1 });
+    expect(rows).toHaveLength(0);
   });
   it('does not allocate an unknown reference to an unrelated bill', async () => {
     const result = await importBankStatementXml({
@@ -1517,6 +1590,48 @@ describe('VAT returns', () => {
       openAmount: 100_000,
       filedAt: '2026-10-15',
     });
+  });
+});
+
+describe('supplier advance safeguards', () => {
+  it('lists only manual supplier advances', async () => {
+    vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([]);
+
+    expect(await listUnsettledAdvances({ supplier: undefined })).toEqual({ groups: [] });
+    expect(prisma.financeTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          advanceType: 'SUPPLIER_ADVANCE',
+          status: 'OPEN',
+          supplier: { not: null },
+        },
+      }),
+    );
+  });
+
+  it('refuses a driver advance even if it reaches the supplier settlement service', async () => {
+    vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([
+      {
+        sourceType: 'TRIP_DRIVER_ADVANCE',
+        isAdvance: true,
+        advanceType: 'DRIVER_ADVANCE',
+        supplier: 'OMV',
+      },
+    ] as never);
+
+    await expect(
+      settleAdvances({
+        supplier: 'OMV',
+        occurredAt: '2026-10-31',
+        paymentMethod: 'ACCOUNT',
+        advanceIds: ['driver-advance'],
+        amount: undefined,
+        note: null,
+        from: undefined,
+        to: undefined,
+      }),
+    ).rejects.toThrow('Vozačke akontacije');
+    expect(prisma.financeTransaction.create).not.toHaveBeenCalled();
   });
 });
 
