@@ -4,7 +4,6 @@ import type {
   FinanceReconciliationIssueDto,
   FinanceReconciliationRunRequest,
   FinanceReconciliationRunResult,
-  TransactionCategory,
 } from '@rental-admin/shared';
 
 import { prisma } from '../config/prisma';
@@ -29,7 +28,6 @@ const RECONCILED_SOURCE_TYPES = [
   'INSPECTION',
   'CALIBRATION',
   'SAFETY_EQUIPMENT',
-  'TRIP_EXPENSE',
   'TRIP_DRIVER_PER_DIEM',
   'TRIP_DRIVER_ADVANCE',
 ] as const satisfies readonly OperationalSourceType[];
@@ -55,13 +53,6 @@ const sameSupplier = (
   left.supplierId && right.supplierId
     ? left.supplierId === right.supplierId
     : normalized(left.supplier) === normalized(right.supplier);
-
-const tripCategory = (category: string): TransactionCategory => {
-  if (category === 'FUEL') return 'FUEL';
-  if (category === 'ROADSIDE_REPAIR') return 'PARTS';
-  if (category === 'PER_DIEM') return 'SALARY';
-  return 'OTHER';
-};
 
 const makeExpected = (input: OperationalPostingInput): ExpectedPosting => ({
   input,
@@ -162,7 +153,6 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
     inspections,
     calibrations,
     safetyEquipment,
-    tripExpenses,
     tripDrivers,
     coveredSources,
   ] = await Promise.all([
@@ -182,25 +172,6 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
         paymentMethod: true,
         checkedAt: true,
         vehicleId: true,
-      },
-    }),
-    prisma.tripExpense.findMany({
-      select: {
-        id: true,
-        category: true,
-        amount: true,
-        paymentMethod: true,
-        note: true,
-        tripDriver: { select: { driverId: true } },
-        trip: {
-          select: {
-            departureDate: true,
-            origin: true,
-            destination: true,
-            clientName: true,
-            vehicles: { take: 1, orderBy: { createdAt: 'asc' }, select: { vehicleId: true } },
-          },
-        },
       },
     }),
     prisma.tripDriver.findMany({
@@ -286,25 +257,6 @@ const loadExpectedPostings = async (): Promise<Map<string, ExpectedPosting>> => 
         occurredAt: toIsoDate(row.checkedAt),
         vehicleId: row.vehicleId,
         note: 'PP aparat',
-      }),
-    );
-  }
-
-  for (const row of tripExpenses) {
-    const route = `${row.trip.origin} - ${row.trip.destination}`;
-    add(
-      makeExpected({
-        sourceType: 'TRIP_EXPENSE',
-        sourceId: row.id,
-        category: tripCategory(row.category),
-        amount: row.amount,
-        paymentMethod: row.paymentMethod === 'CASH' ? 'CASH' : 'ACCOUNT',
-        occurredAt: toIsoDate(row.trip.departureDate),
-        vehicleId: row.trip.vehicles[0]?.vehicleId ?? null,
-        driverId: row.tripDriver?.driverId ?? null,
-        partner: row.trip.clientName,
-        route,
-        note: row.note ?? `Trošak vožnje — ${route}`,
       }),
     );
   }

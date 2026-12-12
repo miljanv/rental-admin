@@ -77,8 +77,8 @@ beforeEach(() => {
   prismaMock.tripExpense.create.mockResolvedValue(createdExpense);
 });
 
-describe('trip expense finance integration', () => {
-  it('stores the exact advance assignment and posts finance in the same transaction', async () => {
+describe('trip expense advance link', () => {
+  it('stores the exact advance assignment and keeps the cost off finance', async () => {
     const result = await createTripExpense('trip-1', {
       category: 'TOLL',
       amount: 2_000,
@@ -94,15 +94,8 @@ describe('trip expense finance integration', () => {
         data: expect.objectContaining({ tripDriverId: 'assignment-1' }),
       }),
     );
-    expect(postOperationalExpenseMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sourceType: 'TRIP_EXPENSE',
-        sourceId: 'expense-1',
-        amount: 2_000,
-        driverId: 'driver-1',
-      }),
-      prismaMock,
-    );
+    // The office books the bills itself: a trip cost stays on the trip settlement only.
+    expect(postOperationalExpenseMock).not.toHaveBeenCalled();
     expect(result.advanceDriver).toEqual({
       id: 'driver-1',
       firstName: 'Petar',

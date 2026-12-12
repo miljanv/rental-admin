@@ -82,14 +82,28 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <SummaryCard title="Prihod" value={report?.totals.income} loading={query.isPending} />
-            <SummaryCard title="Rashod" value={report?.totals.expense} loading={query.isPending} />
+          <div className="grid gap-4 sm:grid-cols-2">
             <SummaryCard
-              title="Profit"
-              value={report?.totals.profit}
+              title="Poslovni rezultat"
+              value={report?.businessResult.result}
               loading={query.isPending}
               emphasize
+              hint={
+                report
+                  ? `Izdate fakture i ostali prihodi ${formatMoney(report.businessResult.income)} − računi i ostali troškovi ${formatMoney(report.businessResult.expense)}, po datumu prometa. Uplata ili isplata koja još nije povezana sa fakturom ulazi kao ostali prihod ili trošak, dok se izvod ne rasknjiži.`
+                  : undefined
+              }
+            />
+            <SummaryCard
+              title="Novčani tok"
+              value={report?.cashFlow.net}
+              loading={query.isPending}
+              emphasize
+              hint={
+                report
+                  ? `Uplate ${formatMoney(report.cashFlow.inflow)} − isplate ${formatMoney(report.cashFlow.outflow)} sa uvezenih izvoda.`
+                  : undefined
+              }
             />
           </div>
 
@@ -101,8 +115,9 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
             <CardHeader>
               <CardTitle>Prihod i rashod po mesecima</CardTitle>
               <CardDescription>
-                Računi ulaze u rashod na datum prometa (stariji bez njega na datum izdavanja);
-                uplata iz izvoda ih zatvara bez dupliranja. Keš je izdvojen u poseban tab.
+                Prihod po datumu uplate, rashod po datumu prometa računa (stariji bez njega na datum
+                izdavanja); uplata iz izvoda zatvara račun bez dupliranja. Keš je izdvojen u poseban
+                tab.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -307,9 +322,10 @@ interface SummaryCardProps {
   value: number | undefined;
   loading: boolean;
   emphasize?: boolean;
+  hint?: string;
 }
 
-function SummaryCard({ title, value, loading, emphasize }: SummaryCardProps) {
+function SummaryCard({ title, value, loading, emphasize, hint }: SummaryCardProps) {
   return (
     <Card className="shadow-none">
       <CardHeader className="pb-2">
@@ -324,6 +340,7 @@ function SummaryCard({ title, value, loading, emphasize }: SummaryCardProps) {
           {loading ? '…' : formatMoney(value)}
         </CardTitle>
       </CardHeader>
+      {hint ? <CardContent className="text-muted-foreground text-sm">{hint}</CardContent> : null}
     </Card>
   );
 }

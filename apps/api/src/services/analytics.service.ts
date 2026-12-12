@@ -167,9 +167,11 @@ const addSupplier = (
   rows.set(key, row);
 };
 
-const allocationMap = async (): Promise<Map<string, number>> => {
+/** Paid per document as of `asOf`: a payment made after the period must not change its report. */
+const allocationMap = async (asOf: Date): Promise<Map<string, number>> => {
   const rows = await prisma.paymentAllocation.groupBy({
     by: ['targetType', 'targetId'],
+    where: { transaction: { occurredAt: { lte: asOf } } },
     _sum: { amount: true },
   });
 
@@ -202,7 +204,7 @@ export const getBusinessAnalytics = async (
     driverAssignments,
     invoiceCoveredSources,
   ] = await Promise.all([
-    allocationMap(),
+    allocationMap(toDate),
     prisma.vehicle.findMany({
       select: { id: true, make: true, model: true, licensePlate: true },
       orderBy: [{ make: 'asc' }, { model: 'asc' }],
@@ -283,13 +285,9 @@ export const getBusinessAnalytics = async (
         paymentMethod: 'ACCOUNT',
         occurredAt: { gte: fromDate, lte: toDate },
         sourceType: {
-          in: [
-            'MANUAL',
-            'BANK_STATEMENT',
-            'TRIP_EXPENSE',
-            'TRIP_DRIVER_PER_DIEM',
-            'TRIP_DRIVER_ADVANCE',
-          ],
+          // Trip costs stay on the trip (the office books the bills); an advance is cash still to
+          // be justified, not a cost.
+          in: ['MANUAL', 'BANK_STATEMENT', 'TRIP_DRIVER_PER_DIEM'],
         },
         // VAT and own-account transfers are not business with a supplier.
         category: { notIn: ['VAT', 'TRANSFER'] },
@@ -324,7 +322,10 @@ export const getBusinessAnalytics = async (
       },
       select: {
         driverId: true,
-        perDiemAmount: true,
+        perDiemStatus: true,
+        perDiemPaidAmount: true,
+        perDiemCurrency: true,
+        advanceStatus: true,
         advanceAmount: true,
         driver: { select: { firstName: true, lastName: true } },
         trip: { select: { id: true, distanceKm: true } },
@@ -586,6 +587,7 @@ export const getBusinessAnalytics = async (
       tripCount: 0,
       distanceKm: 0,
       perDiemAmount: 0,
+      perDiemEurAmount: 0,
       advanceAmount: 0,
       totalPayout: 0,
     };
@@ -598,8 +600,13 @@ export const getBusinessAnalytics = async (
       driverTripIds.set(assignment.driverId, seen);
     }
 
-    row.perDiemAmount += assignment.perDiemAmount ?? 0;
-    row.advanceAmount += assignment.advanceAmount ?? 0;
+    // Only money actually handed over counts: a paid per diem (kept in its own currency, never
+    // converted) and an advance that left the DRAFT state.
+    const perDiemPaid =
+      assignment.perDiemStatus === 'PAID' ? (assignment.perDiemPaidAmount ?? 0) : 0;
+    if (assignment.perDiemCurrency === 'EUR') row.perDiemEurAmount += perDiemPaid;
+    else row.perDiemAmount += perDiemPaid;
+    row.advanceAmount += assignment.advanceStatus === 'DRAFT' ? 0 : (assignment.advanceAmount ?? 0);
     row.totalPayout = row.perDiemAmount + row.advanceAmount;
     driverRows.set(assignment.driverId, row);
   }
@@ -642,6 +649,7 @@ export const getBusinessAnalytics = async (
   for (const row of driverRows.values()) {
     row.distanceKm = roundKm(row.distanceKm);
     row.perDiemAmount = roundMoney(row.perDiemAmount);
+    row.perDiemEurAmount = roundMoney(row.perDiemEurAmount);
     row.advanceAmount = roundMoney(row.advanceAmount);
     row.totalPayout = roundMoney(row.totalPayout);
   }

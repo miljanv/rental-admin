@@ -28,7 +28,7 @@ import {
 import { useBusinessAnalytics } from '@/features/analytics/hooks/use-business-analytics';
 import { PartnerLedgerContent } from '@/features/partners/components/partner-ledger-screen';
 import { SupplierLedgerContent } from '@/features/suppliers/components/supplier-ledger-sheet';
-import { formatKilometers, formatMoney } from '@/lib/format';
+import { formatEuro, formatKilometers, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -102,7 +102,7 @@ function CompanySummary({ report }: { report: BusinessAnalyticsDto }) {
     {
       label: 'Troškovi ukupno',
       value: formatMoney(summary.totalExpense),
-      hint: 'Gorivo, troškovi, ture, vozači',
+      hint: 'Po računu: gorivo, računi dobavljača, dnevnice. Keš nije uključen.',
     },
     {
       label: 'Profit po fakturi',
@@ -301,7 +301,10 @@ function DriversTable({ report }: { report: BusinessAnalyticsDto }) {
     <Card className="shadow-none">
       <CardHeader>
         <CardTitle>Vozači</CardTitle>
-        <CardDescription>Kilometraža, dnevnice i akontacije po vozaču.</CardDescription>
+        <CardDescription>
+          Kilometraža i isplaćene dnevnice i akontacije po vozaču. Dnevnice u evrima se ne
+          preračunavaju.
+        </CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         <Table>
@@ -310,14 +313,15 @@ function DriversTable({ report }: { report: BusinessAnalyticsDto }) {
               <TableHead>Vozač</TableHead>
               <TableHead className="text-right">Vožnje</TableHead>
               <TableHead className="text-right">Km</TableHead>
-              <TableHead className="text-right">Dnevnice</TableHead>
+              <TableHead className="text-right">Dnevnice RSD</TableHead>
+              <TableHead className="text-right">Dnevnice EUR</TableHead>
               <TableHead className="text-right">Akontacije</TableHead>
-              <TableHead className="text-right">Ukupno</TableHead>
+              <TableHead className="text-right">Ukupno RSD</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {report.drivers.length === 0 ? (
-              <EmptyRows colSpan={6} />
+              <EmptyRows colSpan={7} />
             ) : (
               report.drivers.map((row) => (
                 <TableRow key={row.driverId}>
@@ -325,6 +329,9 @@ function DriversTable({ report }: { report: BusinessAnalyticsDto }) {
                   <TableCell className="text-right">{row.tripCount}</TableCell>
                   <TableCell className="text-right">{formatKilometers(row.distanceKm)}</TableCell>
                   <MoneyCell value={row.perDiemAmount} />
+                  <TableCell className="text-right tabular-nums">
+                    {formatEuro(row.perDiemEurAmount)}
+                  </TableCell>
                   <MoneyCell value={row.advanceAmount} />
                   <MoneyCell value={row.totalPayout} />
                 </TableRow>

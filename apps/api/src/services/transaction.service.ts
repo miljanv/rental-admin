@@ -9,6 +9,8 @@ import type {
   Currency,
   DeleteTransactionResult,
   FinanceExportQueryRequest,
+  FinanceBusinessResult,
+  FinanceCashFlow,
   FinanceReportDto,
   FinanceReportQueryRequest,
   ListTransactionsQuery,
@@ -2750,6 +2752,67 @@ export const createPaymentAllocation = async (
   input: PaymentAllocationWriteRequest,
 ) => financeWrite((tx) => applyPaymentAllocation(tx, transactionId, input));
 
+/** Payments that close documents: their amount is already counted through the document. */
+const RESULT_CLOSED_INCOME_TARGETS = new Set([
+  'TRIP_INVOICE',
+  'TRIP_SERIES_INVOICE',
+  'OPENING_BALANCE',
+]);
+const RESULT_CLOSED_EXPENSE_TARGETS = new Set(['COMPANY_EXPENSE', 'OPENING_BALANCE']);
+
+/**
+ * Business result by supply date: issued invoices minus received bills, plus income and costs
+ * that have no document. A payment counts only for the part not closing an invoice or a debt
+ * from before the opening balance, so a bill is never counted again when it is paid.
+ */
+const buildBusinessResult = (
+  records: Array<{
+    type: string;
+    amount: number;
+    paymentAllocations: Array<{ targetType: string; amount: number }>;
+  }>,
+  companyExpenses: Array<{ amountWithVat: number }>,
+  invoicedTrips: Array<{ invoiceGrossAmount: number | null; price: number | null }>,
+): FinanceBusinessResult => {
+  let income = invoicedTrips.reduce(
+    (sum, trip) => sum + (trip.invoiceGrossAmount ?? trip.price ?? 0),
+    0,
+  );
+  let expense = companyExpenses.reduce((sum, bill) => sum + bill.amountWithVat, 0);
+
+  for (const record of records) {
+    const closed =
+      record.type === 'INCOME' ? RESULT_CLOSED_INCOME_TARGETS : RESULT_CLOSED_EXPENSE_TARGETS;
+    const closing = record.paymentAllocations
+      .filter((allocation) => closed.has(allocation.targetType))
+      .reduce((sum, allocation) => sum + allocation.amount, 0);
+    const rest = record.amount - closing;
+    if (rest <= MONEY_EPSILON) continue;
+    if (record.type === 'INCOME') income += rest;
+    else expense += rest;
+  }
+
+  return {
+    income: roundMoney(income),
+    expense: roundMoney(expense),
+    result: roundMoney(income - expense),
+  };
+};
+
+const buildCashFlow = (rows: Array<{ type: string; amount: number }>): FinanceCashFlow => {
+  const inflow = rows
+    .filter((row) => row.type === 'INCOME')
+    .reduce((sum, row) => sum + row.amount, 0);
+  const outflow = rows
+    .filter((row) => row.type === 'EXPENSE')
+    .reduce((sum, row) => sum + row.amount, 0);
+  return {
+    inflow: roundMoney(inflow),
+    outflow: roundMoney(outflow),
+    net: roundMoney(inflow - outflow),
+  };
+};
+
 export const getFinanceReport = async (
   query: FinanceReportQueryRequest,
 ): Promise<FinanceReportDto> => {
@@ -2757,75 +2820,105 @@ export const getFinanceReport = async (
   const from = query.from ?? defaults.from;
   const to = query.to ?? defaults.to;
 
-  const [records, companyExpenses, partners, suppliers] = await Promise.all([
-    prisma.financeTransaction.findMany({
-      where: {
-        occurredAt: { gte: parseDate(from), lte: parseDate(to) },
-        ...(query.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
-        sourceType: { notIn: retiredFinanceSourceTypes },
-        // Advances are cash held for a later justification, never a final
-        // business expense. They remain visible in the transaction ledger.
-        isAdvance: false,
-        // Money moved between own accounts is neither revenue nor cost.
-        category: { not: 'TRANSFER' },
-      },
-      select: {
-        type: true,
-        category: true,
-        amount: true,
-        occurredAt: true,
-        paymentMethod: true,
-        supplier: true,
-        supplierId: true,
-        partner: true,
-        partnerId: true,
-        partnerRef: {
-          select: {
-            id: true,
-            type: true,
-            companyName: true,
-            firstName: true,
-            lastName: true,
-            nickname: true,
-          },
+  const [records, companyExpenses, partners, suppliers, invoicedTrips, statementRows] =
+    await Promise.all([
+      prisma.financeTransaction.findMany({
+        where: {
+          occurredAt: { gte: parseDate(from), lte: parseDate(to) },
+          ...(query.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
+          sourceType: { notIn: retiredFinanceSourceTypes },
+          // Advances are cash held for a later justification, never a final
+          // business expense. They remain visible in the transaction ledger.
+          isAdvance: false,
+          // Money moved between own accounts is neither revenue nor cost.
+          category: { not: 'TRANSFER' },
         },
-        route: true,
-        vehicle: { select: { id: true, make: true, model: true, licensePlate: true } },
-        paymentAllocations: { select: { targetType: true, amount: true } },
-      },
-    }),
-    prisma.companyExpense.findMany({
-      where: {
-        // Supply date is the main date; older bills without one fall back to the invoice date.
-        OR: [
-          { supplyDate: { gte: parseDate(from), lte: parseDate(to) } },
-          { supplyDate: null, issuedAt: { gte: parseDate(from), lte: parseDate(to) } },
-        ],
-        ...(query.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
-      },
-      include: {
-        vehicle: { select: { id: true, make: true, model: true, licensePlate: true } },
-      },
-    }),
-    prisma.partner.findMany({
-      select: {
-        id: true,
-        type: true,
-        companyName: true,
-        firstName: true,
-        lastName: true,
-        nickname: true,
-      },
-    }),
-    prisma.supplier.findMany({
-      select: {
-        id: true,
-        name: true,
-      },
-    }),
-  ]);
+        select: {
+          type: true,
+          category: true,
+          amount: true,
+          occurredAt: true,
+          paymentMethod: true,
+          supplier: true,
+          supplierId: true,
+          partner: true,
+          partnerId: true,
+          partnerRef: {
+            select: {
+              id: true,
+              type: true,
+              companyName: true,
+              firstName: true,
+              lastName: true,
+              nickname: true,
+            },
+          },
+          route: true,
+          vehicle: { select: { id: true, make: true, model: true, licensePlate: true } },
+          paymentAllocations: { select: { targetType: true, amount: true } },
+        },
+      }),
+      prisma.companyExpense.findMany({
+        where: {
+          // Supply date is the main date; older bills without one fall back to the invoice date.
+          OR: [
+            { supplyDate: { gte: parseDate(from), lte: parseDate(to) } },
+            { supplyDate: null, issuedAt: { gte: parseDate(from), lte: parseDate(to) } },
+          ],
+          ...(query.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
+        },
+        include: {
+          vehicle: { select: { id: true, make: true, model: true, licensePlate: true } },
+        },
+      }),
+      prisma.partner.findMany({
+        select: {
+          id: true,
+          type: true,
+          companyName: true,
+          firstName: true,
+          lastName: true,
+          nickname: true,
+        },
+      }),
+      prisma.supplier.findMany({
+        select: {
+          id: true,
+          name: true,
+        },
+      }),
+      // Issued trip invoices (business result), by supply date like received bills.
+      query.paymentMethod === 'CASH'
+        ? Promise.resolve([])
+        : prisma.trip.findMany({
+            where: {
+              invoicedAt: { not: null },
+              paymentMethod: 'ACCOUNT',
+              OR: [
+                { invoiceSupplyDate: { gte: parseDate(from), lte: parseDate(to) } },
+                {
+                  invoiceSupplyDate: null,
+                  invoicedAt: { gte: parseDate(from), lte: parseDate(to) },
+                },
+              ],
+            },
+            select: { invoiceGrossAmount: true, price: true },
+          }),
+      // Money that really moved on the bank account (cash flow). Advances count: the money left.
+      query.paymentMethod === 'CASH'
+        ? Promise.resolve([])
+        : prisma.financeTransaction.findMany({
+            where: {
+              sourceType: 'BANK_STATEMENT',
+              paymentMethod: 'ACCOUNT',
+              occurredAt: { gte: parseDate(from), lte: parseDate(to) },
+              category: { not: 'TRANSFER' },
+            },
+            select: { type: true, amount: true },
+          }),
+    ]);
 
-  return buildFinanceReport(
+  const ledger = buildFinanceReport(
     [
       ...records
         .map((record) => {
@@ -2864,6 +2957,12 @@ export const getFinanceReport = async (
     from,
     to,
   );
+
+  return {
+    ...ledger,
+    businessResult: buildBusinessResult(records, companyExpenses, invoicedTrips),
+    cashFlow: buildCashFlow(statementRows),
+  };
 };
 
 const monthKey = (value: Date): string => value.toISOString().slice(0, 7);

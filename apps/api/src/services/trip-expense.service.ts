@@ -5,7 +5,6 @@ import {
   type DeleteTripExpenseResult,
   type TripDto,
   type TripExpenseDto,
-  type TripExpenseCategory,
   type TripExpensePaymentMethod,
   type TripExpenseWriteRequest,
   type TripSettlementDto,
@@ -38,16 +37,6 @@ const expenseInclude = {
   },
 } as const;
 
-const tripExpenseCategory = (category: TripExpenseCategory) => {
-  if (category === 'FUEL') return 'FUEL' as const;
-  if (category === 'ROADSIDE_REPAIR') return 'PARTS' as const;
-  if (category === 'PER_DIEM') return 'SALARY' as const;
-  return 'OTHER' as const;
-};
-
-const tripExpensePaymentMethod = (paymentMethod: TripExpensePaymentMethod) =>
-  paymentMethod === 'CASH' ? ('CASH' as const) : ('ACCOUNT' as const);
-
 const resolveTripDriverId = async (
   tx: TransactionClient,
   tripId: string,
@@ -73,36 +62,6 @@ const resolveTripDriverId = async (
   }
 
   return assignment.id;
-};
-
-const postTripExpense = async (
-  tx: TransactionClient,
-  expense: {
-    id: string;
-    category: TripExpenseCategory;
-    amount: number;
-    paymentMethod: TripExpensePaymentMethod;
-    note: string | null;
-    tripDriver: { driver: { id: string } } | null;
-  },
-  trip: TripDto,
-): Promise<void> => {
-  await postOperationalExpense(
-    {
-      sourceType: 'TRIP_EXPENSE',
-      sourceId: expense.id,
-      category: tripExpenseCategory(expense.category),
-      amount: expense.amount,
-      paymentMethod: tripExpensePaymentMethod(expense.paymentMethod),
-      occurredAt: trip.departureDate,
-      vehicleId: trip.vehicles[0]?.id ?? null,
-      driverId: expense.tripDriver?.driver.id ?? null,
-      partner: tripClientDisplayName(trip) || null,
-      route: tripRouteLabel(trip),
-      note: expense.note ?? `Trošak vožnje — ${trip.referenceNumber ?? tripRouteLabel(trip)}`,
-    },
-    tx,
-  );
 };
 
 const loadTrip = async (tripId: string) => {
@@ -235,7 +194,8 @@ export const createTripExpense = async (
   input: TripExpenseWriteRequest,
 ): Promise<TripExpenseDto> => {
   await assertUploadedFile(input.fileId);
-  const trip = toTripDto(await loadTrip(tripId));
+  // Trip costs stay on the trip settlement only: the office books the bills itself.
+  await loadTrip(tripId);
 
   const record = await financeWrite(async (tx) => {
     const created = await tx.tripExpense.create({
@@ -252,7 +212,6 @@ export const createTripExpense = async (
       include: expenseInclude,
     });
 
-    await postTripExpense(tx, created, trip);
     return created;
   });
 
@@ -268,7 +227,8 @@ export const updateTripExpense = async (
 ): Promise<TripExpenseDto> => {
   const existing = await loadExpense(tripId, expenseId);
   await assertUploadedFile(input.fileId);
-  const trip = toTripDto(await loadTrip(tripId));
+  // Trip costs stay on the trip settlement only: the office books the bills itself.
+  await loadTrip(tripId);
 
   const record = await financeWrite(async (tx) => {
     const updated = await tx.tripExpense.update({
@@ -285,7 +245,6 @@ export const updateTripExpense = async (
       include: expenseInclude,
     });
 
-    await postTripExpense(tx, updated, trip);
     return updated;
   });
 

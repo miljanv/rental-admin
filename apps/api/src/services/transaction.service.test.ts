@@ -914,6 +914,90 @@ describe('finance report invoice recognition', () => {
   });
 });
 
+describe('finance report business result and cash flow', () => {
+  const ledgerRow = (type: 'INCOME' | 'EXPENSE', amount: number, allocations: unknown[]) => ({
+    type,
+    category: 'OTHER',
+    amount,
+    occurredAt: new Date('2026-10-10'),
+    paymentMethod: 'ACCOUNT',
+    supplier: null,
+    supplierId: null,
+    partner: null,
+    partnerId: null,
+    partnerRef: null,
+    route: null,
+    vehicle: null,
+    paymentAllocations: allocations,
+  });
+
+  it('counts an invoice once in the result and the payment only in the cash flow', async () => {
+    vi.mocked(prisma.financeTransaction.findMany)
+      // Ledger rows: a customer payment closing an invoice, other income, a bank fee.
+      .mockResolvedValueOnce([
+        ledgerRow('INCOME', 1_200, [{ targetType: 'TRIP_INVOICE', amount: 1_200 }]),
+        ledgerRow('INCOME', 50, []),
+        ledgerRow('EXPENSE', 300, [{ targetType: 'COMPANY_EXPENSE', amount: 300 }]),
+        ledgerRow('EXPENSE', 20, []),
+      ] as never)
+      // Bank statement rows for the cash flow.
+      .mockResolvedValueOnce([
+        { type: 'INCOME', amount: 1_250 },
+        { type: 'EXPENSE', amount: 320 },
+      ] as never);
+    vi.mocked(prisma.companyExpense.findMany).mockResolvedValue([
+      {
+        ...expense,
+        amountWithVat: 400,
+        description: 'Gorivo',
+        scope: 'VEHICLE',
+        paymentMethod: 'ACCOUNT',
+        vehicle: null,
+        issuedAt: new Date('2026-10-01'),
+        supplyDate: new Date('2026-10-01'),
+      },
+    ] as never);
+    vi.mocked(prisma.partner.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.supplier.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.trip.findMany).mockResolvedValue([
+      { invoiceGrossAmount: 1_200, price: 1_000 },
+      { invoiceGrossAmount: null, price: 600 },
+    ] as never);
+
+    const report = await getFinanceReport({
+      from: '2026-10-01',
+      to: '2026-10-31',
+      paymentMethod: 'ACCOUNT',
+    });
+
+    // 1.200 + 600 invoiced + 50 other income; 400 bill + 20 fee (the 300 payment closes a bill).
+    expect(report.businessResult).toEqual({ income: 1_850, expense: 420, result: 1_430 });
+    expect(report.cashFlow).toEqual({ inflow: 1_250, outflow: 320, net: 930 });
+    expect(prisma.financeTransaction.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ sourceType: 'BANK_STATEMENT', paymentMethod: 'ACCOUNT' }),
+      }),
+    );
+  });
+
+  it('leaves both empty for the cash view', async () => {
+    vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.companyExpense.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.partner.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.supplier.findMany).mockResolvedValue([]);
+
+    const report = await getFinanceReport({
+      from: '2026-10-01',
+      to: '2026-10-31',
+      paymentMethod: 'CASH',
+    });
+
+    expect(report.businessResult.result).toBe(0);
+    expect(report.cashFlow.net).toBe(0);
+    expect(prisma.trip.findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('tenant isolation of transaction references', () => {
   const manualInput = {
     type: 'INCOME',

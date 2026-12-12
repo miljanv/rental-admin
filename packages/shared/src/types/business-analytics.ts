@@ -63,8 +63,13 @@ export interface DriverAnalyticsRowDto {
   driverName: string;
   tripCount: number;
   distanceKm: number;
+  /** Paid per diems in RSD. */
   perDiemAmount: number;
+  /** Paid per diems in EUR, never converted to dinars. */
+  perDiemEurAmount: number;
+  /** Advances handed over (not DRAFT), in RSD. */
   advanceAmount: number;
+  /** RSD paid to the driver: per diems in RSD plus advances. EUR per diems are separate. */
   totalPayout: number;
 }
 

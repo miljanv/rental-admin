@@ -6,7 +6,7 @@ import {
   TRANSACTION_STATUS_LABELS,
   TRANSACTION_TYPE_LABELS,
   type FinanceExportQueryRequest,
-  type FinanceReportDto,
+  type FinanceLedgerReport,
   type TransactionDto,
   type TransactionVehicleDto,
   type UnsettledAdvancesDto,
@@ -93,7 +93,7 @@ const filterParts = (query: Partial<Omit<FinanceExportQueryRequest, 'format'>>):
 
 export const buildFinanceExportDocument = (input: {
   companyName: string;
-  report: FinanceReportDto;
+  report: FinanceLedgerReport;
   transactions: TransactionDto[];
   advances: UnsettledAdvancesDto;
   query: Partial<Omit<FinanceExportQueryRequest, 'format'>>;

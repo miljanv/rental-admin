@@ -59,10 +59,26 @@ export interface FinanceRouteProfit extends FinanceMoneySplit {
   route: string;
 }
 
+/** Issued invoices minus received bills (plus costs without a bill), by supply date. */
+export interface FinanceBusinessResult {
+  income: number;
+  expense: number;
+  result: number;
+}
+
+/** Money that actually came in and went out on imported bank statements. */
+export interface FinanceCashFlow {
+  inflow: number;
+  outflow: number;
+  net: number;
+}
+
 export interface FinanceReportDto {
   from: string;
   to: string;
   totals: FinanceMoneySplit;
+  businessResult: FinanceBusinessResult;
+  cashFlow: FinanceCashFlow;
   byPaymentMethod: FinancePaymentMethodBreakdown[];
   byCategory: FinanceCategoryBreakdown[];
   monthly: FinanceMonthlyPoint[];
@@ -199,11 +215,14 @@ const compareProfitDesc = (left: FinanceMoneySplit, right: FinanceMoneySplit): n
  * Settled advances must be excluded by the caller so a monthly invoice is
  * not double-counted against the advances it settled.
  */
+/** The ledger-row part of the report; the API adds the business result and cash flow. */
+export type FinanceLedgerReport = Omit<FinanceReportDto, 'businessResult' | 'cashFlow'>;
+
 export const buildFinanceReport = (
   rows: FinanceReportRow[],
   from: string,
   to: string,
-): FinanceReportDto => {
+): FinanceLedgerReport => {
   const totals = emptySplit();
   const byPayment = new Map<PaymentMethod, FinanceMoneySplit>([
     ['ACCOUNT', emptySplit()],
