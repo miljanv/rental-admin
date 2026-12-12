@@ -15,7 +15,11 @@ import { defaultFinanceReportRange } from '@rental-admin/shared';
 
 import { openingLedgerEntries } from './opening-balance.service';
 import { prisma } from '../config/prisma';
-import { canonicalBankAccount, uniqueStatementNameMatch } from '../utils/statement-matching';
+import {
+  canonicalBankAccount,
+  isSharedTreasuryAccountNumber,
+  uniqueStatementNameMatch,
+} from '../utils/statement-matching';
 import { buildPaginationMeta } from '../utils/api-response';
 import { conflict, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
@@ -121,7 +125,7 @@ export const findSupplierByBankAccount = async (
 ): Promise<{ id: string; name: string } | null> => {
   const normalized = normalizeBankAccount(accountNumber);
 
-  if (!normalized) {
+  if (!normalized || isSharedTreasuryAccountNumber(normalized)) {
     return null;
   }
 
@@ -149,7 +153,7 @@ export const rememberSupplierBankAccount = async (
 ): Promise<void> => {
   const normalized = normalizeBankAccount(accountNumber);
 
-  if (!normalized) {
+  if (!normalized || isSharedTreasuryAccountNumber(normalized)) {
     return;
   }
 

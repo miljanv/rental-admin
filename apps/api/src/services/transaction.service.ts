@@ -49,7 +49,11 @@ import {
   planStatementAllocations,
   type StatementAllocationTarget,
 } from '../utils/statement-allocation';
-import { canonicalBankAccount, uniqueStatementNameMatch } from '../utils/statement-matching';
+import {
+  canonicalBankAccount,
+  isSharedTreasuryAccountNumber,
+  uniqueStatementNameMatch,
+} from '../utils/statement-matching';
 import { buildPaginationMeta } from '../utils/api-response';
 import { badRequest, conflict, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
@@ -348,7 +352,7 @@ const partnerDisplayName = (partner: {
 const findPartnerByBankAccount = async (accountNumber: string | null) => {
   const normalized = normalizeBankAccount(accountNumber);
 
-  if (!normalized) {
+  if (!normalized || isSharedTreasuryAccountNumber(normalized)) {
     return null;
   }
 
@@ -378,28 +382,65 @@ const findPartnerByBankAccount = async (accountNumber: string | null) => {
   return ids.size === 1 ? matches[0]!.partner : null;
 };
 
+interface StatementMatchResolution<T> {
+  counterparty: T | null;
+  matchedByAccount: boolean;
+  conflictReason: string | null;
+}
+
+const resolvePartnerForStatementEntry = async (
+  payeeName: string | null,
+  accountNumber: string | null,
+): Promise<StatementMatchResolution<MatchablePartner>> => {
+  const [accountMatch, nameMatch] = await Promise.all([
+    findPartnerByBankAccount(accountNumber),
+    findPartnerByStatementName(payeeName),
+  ]);
+
+  if (accountMatch && nameMatch && accountMatch.id !== nameMatch.id) {
+    return {
+      counterparty: null,
+      matchedByAccount: false,
+      conflictReason: `Račun je povezan sa „${partnerDisplayName(accountMatch)}“, a naziv sa izvoda sa „${partnerDisplayName(nameMatch)}“. Stavka zahteva ručnu proveru.`,
+    };
+  }
+
+  return {
+    counterparty: accountMatch ?? nameMatch,
+    matchedByAccount: accountMatch !== null,
+    conflictReason: null,
+  };
+};
+
 const findSupplierForStatementEntry = async (
   payeeName: string | null,
   accountNumber: string | null,
-): Promise<{ id: string; name: string; matchedByAccount: boolean } | null> => {
-  const accountMatch = await findSupplierByBankAccount(accountNumber);
+): Promise<StatementMatchResolution<MatchableSupplier>> => {
+  const [accountMatch, supplierId] = await Promise.all([
+    findSupplierByBankAccount(accountNumber),
+    findSupplierIdByName(payeeName),
+  ]);
+  const nameMatch =
+    supplierId && supplierId !== accountMatch?.id
+      ? await prisma.supplier.findUnique({
+          where: { id: supplierId },
+          select: { id: true, name: true },
+        })
+      : accountMatch;
 
-  if (accountMatch) {
-    return { ...accountMatch, matchedByAccount: true };
+  if (accountMatch && nameMatch && accountMatch.id !== nameMatch.id) {
+    return {
+      counterparty: null,
+      matchedByAccount: false,
+      conflictReason: `Račun je povezan sa „${accountMatch.name}“, a naziv sa izvoda sa „${nameMatch.name}“. Stavka zahteva ručnu proveru.`,
+    };
   }
 
-  const supplierId = await findSupplierIdByName(payeeName);
-
-  if (!supplierId) {
-    return null;
-  }
-
-  const supplier = await prisma.supplier.findUnique({
-    where: { id: supplierId },
-    select: { id: true, name: true },
-  });
-
-  return supplier ? { ...supplier, matchedByAccount: false } : null;
+  return {
+    counterparty: accountMatch ?? nameMatch,
+    matchedByAccount: accountMatch !== null,
+    conflictReason: null,
+  };
 };
 
 const TAX_AUTHORITY_MARKERS = ['PORESK', 'BUDZET', 'TREZOR', 'JAVNIPRIHOD'];
@@ -779,40 +820,47 @@ export const importBankStatementXml = async (
     const accountNumber = normalizeBankAccount(entry.payeeAccountNumber);
     const isIncome = entry.type === 'INCOME';
     let matchedPartner: MatchablePartner | null = null;
-    let matchedSupplier: { id: string; name: string; matchedByAccount: boolean } | null = null;
+    let matchedSupplier: MatchableSupplier | null = null;
     let matchedByAccount = false;
+    let conflictReason: string | null = null;
 
     if (isIncome) {
-      matchedPartner = await findPartnerByBankAccount(accountNumber);
-      matchedByAccount = Boolean(matchedPartner);
+      const resolution = await resolvePartnerForStatementEntry(entry.payeeName, accountNumber);
+      matchedPartner = resolution.counterparty;
+      matchedByAccount = resolution.matchedByAccount;
+      conflictReason = resolution.conflictReason;
 
-      if (!matchedPartner) {
-        matchedPartner = await findPartnerByStatementName(entry.payeeName);
-
-        if (matchedPartner && input.rememberMatchedAccounts && accountNumber) {
-          await prisma.partnerBankAccount
-            .create({
-              data: {
-                organizationId: requireOrganizationId(),
-                partnerId: matchedPartner.id,
-                accountNumber,
-              },
-            })
-            .catch(() => null);
-        }
+      if (
+        matchedPartner &&
+        !matchedByAccount &&
+        input.rememberMatchedAccounts &&
+        accountNumber &&
+        !isSharedTreasuryAccountNumber(accountNumber)
+      ) {
+        await prisma.partnerBankAccount
+          .create({
+            data: {
+              organizationId: requireOrganizationId(),
+              partnerId: matchedPartner.id,
+              accountNumber,
+            },
+          })
+          .catch(() => null);
       }
 
       if (matchedPartner) {
         matchedPartners += 1;
       }
     } else {
-      matchedSupplier = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
-      matchedByAccount = Boolean(matchedSupplier?.matchedByAccount);
+      const resolution = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
+      matchedSupplier = resolution.counterparty;
+      matchedByAccount = resolution.matchedByAccount;
+      conflictReason = resolution.conflictReason;
 
       if (matchedSupplier) {
         matchedSuppliers += 1;
 
-        if (!matchedSupplier.matchedByAccount && input.rememberMatchedAccounts && accountNumber) {
+        if (!matchedByAccount && input.rememberMatchedAccounts && accountNumber) {
           await rememberSupplierBankAccount(matchedSupplier.id, accountNumber);
         }
       }
@@ -827,6 +875,7 @@ export const importBankStatementXml = async (
       accountNumber ? `Račun ${accountNumber}` : null,
       !matchedByAccount && matchedPartner ? 'Kupac povezan po nazivu' : null,
       !matchedByAccount && matchedSupplier ? 'Dobavljač povezan po nazivu' : null,
+      conflictReason,
     ].filter(Boolean);
 
     const outcome = await financeWrite(async (tx) => {
@@ -1209,22 +1258,22 @@ export const previewBankStatementXml = async (
     let counterpartyId: string | null = null;
     let counterpartyName: string | null = null;
     let matchMethod: BankStatementPreviewResult['rows'][number]['matchMethod'] = 'NONE';
+    let conflictReason: string | null = null;
 
     if (entry.type === 'INCOME') {
-      let partner = await findPartnerByBankAccount(accountNumber);
-      if (partner) {
-        matchMethod = 'BANK_ACCOUNT';
-      } else {
-        partner = await findPartnerByStatementName(entry.payeeName);
-        if (partner) matchMethod = 'NAME';
-      }
+      const resolution = await resolvePartnerForStatementEntry(entry.payeeName, accountNumber);
+      const partner = resolution.counterparty;
+      conflictReason = resolution.conflictReason;
+      if (partner) matchMethod = resolution.matchedByAccount ? 'BANK_ACCOUNT' : 'NAME';
       counterpartyId = partner?.id ?? null;
       counterpartyName = partner ? partnerDisplayName(partner) : null;
     } else {
-      const supplier = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
+      const resolution = await findSupplierForStatementEntry(entry.payeeName, accountNumber);
+      const supplier = resolution.counterparty;
+      conflictReason = resolution.conflictReason;
       counterpartyId = supplier?.id ?? null;
       counterpartyName = supplier?.name ?? null;
-      matchMethod = supplier ? (supplier.matchedByAccount ? 'BANK_ACCOUNT' : 'NAME') : 'NONE';
+      if (supplier) matchMethod = resolution.matchedByAccount ? 'BANK_ACCOUNT' : 'NAME';
     }
 
     if (duplicate) {
@@ -1251,12 +1300,14 @@ export const previewBankStatementXml = async (
       continue;
     }
 
-    const targets = await loadStatementAllocationTargets(prisma, {
-      type: entry.type,
-      supplierId: entry.type === 'EXPENSE' ? counterpartyId : null,
-      partnerId: entry.type === 'INCOME' ? counterpartyId : null,
-      occurredAt: parseDate(entry.occurredAt),
-    });
+    const targets = conflictReason
+      ? []
+      : await loadStatementAllocationTargets(prisma, {
+          type: entry.type,
+          supplierId: entry.type === 'EXPENSE' ? counterpartyId : null,
+          partnerId: entry.type === 'INCOME' ? counterpartyId : null,
+          occurredAt: parseDate(entry.occurredAt),
+        });
     const adjustedTargets = targets.map((target) => ({
       ...target,
       remainingAmount: roundMoney(
@@ -1288,19 +1339,26 @@ export const previewBankStatementXml = async (
       allocations.reduce((sum, allocation) => sum + allocation.amount, 0),
     );
     const unallocatedAmount = roundMoney(entry.amount - allocatedAmount);
-    const status =
-      allocatedAmount <= MONEY_EPSILON
+    const status = conflictReason
+      ? 'REVIEW'
+      : allocatedAmount <= MONEY_EPSILON
         ? 'UNALLOCATED'
         : unallocatedAmount > MONEY_EPSILON
           ? 'PARTIAL'
           : matchMethod === 'NAME'
             ? 'REVIEW'
             : 'READY';
-    const matchReason =
-      matchMethod === 'BANK_ACCOUNT'
+    const canRememberAccount =
+      matchMethod === 'NAME' &&
+      input.rememberMatchedAccounts &&
+      accountNumber !== null &&
+      !isSharedTreasuryAccountNumber(accountNumber);
+    const matchReason = conflictReason
+      ? conflictReason
+      : matchMethod === 'BANK_ACCOUNT'
         ? 'Partner je pronađen po bankovnom računu.'
         : matchMethod === 'NAME'
-          ? input.rememberMatchedAccounts && accountNumber
+          ? canRememberAccount
             ? 'Partner je pronađen po nazivu; račun će biti zapamćen pri uvozu.'
             : 'Partner je pronađen samo po nazivu.'
           : 'Partner ili dobavljač nije pronađen.';
@@ -1319,8 +1377,7 @@ export const previewBankStatementXml = async (
       counterpartyName,
       matchMethod,
       matchReason,
-      willRememberAccount:
-        matchMethod === 'NAME' && input.rememberMatchedAccounts && accountNumber !== null,
+      willRememberAccount: canRememberAccount,
       allocations,
       allocatedAmount,
       unallocatedAmount,

@@ -1,3 +1,5 @@
+import { canonicalBankAccountNumber, isSharedTreasuryAccountNumber } from '@rental-admin/shared';
+
 const cyrillic: Record<string, string> = {
   А: 'A',
   Б: 'B',
@@ -53,12 +55,10 @@ export const normalizeStatementName = (value: string): string => {
 };
 
 export const canonicalBankAccount = (value: string | null | undefined): string => {
-  const text = value?.replace(/\s/g, '') ?? '';
-  const domestic = /^(\d{3})-(\d{1,13})-(\d{2})$/.exec(text);
-  return domestic
-    ? `${domestic[1]}${domestic[2]!.padStart(13, '0')}${domestic[3]}`
-    : text.replace(/-/g, '').toUpperCase();
+  return canonicalBankAccountNumber(value);
 };
+
+export { isSharedTreasuryAccountNumber };
 
 /** Never choose the first of several plausible counterparties. */
 export const uniqueStatementNameMatch = <T>(
