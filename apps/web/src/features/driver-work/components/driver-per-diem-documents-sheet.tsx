@@ -8,7 +8,7 @@ import {
   type GenerateDriverPerDiemDocumentRequest,
 } from '@rental-admin/shared';
 import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { DateTimeField } from '@/components/common/date-time-field';
 import { Button } from '@/components/ui/button';
@@ -85,20 +85,18 @@ export function DriverPerDiemDocumentsSheet({
   const [documentNumber, setDocumentNumber] = useState('');
   const [departureAt, setDepartureAt] = useState('');
   const [returnAt, setReturnAt] = useState('');
-  const [crossings, setCrossings] = useState<
-    Array<{ at: string; direction: 'OUT' | 'IN' }>
-  >([]);
+  const [crossings, setCrossings] = useState<Array<{ at: string; direction: 'OUT' | 'IN' }>>([]);
 
-  useEffect(() => {
-    if (!trip || !defaults) {
-      return;
-    }
+  // Prefill again whenever another trip is opened (its defaults change).
+  const [appliedDefaults, setAppliedDefaults] = useState<typeof defaults>(null);
 
+  if (trip && defaults && defaults !== appliedDefaults) {
+    setAppliedDefaults(defaults);
     setDocumentNumber(defaults.documentNumber);
     setDepartureAt(defaults.departureAt);
     setReturnAt(defaults.returnAt);
     setCrossings(defaults.borderCrossings);
-  }, [defaults, trip]);
+  }
 
   const preview = useMemo(() => {
     if (!departureAt || !returnAt) {
@@ -156,11 +154,7 @@ export function DriverPerDiemDocumentsSheet({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="departure-at">Polazak</Label>
-                <DateTimeField
-                  id="departure-at"
-                  value={departureAt}
-                  onChange={setDepartureAt}
-                />
+                <DateTimeField id="departure-at" value={departureAt} onChange={setDepartureAt} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="return-at">Povratak</Label>
@@ -178,7 +172,10 @@ export function DriverPerDiemDocumentsSheet({
                   onClick={() =>
                     setCrossings((current) => [
                       ...current,
-                      { at: departureAt || toLocalInput(trip.departureDate, '12:00'), direction: 'OUT' },
+                      {
+                        at: departureAt || toLocalInput(trip.departureDate, '12:00'),
+                        direction: 'OUT',
+                      },
                     ])
                   }
                 >
@@ -235,7 +232,9 @@ export function DriverPerDiemDocumentsSheet({
                       variant="ghost"
                       aria-label="Ukloni prelaz"
                       onClick={() =>
-                        setCrossings((current) => current.filter((_, itemIndex) => itemIndex !== index))
+                        setCrossings((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index),
+                        )
                       }
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -248,7 +247,9 @@ export function DriverPerDiemDocumentsSheet({
             <div className="rounded-lg border p-3 text-sm">
               <p className="font-medium">Akontacija za putne troškove</p>
               <p className="text-muted-foreground mt-1">
-                {trip.advanceAmount != null ? `${formatMoney(trip.advanceAmount)} je preuzeto sa obračuna vožnje.` : 'Nije uneta.'}
+                {trip.advanceAmount != null
+                  ? `${formatMoney(trip.advanceAmount)} je preuzeto sa obračuna vožnje.`
+                  : 'Nije uneta.'}
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
                 Akontaciju izmenite na obračunu vožnje, da dokument i Finansije ostanu usklađeni.
@@ -264,7 +265,8 @@ export function DriverPerDiemDocumentsSheet({
                 Plafon: {formatMoney(DOMESTIC_PER_DIEM_RATE_RSD)} / {FOREIGN_PER_DIEM_RATE_EUR} EUR.
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Obračun je dokumentarni predlog. Dnevnicu odobrite, a zatim označite kao isplaćenu na obračunu vožnje.
+                Obračun je dokumentarni predlog. Dnevnicu odobrite, a zatim označite kao isplaćenu
+                na obračunu vožnje.
               </p>
               {preview ? (
                 <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">

@@ -82,13 +82,12 @@ const emptySettlement = {
 };
 
 export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetProps) {
+  // Keeps the last trip while the sheet animates closed (trip becomes null).
   const [sheetTrip, setSheetTrip] = useState<TripDto | null>(trip);
 
-  useEffect(() => {
-    if (trip) {
-      setSheetTrip(trip);
-    }
-  }, [trip]);
+  if (trip && trip !== sheetTrip) {
+    setSheetTrip(trip);
+  }
 
   const tripId = sheetTrip?.id ?? '';
   const query = useTripSettlement(tripId);

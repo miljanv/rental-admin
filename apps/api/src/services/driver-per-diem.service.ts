@@ -74,11 +74,12 @@ const parseStoredTimeline = (value: unknown): TravelTimelineInput | null => {
 
         const crossing = item as Record<string, unknown>;
         const at = typeof crossing.at === 'string' ? crossing.at : null;
-        const direction = crossing.direction === 'OUT' || crossing.direction === 'IN' ? crossing.direction : null;
+        const direction =
+          crossing.direction === 'OUT' || crossing.direction === 'IN' ? crossing.direction : null;
 
         return at && direction ? { at, direction } : null;
       })
-      .filter((item): item is { at: string; direction: 'OUT' | 'IN' } => item != null),
+      .filter((item): item is { at: string; direction: 'OUT' | 'IN' } => item !== null),
   };
 };
 
@@ -133,7 +134,7 @@ const mapTripRow = (assignment: {
     : null;
   const advance = assignment.advanceStatus === 'DRAFT' ? 0 : (assignment.advanceAmount ?? 0);
   const advanceOutstanding =
-    expensesTotal == null
+    expensesTotal === null
       ? assignment.advanceAmount
       : Math.round(Math.max(0, advance - expensesTotal) * 100) / 100;
 
@@ -210,22 +211,24 @@ export const getDriverPerDiemLedger = async (
     trips,
     totals: {
       tripCount: trips.length,
-      distanceKm: Math.round(trips.reduce((sum, trip) => sum + (trip.distanceKm ?? 0), 0) * 10) / 10,
-      perDiemAmount: Math.round(
-        trips.reduce(
-          (sum, trip) => sum + (trip.perDiemCurrency === 'RSD' ? (trip.perDiemAmount ?? 0) : 0),
-          0,
-        ) * 100,
-      ) / 100,
-      foreignPerDiemAmount: Math.round(
-        trips.reduce(
-          (sum, trip) => sum + (trip.perDiemCurrency === 'EUR' ? (trip.perDiemAmount ?? 0) : 0),
-          0,
-        ) * 100,
-      ) / 100,
-      perDiemPaidAmount: Math.round(
-        trips.reduce((sum, trip) => sum + (trip.perDiemPaidAmount ?? 0), 0) * 100,
-      ) / 100,
+      distanceKm:
+        Math.round(trips.reduce((sum, trip) => sum + (trip.distanceKm ?? 0), 0) * 10) / 10,
+      perDiemAmount:
+        Math.round(
+          trips.reduce(
+            (sum, trip) => sum + (trip.perDiemCurrency === 'RSD' ? (trip.perDiemAmount ?? 0) : 0),
+            0,
+          ) * 100,
+        ) / 100,
+      foreignPerDiemAmount:
+        Math.round(
+          trips.reduce(
+            (sum, trip) => sum + (trip.perDiemCurrency === 'EUR' ? (trip.perDiemAmount ?? 0) : 0),
+            0,
+          ) * 100,
+        ) / 100,
+      perDiemPaidAmount:
+        Math.round(trips.reduce((sum, trip) => sum + (trip.perDiemPaidAmount ?? 0), 0) * 100) / 100,
       advanceAmount:
         Math.round(trips.reduce((sum, trip) => sum + (trip.advanceAmount ?? 0), 0) * 100) / 100,
     },
@@ -341,19 +344,26 @@ export const getDriverStatistics = async (
   });
 
   const distanceKm =
-    Math.round(periodTrips.reduce((sum, row) => sum + (tripDistanceKm(row.trip) ?? 0), 0) * 10) / 10;
-  const perDiemAmount = Math.round(
-    periodTrips.reduce(
-      (sum, row) =>
-        sum +
-        (row.perDiemStatus === 'PAID' ? (row.perDiemPaidAmount ?? 0) : 0),
-      0,
-    ) * 100,
-  ) / 100;
+    Math.round(periodTrips.reduce((sum, row) => sum + (tripDistanceKm(row.trip) ?? 0), 0) * 10) /
+    10;
+  const perDiemAmount =
+    Math.round(
+      periodTrips.reduce(
+        (sum, row) => sum + (row.perDiemStatus === 'PAID' ? (row.perDiemPaidAmount ?? 0) : 0),
+        0,
+      ) * 100,
+    ) / 100;
 
   const monthlyMap = new Map<
     string,
-    { year: number; month: number; perDiemAmount: number; tripCount: number; distanceKm: number; days: Set<string> }
+    {
+      year: number;
+      month: number;
+      perDiemAmount: number;
+      tripCount: number;
+      distanceKm: number;
+      days: Set<string>;
+    }
   >();
 
   for (let month = 1; month <= 12; month += 1) {
@@ -378,8 +388,7 @@ export const getDriverStatistics = async (
     }
 
     bucket.tripCount += 1;
-    bucket.perDiemAmount +=
-      row.perDiemStatus === 'PAID' ? (row.perDiemPaidAmount ?? 0) : 0;
+    bucket.perDiemAmount += row.perDiemStatus === 'PAID' ? (row.perDiemPaidAmount ?? 0) : 0;
     bucket.distanceKm += tripDistanceKm(row.trip) ?? 0;
 
     const end = (row.trip.returnDate ?? row.trip.departureDate).toISOString().slice(0, 10);
@@ -474,7 +483,12 @@ const buildOrderSheet = (params: {
     [params.company.city.toUpperCase()],
     [],
     [null, null, null, null, 'N  A  L  O  G'],
-    [null, null, null, params.isDomestic ? 'ZA SLUŽBENI PUT U ZEMLJI' : 'ZA SLUŽBENI PUT U INOSTRANSTVO'],
+    [
+      null,
+      null,
+      null,
+      params.isDomestic ? 'ZA SLUŽBENI PUT U ZEMLJI' : 'ZA SLUŽBENI PUT U INOSTRANSTVO',
+    ],
     [],
     [null, null, null, null, 'BROJ', null, `${params.documentNumber}-${params.year}`],
     [],
@@ -492,7 +506,17 @@ const buildOrderSheet = (params: {
       null,
       `${params.country} / ${params.destination}`,
     ],
-    [null, 5, 'Dan polaska na putovanje', null, null, null, null, null, formatSerbianDate(params.departureDate)],
+    [
+      null,
+      5,
+      'Dan polaska na putovanje',
+      null,
+      null,
+      null,
+      null,
+      null,
+      formatSerbianDate(params.departureDate),
+    ],
     [
       null,
       6,
@@ -515,7 +539,17 @@ const buildOrderSheet = (params: {
             ),
           ),
     ],
-    [null, 7, 'Prevozna sredstva koja se mogu koristiti', null, null, null, null, null, params.vehicleLabel],
+    [
+      null,
+      7,
+      'Prevozna sredstva koja se mogu koristiti',
+      null,
+      null,
+      null,
+      null,
+      null,
+      params.vehicleLabel,
+    ],
     [
       null,
       8,
@@ -551,7 +585,17 @@ const buildOrderSheet = (params: {
     [],
     [],
     [],
-    [null, null, null, `U ${params.company.city}`, null, null, null, null, '___________________________'],
+    [
+      null,
+      null,
+      null,
+      `U ${params.company.city}`,
+      null,
+      null,
+      null,
+      null,
+      '___________________________',
+    ],
     [null, null, null, null, null, null, null, null, 'Nalogodavac-ovlašćeno lice'],
   ],
 });
@@ -565,7 +609,10 @@ const buildSettlementSheet = (params: {
   orderNumber: string;
   breakdown: ReturnType<typeof buildTravelHoursBreakdown>;
 }): XlsxSheet => {
-  const byDate = new Map<string, { domestic: string[]; foreign: string[]; domesticHours: number; foreignHours: number }>();
+  const byDate = new Map<
+    string,
+    { domestic: string[]; foreign: string[]; domesticHours: number; foreignHours: number }
+  >();
 
   for (const segment of params.breakdown.daySegments) {
     const row = byDate.get(segment.date) ?? {
@@ -618,7 +665,15 @@ const buildSettlementSheet = (params: {
         `-${params.year}`,
       ],
       [],
-      [`PO PUTNOM NALOGU BROJ: ${params.orderNumber}`, null, null, null, 'OD', null, `${params.year}. GODINE`],
+      [
+        `PO PUTNOM NALOGU BROJ: ${params.orderNumber}`,
+        null,
+        null,
+        null,
+        'OD',
+        null,
+        `${params.year}. GODINE`,
+      ],
       ['DATUM', 'SRBIJA', null, 'SATI UKUPNO:', 'INOSTRANSTVO', null, 'SATI UKUPNO:'],
       [null, 'vreme 1', 'vreme 2', null, 'vreme 1', 'vreme 2', null],
       ...dayRows,
@@ -756,7 +811,9 @@ export const generateTravelSettlement = async (
   try {
     breakdown = buildTravelHoursBreakdown(input.timeline);
   } catch (error) {
-    throw badRequest(error instanceof Error ? error.message : 'Vremenska linija puta nije ispravna.');
+    throw badRequest(
+      error instanceof Error ? error.message : 'Vremenska linija puta nije ispravna.',
+    );
   }
 
   await prisma.trip.update({
@@ -844,7 +901,7 @@ export const generateMonthlyPayout = async (
         ],
         [
           `Prosečna mesečna zarada (samo meseci sa isplatom): ${
-            stats.averageMonthlyEarnings == null
+            stats.averageMonthlyEarnings === null
               ? '—'
               : `${formatSerbianMoney(stats.averageMonthlyEarnings)} RSD`
           }`,

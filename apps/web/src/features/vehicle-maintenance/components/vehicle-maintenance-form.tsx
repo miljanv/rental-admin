@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { VehicleMaintenanceDto } from '@rental-admin/shared';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { DateField } from '@/components/common/date-field';
 import { Button } from '@/components/ui/button';
@@ -64,6 +64,7 @@ export function VehicleMaintenanceForm({ vehicleId, record, onDone }: VehicleMai
   });
 
   const errors = form.formState.errors;
+  const supplier = useWatch({ control: form.control, name: 'supplier' });
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -129,7 +130,7 @@ export function VehicleMaintenanceForm({ vehicleId, record, onDone }: VehicleMai
                 id="supplier"
                 disabled={isPending}
                 ariaInvalid={Boolean(errors.supplier)}
-                value={form.watch('supplier')}
+                value={supplier}
                 onChange={(value) =>
                   form.setValue('supplier', value, { shouldDirty: true, shouldValidate: true })
                 }
