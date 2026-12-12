@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bankAccountNumberSchema,
+  canonicalBankAccountNumber,
   isBankAccountNumber,
+  isSharedTreasuryAccountNumber,
   normalizeBankAccountInput,
 } from './bank-account';
 
@@ -33,5 +35,19 @@ describe('isBankAccountNumber', () => {
   it('recognizes both shapes after normalization', () => {
     expect(isBankAccountNumber('160-1-67')).toBe(true);
     expect(isBankAccountNumber('DE89370400440532013000')).toBe(true);
+  });
+});
+
+describe('statement account identity', () => {
+  it('canonicalizes domestic accounts with omitted leading zeroes', () => {
+    expect(canonicalBankAccountNumber('840-1620-21')).toBe(
+      canonicalBankAccountNumber('840-0000000001620-21'),
+    );
+  });
+
+  it('recognizes the shared Republic Treasury execution account', () => {
+    expect(isSharedTreasuryAccountNumber('840-0000000001620-21')).toBe(true);
+    expect(isSharedTreasuryAccountNumber('840-1620-21')).toBe(true);
+    expect(isSharedTreasuryAccountNumber('160-12345-67')).toBe(false);
   });
 });

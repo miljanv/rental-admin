@@ -47,7 +47,8 @@ describe('partnerWriteSchema', () => {
 
   it('rejects an individual that also carries company fields', () => {
     expect(
-      partnerWriteSchema.safeParse({ ...validIndividual, companyName: 'Should not be here' }).success,
+      partnerWriteSchema.safeParse({ ...validIndividual, companyName: 'Should not be here' })
+        .success,
     ).toBe(false);
   });
 
@@ -60,7 +61,9 @@ describe('partnerWriteSchema', () => {
   it('rejects a matični broj that is not exactly 8 digits', () => {
     const result = partnerWriteSchema.safeParse({ ...validCompany, registrationNumber: '123' });
     expect(result.success).toBe(false);
-    expect(result.error?.issues.some((issue) => issue.path.includes('registrationNumber'))).toBe(true);
+    expect(result.error?.issues.some((issue) => issue.path.includes('registrationNumber'))).toBe(
+      true,
+    );
   });
 
   it('rejects a JMBG that is not exactly 13 digits', () => {
@@ -84,6 +87,15 @@ describe('partnerWriteSchema', () => {
     const result = partnerWriteSchema.safeParse({ ...validCompany, nickname: 'Tortilje' });
     expect(result.success).toBe(true);
     expect(result.data?.nickname).toBe('Tortilje');
+  });
+
+  it('rejects the shared Republic Treasury account', () => {
+    const result = partnerWriteSchema.safeParse({
+      ...validCompany,
+      bankAccounts: [{ accountNumber: '840-0000000001620-21' }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some((issue) => issue.path.includes('accountNumber'))).toBe(true);
   });
 
   it('accepts every new partner type', () => {

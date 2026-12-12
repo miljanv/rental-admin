@@ -60,6 +60,15 @@ describe('supplierWriteSchema', () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues.some((issue) => issue.path.includes('pib'))).toBe(true);
   });
+
+  it('rejects the shared Republic Treasury account', () => {
+    const result = supplierWriteSchema.safeParse({
+      ...validSupplier,
+      bankAccounts: [{ accountNumber: '840-0000000001620-21' }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some((issue) => issue.path.includes('accountNumber'))).toBe(true);
+  });
 });
 
 describe('listSuppliersQuerySchema', () => {

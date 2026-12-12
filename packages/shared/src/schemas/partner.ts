@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { bankAccountWriteSchema } from './bank-account';
+import { bankAccountWriteSchema, isSharedTreasuryAccountNumber } from './bank-account';
 
 import { PAGINATION_DEFAULTS } from '../constants';
 import {
@@ -164,7 +164,13 @@ const PARTY_FIELD_NAMES = {
   personalId: 'personalId',
 } as const;
 
-export const partnerBankAccountWriteSchema = bankAccountWriteSchema;
+export const partnerBankAccountWriteSchema = bankAccountWriteSchema.refine(
+  (account) => !isSharedTreasuryAccountNumber(account.accountNumber),
+  {
+    path: ['accountNumber'],
+    message: 'Zajednički račun Uprave za trezor ne može se vezati za pojedinačnu stranku.',
+  },
+);
 
 export const partnerFavoriteSchema = z.object({ isFavorite: z.boolean() });
 

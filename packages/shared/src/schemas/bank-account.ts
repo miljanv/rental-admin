@@ -10,6 +10,19 @@ export const isBankAccountNumber = (value: string): boolean =>
 export const normalizeBankAccountInput = (value: string): string =>
   value.replace(/\s+/g, '').trim().toUpperCase();
 
+export const canonicalBankAccountNumber = (value: string | null | undefined): string => {
+  const text = value?.replace(/\s/g, '') ?? '';
+  const domestic = /^(\d{3})-(\d{1,13})-(\d{2})$/.exec(text);
+  return domestic
+    ? `${domestic[1]}${domestic[2]!.padStart(13, '0')}${domestic[3]}`
+    : text.replace(/-/g, '').toUpperCase();
+};
+
+export const SHARED_TREASURY_ACCOUNT_NUMBER = '840-0000000001620-21';
+
+export const isSharedTreasuryAccountNumber = (value: string | null | undefined): boolean =>
+  canonicalBankAccountNumber(value) === canonicalBankAccountNumber(SHARED_TREASURY_ACCOUNT_NUMBER);
+
 export const BANK_ACCOUNT_FORMAT_MESSAGE = 'Unesite domaći račun (000-0000000000000-00) ili IBAN.';
 
 export const bankAccountNumberSchema = z

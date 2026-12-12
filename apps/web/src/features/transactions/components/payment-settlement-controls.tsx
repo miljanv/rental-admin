@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import {
   FINANCE_AUDIT_ACTION_LABELS,
+  isSharedTreasuryAccountNumber,
   partnerSelectLabel,
   type TransactionDto,
 } from '@rental-admin/shared';
@@ -60,6 +61,9 @@ export function PaymentSettlementControls({
   // VAT payments have no customer or supplier; they are linked to a VAT return below.
   const isVat = transaction.category === 'VAT';
   const linkedId = isIncome ? transaction.partnerId : transaction.supplierId;
+  const statementAccount = transaction.note?.match(/(?:^| · )Račun ([^·]+)/)?.[1]?.trim() ?? null;
+  const canRememberAccount =
+    statementAccount !== null && !isSharedTreasuryAccountNumber(statementAccount);
   const busy =
     link.isPending ||
     preview.isPending ||
@@ -128,7 +132,7 @@ export function PaymentSettlementControls({
           {!optionsQuery.isPending && !optionsQuery.isError && !options.length ? (
             <p className="text-sm text-muted-foreground">Nema rezultata pretrage.</p>
           ) : null}
-          {transaction.note?.includes('Račun ') ? (
+          {canRememberAccount ? (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={remember}

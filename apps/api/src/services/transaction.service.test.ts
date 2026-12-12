@@ -156,8 +156,9 @@ const xml = ({
   reference = '',
   fitId = 'bank-1',
   name = 'Supplier DOO',
+  account = '160-12345-67',
 } = {}): string =>
-  `<statement><acctid>160-555-01</acctid><stmtnumber>10</stmtnumber><stmttrn><benefit>${benefit}</benefit><trnamt>${amount}</trnamt><dtposted>2026-10-10</dtposted><fitid>${fitId}</fitid><payeeinfo><name>${name}</name></payeeinfo><payeeaccountinfo><acctid>160-12345-67</acctid></payeeaccountinfo><payeerefnumber>${reference}</payeerefnumber><purpose>Payment</purpose></stmttrn></statement>`;
+  `<statement><acctid>160-555-01</acctid><stmtnumber>10</stmtnumber><stmttrn><benefit>${benefit}</benefit><trnamt>${amount}</trnamt><dtposted>2026-10-10</dtposted><fitid>${fitId}</fitid><payeeinfo><name>${name}</name></payeeinfo><payeeaccountinfo><acctid>${account}</acctid></payeeaccountinfo><payeerefnumber>${reference}</payeerefnumber><purpose>Payment</purpose></stmttrn></statement>`;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -172,6 +173,7 @@ beforeEach(() => {
   vi.mocked(findSupplierByBankAccount).mockResolvedValue(supplier);
   vi.mocked(findSupplierIdByName).mockResolvedValue(supplier.id);
   vi.mocked(prisma.partnerBankAccount.findFirst).mockResolvedValue({ partner } as never);
+  vi.mocked(prisma.partner.findMany).mockResolvedValue([partner] as never);
   vi.mocked(prisma.supplier.findUnique).mockResolvedValue(supplier as never);
   vi.mocked(prisma.partner.findUnique).mockResolvedValue(partner as never);
   vi.mocked(prisma.supplier.findUniqueOrThrow).mockResolvedValue(supplier as never);
@@ -463,6 +465,77 @@ describe('bank statement posting', () => {
       where: { id: trip.id },
       data: { paidAt: date },
     });
+  });
+  it('matches shared Treasury receipts by name without learning the shared account', async () => {
+    vi.mocked(prisma.partner.findMany).mockResolvedValue([partner] as never);
+    const statementXml = xml({
+      benefit: 'credit',
+      name: 'Customer DOO',
+      account: '840-0000000001620-21',
+      reference: '123/26',
+    });
+
+    const preview = await previewBankStatementXml({
+      xml: statementXml,
+      rememberMatchedAccounts: true,
+    });
+
+    expect(preview.rows[0]).toMatchObject({
+      status: 'REVIEW',
+      matchMethod: 'NAME',
+      counterpartyId: partner.id,
+      willRememberAccount: false,
+      allocatedAmount: 100,
+    });
+    expect(preview.rows[0]?.matchReason).toBe('Partner je pronađen samo po nazivu.');
+
+    const result = await importBankStatementXml({
+      xml: statementXml,
+      rememberMatchedAccounts: true,
+    });
+    expect(result.transactions[0]).toMatchObject({ partnerId: partner.id, unallocatedAmount: 0 });
+    expect(prisma.partnerBankAccount.findFirst).not.toHaveBeenCalled();
+    expect(prisma.partnerBankAccount.create).not.toHaveBeenCalled();
+  });
+  it('leaves conflicting account and name matches unallocated for review', async () => {
+    const otherPartner = {
+      ...partner,
+      id: 'partner-2',
+      companyName: 'Other Customer DOO',
+    };
+    vi.mocked(prisma.partner.findMany).mockResolvedValue([otherPartner] as never);
+    const statementXml = xml({
+      benefit: 'credit',
+      name: 'Other Customer DOO',
+      reference: '123/26',
+    });
+
+    const preview = await previewBankStatementXml({
+      xml: statementXml,
+      rememberMatchedAccounts: true,
+    });
+    expect(preview.rows[0]).toMatchObject({
+      status: 'REVIEW',
+      matchMethod: 'NONE',
+      counterpartyId: null,
+      allocatedAmount: 0,
+      unallocatedAmount: 100,
+      willRememberAccount: false,
+    });
+    expect(preview.rows[0]?.matchReason).toContain('zahteva ručnu proveru');
+
+    const result = await importBankStatementXml({
+      xml: statementXml,
+      rememberMatchedAccounts: true,
+    });
+    expect(result.transactions[0]).toMatchObject({
+      partnerId: null,
+      allocatedAmount: 0,
+      unallocatedAmount: 100,
+    });
+    expect(result.transactions[0]?.note).toContain('zahteva ručnu proveru');
+    expect(prisma.paymentAllocation.upsert).not.toHaveBeenCalled();
+    expect(prisma.partnerBankAccount.create).not.toHaveBeenCalled();
   });
   it('closes all rows of a monthly series invoice together', async () => {
     vi.mocked(prisma.trip.findMany).mockResolvedValue([
@@ -903,6 +976,22 @@ describe('confirmed allocation plans', () => {
     expect(updated).toMatchObject({ amount: 100, supplierId: supplier.id, unallocatedAmount: 100 });
     expect(allocations).toHaveLength(0);
     expect(rows).toHaveLength(1);
+  });
+
+  it('refuses to remember the shared Treasury account during manual linking', async () => {
+    const result = await importBankStatementXml({
+      xml: xml({ reference: 'unknown', account: '840-0000000001620-21' }),
+      rememberMatchedAccounts: false,
+    });
+
+    await expect(
+      linkPaymentCounterparty(result.transactions[0]!.id, {
+        partyType: 'SUPPLIER',
+        partyId: supplier.id,
+        rememberAccount: true,
+      }),
+    ).rejects.toThrow('Zajednički račun Uprave za trezor');
+    expect(prisma.supplierBankAccount.create).not.toHaveBeenCalled();
   });
 
   it('rejects an inaccessible party and a bank account owned by another supplier', async () => {

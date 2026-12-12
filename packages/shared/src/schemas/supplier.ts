@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { bankAccountWriteSchema } from './bank-account';
+import { bankAccountWriteSchema, isSharedTreasuryAccountNumber } from './bank-account';
 import { PAGINATION_DEFAULTS } from '../constants';
 import { PIB_LENGTH, REGISTRATION_NUMBER_LENGTH } from '../types/partner';
 import { SUPPLIER_SORT_FIELDS } from '../types/supplier';
@@ -39,7 +39,13 @@ const optionalDigits = (label: string, length: number) =>
       message: `${label} mora imati tačno ${length} cifara.`,
     });
 
-export const supplierBankAccountWriteSchema = bankAccountWriteSchema;
+export const supplierBankAccountWriteSchema = bankAccountWriteSchema.refine(
+  (account) => !isSharedTreasuryAccountNumber(account.accountNumber),
+  {
+    path: ['accountNumber'],
+    message: 'Zajednički račun Uprave za trezor ne može se vezati za pojedinačnu stranku.',
+  },
+);
 
 export const supplierWriteSchema = z
   .object({

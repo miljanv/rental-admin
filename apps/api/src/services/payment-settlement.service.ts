@@ -14,7 +14,7 @@ import { badRequest, conflict, notFound } from '../utils/app-error';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { financeWrite } from '../utils/finance-write';
 import { recordFinanceAudit } from '../utils/finance-audit';
-import { canonicalBankAccount } from '../utils/statement-matching';
+import { canonicalBankAccount, isSharedTreasuryAccountNumber } from '../utils/statement-matching';
 import { planStatementAllocations } from '../utils/statement-allocation';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { toTransactionDto } from '../utils/transaction-mapper';
@@ -70,6 +70,10 @@ export const linkPaymentCounterparty = async (
       const accountNumber = payment.note?.match(/(?:^| · )Račun ([^·]+)/)?.[1]?.trim();
       if (!accountNumber)
         throw badRequest('Stavka izvoda nema bankovni račun koji može da se zapamti.');
+      if (isSharedTreasuryAccountNumber(accountNumber))
+        throw badRequest(
+          'Zajednički račun Uprave za trezor ne može se vezati za pojedinačnu stranku.',
+        );
       if (input.partyType === 'PARTNER') {
         const accounts = await tx.partnerBankAccount.findMany();
         const matches = accounts.filter(
