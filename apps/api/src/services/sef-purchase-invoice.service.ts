@@ -206,6 +206,12 @@ export const answerSefPurchaseInvoice = async (
       ? 'APPROVED'
       : 'REJECTED';
 
+  // An expense already booked from this invoice follows its new status (a rejection flags it).
+  await prisma.companyExpense.updateMany({
+    where: { sefPurchaseInvoiceId: invoiceId },
+    data: { sefPurchaseStatus: status, sefStatusCheckedAt: new Date() },
+  });
+
   logger.info('SEF purchase invoice answered', { invoiceId, accepted: answer.accepted, status });
   await recordAuditEvent({
     action: answer.accepted ? 'SEF_PURCHASE_INVOICE_ACCEPTED' : 'SEF_PURCHASE_INVOICE_REJECTED',
@@ -215,6 +221,72 @@ export const answerSefPurchaseInvoice = async (
   });
 
   return { status };
+};
+
+/** Booked invoices asked about per firm and pass, least recently checked first. */
+const BOOKED_REFRESH_LIMIT = 30;
+
+/**
+ * Background sync for incoming invoices already booked as expenses: a supplier can cancel or
+ * storno one on SEF afterwards. Its live status is kept on the expense so the office sees it;
+ * the expense itself is never changed or deleted here. Closed invoices are not asked again, and
+ * one invoice failing to answer (e.g. booked on the other SEF environment) does not stop the rest.
+ */
+export const refreshBookedSefPurchaseInvoices = async (): Promise<{
+  checked: number;
+  changed: number;
+}> => {
+  const expenses = await prisma.companyExpense.findMany({
+    where: {
+      sefPurchaseInvoiceId: { not: null },
+      OR: [{ sefPurchaseStatus: null }, { sefPurchaseStatus: { notIn: [...CLOSED_STATUSES] } }],
+    },
+    select: { id: true, sefPurchaseInvoiceId: true, sefPurchaseStatus: true },
+    orderBy: { sefStatusCheckedAt: { sort: 'asc', nulls: 'first' } },
+    take: BOOKED_REFRESH_LIMIT,
+  });
+  if (expenses.length === 0) return { checked: 0, changed: 0 };
+
+  const connection = await loadSefCredentials();
+  let checked = 0;
+  let changed = 0;
+
+  for (const expense of expenses) {
+    if (!expense.sefPurchaseInvoiceId) continue;
+    let status: SefPurchaseInvoiceStatus | null = null;
+    try {
+      status = toSefPurchaseInvoiceStatus(
+        (await getPurchaseInvoice(connection, expense.sefPurchaseInvoiceId)).status,
+      );
+    } catch (error) {
+      logger.warn('SEF purchase invoice status check failed', {
+        expenseId: expense.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const known = status !== null && status !== 'UNKNOWN';
+    await prisma.companyExpense.update({
+      where: { id: expense.id },
+      data: {
+        sefStatusCheckedAt: new Date(),
+        ...(known ? { sefPurchaseStatus: status } : {}),
+      },
+    });
+    if (!known) continue;
+
+    checked += 1;
+    if (status !== expense.sefPurchaseStatus) {
+      changed += 1;
+      logger.info('Booked SEF purchase invoice changed status', {
+        expenseId: expense.id,
+        from: expense.sefPurchaseStatus,
+        to: status,
+      });
+    }
+  }
+
+  return { checked, changed };
 };
 
 const SUPPLIER_NAME_MAX = 120;
@@ -328,16 +400,19 @@ const assertBookable = (document: SefPurchaseDocument, status: SefPurchaseInvoic
  * The invoice's document, refused when it cannot become an expense. Its status is read live from
  * SEF: a rejected, cancelled or stornoed invoice is never booked, whatever the screen showed.
  */
-const loadBookableDocument = async (invoiceId: string): Promise<SefPurchaseDocument> => {
+const loadBookableDocument = async (
+  invoiceId: string,
+): Promise<{ document: SefPurchaseDocument; status: SefPurchaseInvoiceStatus }> => {
   const connection = await loadSefCredentials();
   const [document, state] = await Promise.all([
     loadDocument(invoiceId),
     getPurchaseInvoice(connection, invoiceId).catch(toSefFailure),
   ]);
+  const status = toSefPurchaseInvoiceStatus(state.status);
 
-  assertBookable(document, toSefPurchaseInvoiceStatus(state.status));
+  assertBookable(document, status);
 
-  return document;
+  return { document, status };
 };
 
 const assertNotBooked = async (invoiceId: string): Promise<void> => {
@@ -356,7 +431,7 @@ export const getSefPurchaseInvoiceExpenseDraft = async (
   invoiceId: string,
 ): Promise<SefPurchaseInvoiceExpenseDraftDto> => {
   await assertNotBooked(invoiceId);
-  const document = await loadBookableDocument(invoiceId);
+  const { document } = await loadBookableDocument(invoiceId);
   const supplier = await findSupplier(document);
   const issuedAt = document.issueDate ?? '';
   const accountOwner = await findSupplierByBankAccount(document.supplier.bankAccount);
@@ -392,7 +467,7 @@ export const createExpenseFromSefPurchaseInvoice = async (
   input: SefPurchaseInvoiceExpenseRequest,
 ): Promise<CompanyExpenseDto> => {
   await assertNotBooked(invoiceId);
-  const document = await loadBookableDocument(invoiceId);
+  const { document, status } = await loadBookableDocument(invoiceId);
   const issuedAt = document.issueDate ?? '';
 
   const contact = supplierContact(document);
@@ -446,7 +521,13 @@ export const createExpenseFromSefPurchaseInvoice = async (
         vehicleId: input.vehicleId,
         odometerKm: input.odometerKm,
       },
-      { sefPurchaseInvoiceId: invoiceId },
+      {
+        sefPurchaseInvoiceId: invoiceId,
+        sefPurchaseStatus: status,
+        dueDate: /^\d{4}-\d{2}-\d{2}/.test(document.dueDate ?? '')
+          ? (document.dueDate ?? '').slice(0, 10)
+          : null,
+      },
     );
 
     logger.info('Expense created from SEF purchase invoice', {

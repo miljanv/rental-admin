@@ -148,8 +148,12 @@ export const getCompanyExpense = async (
 
 export const createCompanyExpense = async (
   input: CompanyExpenseWriteRequest,
-  /** The incoming SEF invoice the expense is made from, if any. */
-  source: { sefPurchaseInvoiceId: string } | null = null,
+  /** The incoming SEF invoice the expense is made from, if any, with its status and due date. */
+  source: {
+    sefPurchaseInvoiceId: string;
+    sefPurchaseStatus: string;
+    dueDate: string | null;
+  } | null = null,
 ): Promise<CompanyExpenseDto> => {
   await assertVehicleExists(input.vehicleId);
 
@@ -158,6 +162,9 @@ export const createCompanyExpense = async (
       ...(await toWriteData(input)),
       organizationId: requireOrganizationId(),
       sefPurchaseInvoiceId: source?.sefPurchaseInvoiceId ?? null,
+      sefPurchaseStatus: source?.sefPurchaseStatus ?? null,
+      sefStatusCheckedAt: source ? new Date() : null,
+      dueDate: source?.dueDate ? new Date(`${source.dueDate}T00:00:00.000Z`) : null,
     },
     include: companyExpenseInclude,
   });

@@ -1,4 +1,10 @@
-import type { CompanyExpenseDto, CompanyExpenseScope, PaymentMethod } from '@rental-admin/shared';
+import {
+  SEF_PURCHASE_INVOICE_STATUSES,
+  type CompanyExpenseDto,
+  type CompanyExpenseScope,
+  type PaymentMethod,
+  type SefPurchaseInvoiceStatus,
+} from '@rental-admin/shared';
 
 export interface CompanyExpenseVehicleRecord {
   id: string;
@@ -23,9 +29,18 @@ export interface CompanyExpenseRecord {
   vehicleId: string | null;
   vehicle: CompanyExpenseVehicleRecord | null;
   odometerKm: number | null;
+  dueDate: Date | null;
+  sefPurchaseStatus: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const toSefStatus = (value: string | null): SefPurchaseInvoiceStatus | null =>
+  value === null
+    ? null
+    : (SEF_PURCHASE_INVOICE_STATUSES as readonly string[]).includes(value)
+      ? (value as SefPurchaseInvoiceStatus)
+      : 'UNKNOWN';
 
 const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
 
@@ -52,6 +67,8 @@ export const toCompanyExpenseDto = (record: CompanyExpenseRecord): CompanyExpens
       }
     : null,
   odometerKm: record.odometerKm,
+  dueDate: record.dueDate ? toIsoDate(record.dueDate) : null,
+  sefPurchaseStatus: toSefStatus(record.sefPurchaseStatus),
   createdAt: record.createdAt.toISOString(),
   updatedAt: record.updatedAt.toISOString(),
 });

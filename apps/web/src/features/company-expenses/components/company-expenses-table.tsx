@@ -3,7 +3,9 @@
 import {
   PAYMENT_METHOD_LABELS,
   COMPANY_EXPENSE_SCOPE_LABELS,
+  SEF_PURCHASE_INVOICE_STATUS_LABELS,
   type CompanyExpenseDto,
+  type SefPurchaseInvoiceStatus,
 } from '@rental-admin/shared';
 import { MoreHorizontal, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -99,6 +101,22 @@ export const groupedBySupplyMonth = (expenses: CompanyExpenseDto[]): ExpenseTabl
   return rows;
 };
 
+/** SEF statuses after which the booked invoice no longer stands. */
+const SEF_CLOSED_STATUSES: readonly SefPurchaseInvoiceStatus[] = [
+  'REJECTED',
+  'CANCELLED',
+  'STORNO',
+  'DELETED',
+];
+
+/** The warning for an expense whose SEF invoice was closed after it was booked, if any. */
+export const sefExpenseWarning = (
+  expense: Pick<CompanyExpenseDto, 'sefPurchaseStatus'>,
+): string | null =>
+  expense.sefPurchaseStatus && SEF_CLOSED_STATUSES.includes(expense.sefPurchaseStatus)
+    ? `Na SEF-u: ${SEF_PURCHASE_INVOICE_STATUS_LABELS[expense.sefPurchaseStatus].toLowerCase()}. Proverite ovaj trošak.`
+    : null;
+
 export function CompanyExpensesTable({
   expenses,
   isLoading,
@@ -135,7 +153,15 @@ export function CompanyExpensesTable({
         )}
       </TableCell>
       <TableCell className="text-muted-foreground">{formatDate(expense.issuedAt)}</TableCell>
-      <TableCell className="text-muted-foreground">{expense.invoiceNumber ?? '—'}</TableCell>
+      <TableCell className="text-muted-foreground">
+        {expense.invoiceNumber ?? '—'}
+        {expense.dueDate ? <p className="text-xs">rok {formatDate(expense.dueDate)}</p> : null}
+        {sefExpenseWarning(expense) ? (
+          <p className="text-xs font-medium text-rose-700 dark:text-rose-400">
+            {sefExpenseWarning(expense)}
+          </p>
+        ) : null}
+      </TableCell>
       {showVehicle ? (
         <TableCell>
           {expense.vehicle ? (

@@ -594,33 +594,38 @@ enum CompanyExpenseSourceType {
 }
 
 model CompanyExpense {
-  id                   String              @id @default(cuid())
-  organizationId       String
-  createdById          String?
-  issuedAt             DateTime            @db.Date
+  id                    String                    @id @default(cuid())
+  organizationId        String
+  createdById           String?
+  issuedAt              DateTime                  @db.Date
   /// Date when the goods or service was supplied; used for VAT reporting.
-  supplyDate           DateTime?           @db.Date
-  paidAt               DateTime?           @db.Date
-  invoiceNumber        String?
-  supplier             String
-  supplierId           String?
-  description          String
-  amount               Float
-  amountWithoutVat     Float
-  vatAmount            Float
-  amountWithVat        Float
-  paymentMethod        PaymentMethod
-  scope                CompanyExpenseScope @default(COMMON)
-  vehicleId            String?
-  odometerKm           Int?
+  supplyDate            DateTime?                 @db.Date
+  paidAt                DateTime?                 @db.Date
+  invoiceNumber         String?
+  supplier              String
+  supplierId            String?
+  description           String
+  amount                Float
+  amountWithoutVat      Float
+  vatAmount             Float
+  amountWithVat         Float
+  paymentMethod         PaymentMethod
+  scope                 CompanyExpenseScope       @default(COMMON)
+  vehicleId             String?
+  odometerKm            Int?
   /// Incoming SEF invoice this expense was made from ("Prebaci u troškove"); one expense per invoice.
-  sefPurchaseInvoiceId String?
+  sefPurchaseInvoiceId  String?
+  /// That invoice's last known SEF status (SefPurchaseInvoiceStatus), kept in step by the status sync.
+  sefPurchaseStatus     String?
+  sefStatusCheckedAt    DateTime?
+  /// Payment due date from the supplier's invoice; null when the bill does not say.
+  dueDate               DateTime?                 @db.Date
   /// Explicitly confirmed operational record represented by this supplier
   /// invoice. Reports count the invoice and exclude that operational cost.
   operationalSourceType CompanyExpenseSourceType?
   operationalSourceId   String?
-  createdAt            DateTime            @default(now())
-  updatedAt            DateTime            @updatedAt
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
 
   vehicle      Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   supplierRef  Supplier?    @relation("CompanyExpenseSupplier", fields: [supplierId], references: [id], onDelete: SetNull)

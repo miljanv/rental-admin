@@ -260,11 +260,18 @@ export function SefPurchaseInvoicesManager() {
                               </>
                             ) : null}
                             {invoice.expenseId ? (
-                              <Button type="button" size="sm" variant="secondary" asChild>
-                                <Link href="/expenses">
-                                  <ReceiptText className="size-4" aria-hidden />U troškovima
-                                </Link>
-                              </Button>
+                              <>
+                                {CLOSED_STATUSES.includes(invoice.status) ? (
+                                  <span className="self-center px-2 text-xs font-medium text-rose-700 dark:text-rose-400">
+                                    Već je u troškovima — proverite trošak
+                                  </span>
+                                ) : null}
+                                <Button type="button" size="sm" variant="secondary" asChild>
+                                  <Link href="/expenses">
+                                    <ReceiptText className="size-4" aria-hidden />U troškovima
+                                  </Link>
+                                </Button>
+                              </>
                             ) : invoice.expenseBlockedReason ? (
                               CLOSED_STATUSES.includes(invoice.status) ? null : (
                                 <span

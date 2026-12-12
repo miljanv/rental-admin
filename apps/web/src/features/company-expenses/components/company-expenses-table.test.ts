@@ -1,7 +1,7 @@
 import type { CompanyExpenseDto } from '@rental-admin/shared';
 import { describe, expect, it } from 'vitest';
 
-import { groupedBySupplyMonth } from './company-expenses-table';
+import { groupedBySupplyMonth, sefExpenseWarning } from './company-expenses-table';
 
 const expense = (overrides: Partial<CompanyExpenseDto>): CompanyExpenseDto =>
   ({
@@ -44,5 +44,19 @@ describe('groupedBySupplyMonth', () => {
     ]);
 
     expect(rows[0]).toMatchObject({ type: 'group', key: '2026-09', count: 1 });
+  });
+});
+
+describe('sefExpenseWarning', () => {
+  it('warns when the booked SEF invoice was stornoed or cancelled', () => {
+    expect(sefExpenseWarning({ sefPurchaseStatus: 'STORNO' })).toBe(
+      'Na SEF-u: storniran. Proverite ovaj trošak.',
+    );
+    expect(sefExpenseWarning({ sefPurchaseStatus: 'CANCELLED' })).toContain('otkazan');
+  });
+
+  it('stays quiet for accepted invoices and manual expenses', () => {
+    expect(sefExpenseWarning({ sefPurchaseStatus: 'APPROVED' })).toBeNull();
+    expect(sefExpenseWarning({ sefPurchaseStatus: null })).toBeNull();
   });
 });

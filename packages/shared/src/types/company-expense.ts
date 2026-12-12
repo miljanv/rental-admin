@@ -1,4 +1,5 @@
 import type { PaymentMethod, TransactionCategory } from './transaction';
+import type { SefPurchaseInvoiceStatus } from './sef';
 
 export const COMPANY_EXPENSE_SCOPES = ['VEHICLE', 'COMMON', 'SUBCONTRACTOR', 'BANK'] as const;
 
@@ -35,6 +36,10 @@ export interface CompanyExpenseDto {
   vehicleId: string | null;
   vehicle: CompanyExpenseVehicleDto | null;
   odometerKm: number | null;
+  /** Payment due date from the supplier's invoice; null when unknown. */
+  dueDate: string | null;
+  /** Booked from an incoming SEF invoice: that invoice's last known SEF status. */
+  sefPurchaseStatus: SefPurchaseInvoiceStatus | null;
   createdAt: string;
   updatedAt: string;
 }

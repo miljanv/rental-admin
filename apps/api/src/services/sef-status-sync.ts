@@ -2,6 +2,7 @@ import { prismaUnscoped } from '../config/prisma';
 import { logger } from '../utils/logger';
 import { runWithTenant } from '../utils/tenant-context';
 import { refreshOpenSefInvoices, syncSefInvoiceStatusChanges } from './sef-invoice.service';
+import { refreshBookedSefPurchaseInvoices } from './sef-purchase-invoice.service';
 
 /** How often SEF is asked what changed. Its own status jobs run about once an hour. */
 export const SEF_STATUS_SYNC_INTERVAL_MS = 10 * 60 * 1000;
@@ -30,12 +31,14 @@ export const syncAllSefInvoiceStatuses = async (): Promise<void> => {
     for (const organization of organizations) {
       try {
         // Invoices still waiting are asked about one by one (SEF has no same-day change log);
-        // the change log of the last days covers the rest.
+        // the change log of the last days covers the rest. Incoming invoices already booked as
+        // expenses are watched too, so a later storno by the supplier is flagged.
         const changed = await runWithTenant(
           { userId: null, organizationId: organization.id },
           async () =>
             (await refreshOpenSefInvoices()).changed +
-            (await syncSefInvoiceStatusChanges()).changed,
+            (await syncSefInvoiceStatusChanges()).changed +
+            (await refreshBookedSefPurchaseInvoices()).changed,
         );
 
         if (changed > 0) {

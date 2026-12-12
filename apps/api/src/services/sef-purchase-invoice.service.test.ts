@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   prisma: {
-    companyExpense: { findMany: vi.fn(), findFirst: vi.fn() },
+    companyExpense: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     supplier: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   },
   client: {
@@ -48,6 +48,7 @@ import {
   createExpenseFromSefPurchaseInvoice,
   expenseBlockedReason,
   listSefPurchaseInvoices,
+  refreshBookedSefPurchaseInvoices,
   toSefPurchaseInvoiceStatus,
 } from './sef-purchase-invoice.service';
 
@@ -192,7 +193,7 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
         vehicleId: null,
         odometerKm: null,
       },
-      { sefPurchaseInvoiceId: '5752011' },
+      { sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'SEEN', dueDate: '2026-12-30' },
     );
   });
 
@@ -282,6 +283,11 @@ describe('answerSefPurchaseInvoice', () => {
       comment: 'Pogrešna cena',
     });
     expect(result).toEqual({ status: 'REJECTED' });
+    // An expense already booked from it is flagged with the new status.
+    expect(mocks.prisma.companyExpense.updateMany).toHaveBeenCalledWith({
+      where: { sefPurchaseInvoiceId: '5752011' },
+      data: { sefPurchaseStatus: 'REJECTED', sefStatusCheckedAt: expect.any(Date) },
+    });
     expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'SEF_PURCHASE_INVOICE_REJECTED',
@@ -289,5 +295,62 @@ describe('answerSefPurchaseInvoice', () => {
         entityId: '5752011',
       }),
     );
+  });
+});
+
+describe('refreshBookedSefPurchaseInvoices', () => {
+  it('keeps the live SEF status on booked expenses and counts changes', async () => {
+    mocks.prisma.companyExpense.findMany.mockResolvedValue([
+      { id: 'exp-1', sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'APPROVED' },
+      { id: 'exp-2', sefPurchaseInvoiceId: '5752012', sefPurchaseStatus: 'APPROVED' },
+    ]);
+    mocks.client.getPurchaseInvoice
+      .mockResolvedValueOnce({ status: 'Storno', comment: null })
+      .mockResolvedValueOnce({ status: 'Approved', comment: null });
+
+    const result = await refreshBookedSefPurchaseInvoices();
+
+    expect(result).toEqual({ checked: 2, changed: 1 });
+    expect(mocks.prisma.companyExpense.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          sefPurchaseInvoiceId: { not: null },
+          OR: [
+            { sefPurchaseStatus: null },
+            { sefPurchaseStatus: { notIn: ['REJECTED', 'CANCELLED', 'STORNO', 'DELETED'] } },
+          ],
+        },
+      }),
+    );
+    expect(mocks.prisma.companyExpense.update).toHaveBeenCalledWith({
+      where: { id: 'exp-1' },
+      data: { sefStatusCheckedAt: expect.any(Date), sefPurchaseStatus: 'STORNO' },
+    });
+  });
+
+  it('moves on when SEF cannot answer for one invoice', async () => {
+    mocks.prisma.companyExpense.findMany.mockResolvedValue([
+      { id: 'exp-1', sefPurchaseInvoiceId: '1', sefPurchaseStatus: 'APPROVED' },
+      { id: 'exp-2', sefPurchaseInvoiceId: '2', sefPurchaseStatus: 'APPROVED' },
+    ]);
+    mocks.client.getPurchaseInvoice
+      .mockRejectedValueOnce(new Error('InvoiceNotFound'))
+      .mockResolvedValueOnce({ status: 'Cancelled', comment: null });
+
+    const result = await refreshBookedSefPurchaseInvoices();
+
+    expect(result).toEqual({ checked: 1, changed: 1 });
+    // The failed one is only marked as checked, so the next pass starts with the others.
+    expect(mocks.prisma.companyExpense.update).toHaveBeenCalledWith({
+      where: { id: 'exp-1' },
+      data: { sefStatusCheckedAt: expect.any(Date) },
+    });
+  });
+
+  it('does not touch SEF when nothing is booked', async () => {
+    const result = await refreshBookedSefPurchaseInvoices();
+
+    expect(result).toEqual({ checked: 0, changed: 0 });
+    expect(mocks.client.getPurchaseInvoice).not.toHaveBeenCalled();
   });
 });
