@@ -2,6 +2,10 @@ import {
   sefInvoiceCommentSchema,
   sefInvoiceIdParamsSchema,
   sefInvoiceSendSchema,
+  sefPurchaseInvoiceAnswerSchema,
+  sefPurchaseInvoiceExpenseSchema,
+  sefPurchaseInvoiceIdParamsSchema,
+  sefPurchaseInvoiceListQuerySchema,
   sefSettingsWriteSchema,
   tripIdParamsSchema,
 } from '@rental-admin/shared';
@@ -60,4 +64,40 @@ sefRouter.post(
   '/invoices/:id/storno',
   validateRequest({ params: sefInvoiceIdParamsSchema, body: sefInvoiceCommentSchema }),
   asyncHandler(sefController.stornoSefInvoice),
+);
+
+sefRouter.get(
+  '/purchase-invoices',
+  validateRequest({ query: sefPurchaseInvoiceListQuerySchema }),
+  asyncHandler(sefController.listSefPurchaseInvoices),
+);
+
+sefRouter.get(
+  '/purchase-invoices/:id/pdf',
+  validateRequest({ params: sefPurchaseInvoiceIdParamsSchema }),
+  asyncHandler(sefController.getSefPurchaseInvoicePdf),
+);
+
+sefRouter.post(
+  '/purchase-invoices/:id/answer',
+  validateRequest({
+    params: sefPurchaseInvoiceIdParamsSchema,
+    body: sefPurchaseInvoiceAnswerSchema,
+  }),
+  asyncHandler(sefController.answerSefPurchaseInvoice),
+);
+
+sefRouter.get(
+  '/purchase-invoices/:id/expense-draft',
+  validateRequest({ params: sefPurchaseInvoiceIdParamsSchema }),
+  asyncHandler(sefController.getSefPurchaseInvoiceExpenseDraft),
+);
+
+sefRouter.post(
+  '/purchase-invoices/:id/expense',
+  validateRequest({
+    params: sefPurchaseInvoiceIdParamsSchema,
+    body: sefPurchaseInvoiceExpenseSchema,
+  }),
+  asyncHandler(sefController.createExpenseFromSefPurchaseInvoice),
 );

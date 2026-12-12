@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { SEF_ENVIRONMENTS } from '../types/sef';
+import { SEF_ENVIRONMENTS, SEF_PURCHASE_INVOICE_STATUS_FILTERS } from '../types/sef';
+import {
+  companyExpenseClassificationShape,
+  companyExpenseDescriptionSchema,
+  refineCompanyExpenseClassification,
+} from './company-expense';
 
 /**
  * Serbian account numbers are bank (3) + account (up to 13) + control (2) digits. Stored in the
@@ -90,3 +95,70 @@ export const sefInvoiceSendSchema = z.object({
 
 export type SefInvoiceSendInput = z.input<typeof sefInvoiceSendSchema>;
 export type SefInvoiceSendRequest = z.output<typeof sefInvoiceSendSchema>;
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum mora biti u formatu YYYY-MM-DD.');
+
+/** Incoming invoices SEF delivered in a period (by sending date), at most a year at a time. */
+export const sefPurchaseInvoiceListQuerySchema = z
+  .object({
+    from: isoDay,
+    to: isoDay,
+    status: z.enum(SEF_PURCHASE_INVOICE_STATUS_FILTERS).optional(),
+  })
+  .refine((value) => value.from <= value.to, {
+    path: ['to'],
+    message: 'Datum do mora biti nakon datuma od.',
+  })
+  .refine(
+    (value) =>
+      new Date(`${value.to}T00:00:00Z`).getTime() - new Date(`${value.from}T00:00:00Z`).getTime() <=
+      366 * 24 * 60 * 60 * 1000,
+    { path: ['from'], message: 'Izaberite period do godinu dana.' },
+  );
+
+export type SefPurchaseInvoiceListQuery = z.infer<typeof sefPurchaseInvoiceListQuerySchema>;
+
+export const sefPurchaseInvoiceIdParamsSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(/^\d{1,18}$/, 'Ulazni račun nije izabran.'),
+});
+
+export type SefPurchaseInvoiceIdParams = z.infer<typeof sefPurchaseInvoiceIdParamsSchema>;
+
+/** Accepting may carry a note; rejecting needs the reason, which the supplier sees. */
+export const sefPurchaseInvoiceAnswerSchema = z
+  .object({
+    accepted: z.boolean(),
+    comment: z
+      .union([z.string(), z.null()])
+      .optional()
+      .transform((value) => value?.trim() || null)
+      .refine((value) => value === null || value.length <= 500, {
+        message: 'Komentar sme imati najviše 500 karaktera.',
+      }),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.accepted && (!value.comment || value.comment.length < 3)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['comment'],
+        message: 'Upišite razlog odbijanja (najmanje 3 slova).',
+      });
+    }
+  });
+
+export type SefPurchaseInvoiceAnswerInput = z.input<typeof sefPurchaseInvoiceAnswerSchema>;
+export type SefPurchaseInvoiceAnswerRequest = z.output<typeof sefPurchaseInvoiceAnswerSchema>;
+
+/** The office's part of "Prebaci u troškove"; supplier, number, dates and amounts come from SEF. */
+export const sefPurchaseInvoiceExpenseSchema = z
+  .object({
+    description: companyExpenseDescriptionSchema,
+    ...companyExpenseClassificationShape,
+  })
+  .superRefine(refineCompanyExpenseClassification);
+
+export type SefPurchaseInvoiceExpenseInput = z.input<typeof sefPurchaseInvoiceExpenseSchema>;
+export type SefPurchaseInvoiceExpenseRequest = z.output<typeof sefPurchaseInvoiceExpenseSchema>;

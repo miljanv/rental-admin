@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  answerPurchaseInvoice,
   cancelSalesInvoice,
   checkSefCompany,
   extractSefErrorMessage,
   fetchSefBudgetUsers,
+  getPurchaseInvoiceXml,
   getSalesInvoice,
+  listPurchaseInvoices,
   pingSef,
   SefApiError,
   sefUrl,
@@ -285,5 +288,86 @@ describe('extractSefErrorMessage', () => {
     expect(extractSefErrorMessage('Server busy')).toBe('Server busy');
     expect(extractSefErrorMessage('<html>oops</html>')).toBeNull();
     expect(extractSefErrorMessage('')).toBeNull();
+  });
+});
+
+describe('purchase invoice calls', () => {
+  const connection = { environment: 'DEMO' as const, apiKey: 'key-1' };
+
+  it('lists incoming invoices for a period from the overview SEF returns', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            InvoiceId: 5752011,
+            DocumentNumber: '8916420086',
+            DocumentType: 'Invoice',
+            Status: 'Seen',
+            SupplierName: 'OMV SRBIJA',
+            SupplierRegistrationNumber: '17321480',
+            SupplierVatRegistrationNumber: '101987198',
+            Amount: 4217524.72,
+            SumWithoutVat: 3514603.97,
+            VatAmount: 702920.75,
+            Currency: 'RSD',
+            DeliveryDate: '2026-11-30T12:31:31.0000000+00:00',
+            DueDate: '2026-12-30T12:31:31.0000000+00:00',
+            SentDate: '2026-12-09T12:31:31.8561293+00:00',
+          },
+        ]),
+        { status: 200 },
+      ),
+    );
+
+    const list = await listPurchaseInvoices(
+      connection,
+      { from: '2026-12-01', to: '2026-12-31', status: 'New' },
+      fetchMock,
+    );
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      'https://demoefaktura.mfin.gov.rs/api/publicApi/purchase-invoice/overview?dateFrom=2026-12-01T00%3A00%3A00&dateTo=2026-12-31T23%3A59%3A59&status=New',
+    );
+    expect(list).toEqual([
+      {
+        invoiceId: '5752011',
+        documentNumber: '8916420086',
+        documentType: 'Invoice',
+        status: 'Seen',
+        supplierName: 'OMV SRBIJA',
+        supplierTaxId: '101987198',
+        supplierRegistrationNumber: '17321480',
+        netAmount: 3514603.97,
+        vatAmount: 702920.75,
+        grossAmount: 4217524.72,
+        currency: 'RSD',
+        deliveryDate: '2026-11-30T12:31:31.0000000+00:00',
+        dueDate: '2026-12-30T12:31:31.0000000+00:00',
+        sentAt: '2026-12-09T12:31:31.8561293+00:00',
+      },
+    ]);
+  });
+
+  it('returns the XML envelope as text and sends accept / reject as the spec names it', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('<env:DocumentEnvelope/>', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ Status: 'Approved' }), { status: 200 }));
+
+    expect(await getPurchaseInvoiceXml(connection, '5752011', fetchMock)).toBe(
+      '<env:DocumentEnvelope/>',
+    );
+    expect(
+      await answerPurchaseInvoice(
+        connection,
+        { invoiceId: '5752011', accepted: true, comment: null },
+        fetchMock,
+      ),
+    ).toEqual({ status: 'Approved', comment: null });
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
+      invoiceId: 5752011,
+      accepted: true,
+      comment: null,
+    });
   });
 });

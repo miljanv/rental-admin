@@ -1,0 +1,374 @@
+import {
+  SEF_PURCHASE_INVOICE_STATUS_LABELS,
+  SEF_PURCHASE_INVOICE_STATUSES,
+  type CompanyExpenseDto,
+  type SefPurchaseInvoiceAnswerRequest,
+  type SefPurchaseInvoiceDto,
+  type SefPurchaseInvoiceExpenseDraftDto,
+  type SefPurchaseInvoiceExpenseRequest,
+  type SefPurchaseInvoiceListQuery,
+  type SefPurchaseInvoiceStatus,
+} from '@rental-admin/shared';
+
+import { prisma } from '../config/prisma';
+import { badRequest, conflict, notFound, sefError } from '../utils/app-error';
+import { logger } from '../utils/logger';
+import {
+  parseSefPurchaseDocument,
+  UBL_COMMERCIAL_INVOICE,
+  type SefPurchaseDocument,
+} from '../utils/sef-purchase-xml';
+import { recordAuditEvent } from './audit.service';
+import { createCompanyExpense } from './company-expense.service';
+import {
+  answerPurchaseInvoice,
+  getPurchaseInvoiceXml,
+  listPurchaseInvoices,
+  SefApiError,
+  type SefPurchaseInvoiceOverview,
+} from './sef-client';
+import { loadSefCredentials } from './sef.service';
+import { createSupplier, findSupplierIdByName } from './supplier.service';
+
+/**
+ * Incoming (purchase) invoices the firm receives on SEF. They are read from SEF each time, not
+ * copied: the app only remembers which expense an invoice became, so it is never booked twice.
+ */
+
+const toSefFailure = (error: unknown): never => {
+  if (error instanceof SefApiError) {
+    logger.warn('SEF purchase invoice request failed', {
+      status: error.status,
+      code: error.errorCode,
+    });
+    throw sefError(error.message);
+  }
+
+  throw error;
+};
+
+/** SEF's PurchaseInvoiceStatus ("ReNotified", "Seen"…) as our enum. */
+export const toSefPurchaseInvoiceStatus = (value: string | null): SefPurchaseInvoiceStatus => {
+  const normalized = (value ?? '').replace(/[^a-z]/gi, '').toUpperCase();
+
+  return (SEF_PURCHASE_INVOICE_STATUSES as readonly string[]).includes(normalized)
+    ? (normalized as SefPurchaseInvoiceStatus)
+    : 'UNKNOWN';
+};
+
+/** SEF's filter value for one of our statuses: "ReNotified", "Seen"… */
+const STATUS_FILTER_VALUES: Partial<Record<SefPurchaseInvoiceStatus, string>> = {
+  NEW: 'New',
+  SEEN: 'Seen',
+  RENOTIFIED: 'ReNotified',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  STORNO: 'Storno',
+};
+
+const CLOSED_STATUSES: readonly SefPurchaseInvoiceStatus[] = [
+  'REJECTED',
+  'CANCELLED',
+  'STORNO',
+  'DELETED',
+];
+
+/**
+ * Why an invoice cannot become an expense in one click. Credit notes, prepayments and foreign
+ * currency need the office's judgement, and expenses are positive dinar amounts.
+ */
+export const expenseBlockedReason = (invoice: {
+  documentType: string;
+  status: SefPurchaseInvoiceStatus;
+  currency: string;
+  grossAmount: number;
+}): string | null => {
+  if (CLOSED_STATUSES.includes(invoice.status)) {
+    return `Račun je ${SEF_PURCHASE_INVOICE_STATUS_LABELS[invoice.status].toLowerCase()} i ne ide u troškove.`;
+  }
+
+  if (invoice.documentType !== 'Invoice') {
+    return 'Knjižna odobrenja, zaduženja i avansne račune unesite u troškove ručno.';
+  }
+
+  if (invoice.currency !== 'RSD') {
+    return 'Račun nije u dinarima. Unesite ga u troškove ručno.';
+  }
+
+  if (invoice.grossAmount <= 0) {
+    return 'Iznos računa nije veći od nule. Unesite ga u troškove ručno.';
+  }
+
+  return null;
+};
+
+const toDto = (
+  invoice: SefPurchaseInvoiceOverview,
+  expenseId: string | null,
+): SefPurchaseInvoiceDto => {
+  const status = toSefPurchaseInvoiceStatus(invoice.status);
+
+  return {
+    id: invoice.invoiceId,
+    documentNumber: invoice.documentNumber,
+    documentType: invoice.documentType,
+    status,
+    supplierName: invoice.supplierName,
+    supplierTaxId: invoice.supplierTaxId,
+    supplierRegistrationNumber: invoice.supplierRegistrationNumber,
+    netAmount: invoice.netAmount,
+    vatAmount: invoice.vatAmount,
+    grossAmount: invoice.grossAmount,
+    currency: invoice.currency,
+    deliveryDate: invoice.deliveryDate?.slice(0, 10) ?? null,
+    dueDate: invoice.dueDate?.slice(0, 10) ?? null,
+    sentAt: invoice.sentAt,
+    expenseId,
+    expenseBlockedReason: expenseId ? null : expenseBlockedReason({ ...invoice, status }),
+  };
+};
+
+export const listSefPurchaseInvoices = async (
+  query: SefPurchaseInvoiceListQuery,
+): Promise<SefPurchaseInvoiceDto[]> => {
+  const connection = await loadSefCredentials();
+  const invoices = await listPurchaseInvoices(connection, {
+    from: query.from,
+    to: query.to,
+    status: query.status ? (STATUS_FILTER_VALUES[query.status] ?? null) : null,
+  }).catch(toSefFailure);
+
+  const expenses = invoices.length
+    ? await prisma.companyExpense.findMany({
+        where: { sefPurchaseInvoiceId: { in: invoices.map((invoice) => invoice.invoiceId) } },
+        select: { id: true, sefPurchaseInvoiceId: true },
+      })
+    : [];
+  const expenseByInvoice = new Map(
+    expenses.map((expense) => [expense.sefPurchaseInvoiceId, expense.id]),
+  );
+
+  return invoices
+    .map((invoice) => toDto(invoice, expenseByInvoice.get(invoice.invoiceId) ?? null))
+    .sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''));
+};
+
+const loadDocument = async (invoiceId: string): Promise<SefPurchaseDocument> => {
+  const connection = await loadSefCredentials();
+  const xml = await getPurchaseInvoiceXml(connection, invoiceId).catch(toSefFailure);
+  const document = parseSefPurchaseDocument(xml);
+
+  if (!document) {
+    logger.warn('SEF purchase invoice XML not readable', { invoiceId, length: xml.length });
+    throw sefError('SEF je vratio račun koji ne može da se pročita.');
+  }
+
+  return document;
+};
+
+/** The PDF SEF made of the invoice, taken from its envelope. */
+export const getSefPurchaseInvoicePdf = async (
+  invoiceId: string,
+): Promise<{ fileName: string; content: Buffer }> => {
+  const document = await loadDocument(invoiceId);
+
+  if (!document.pdfBase64) {
+    throw notFound('SEF nije poslao PDF ovog računa.');
+  }
+
+  const safeNumber = document.documentNumber.replace(/[^\w.-]+/g, '_') || invoiceId;
+
+  return {
+    fileName: `SEF-${safeNumber}.pdf`,
+    content: Buffer.from(document.pdfBase64, 'base64'),
+  };
+};
+
+export const answerSefPurchaseInvoice = async (
+  invoiceId: string,
+  answer: SefPurchaseInvoiceAnswerRequest,
+): Promise<{ status: SefPurchaseInvoiceStatus }> => {
+  const connection = await loadSefCredentials();
+  const state = await answerPurchaseInvoice(connection, {
+    invoiceId,
+    accepted: answer.accepted,
+    comment: answer.comment,
+  }).catch(toSefFailure);
+  const status = state.status
+    ? toSefPurchaseInvoiceStatus(state.status)
+    : answer.accepted
+      ? 'APPROVED'
+      : 'REJECTED';
+
+  logger.info('SEF purchase invoice answered', { invoiceId, accepted: answer.accepted, status });
+  await recordAuditEvent({
+    action: answer.accepted ? 'SEF_PURCHASE_INVOICE_ACCEPTED' : 'SEF_PURCHASE_INVOICE_REJECTED',
+    entityType: 'SefPurchaseInvoice',
+    entityId: invoiceId,
+    metadata: { environment: connection.environment, comment: answer.comment },
+  });
+
+  return { status };
+};
+
+const SUPPLIER_NAME_MAX = 120;
+
+/** The supplier the expense goes to: matched by PIB, then by name; null means a new one. */
+const findSupplier = async (
+  document: SefPurchaseDocument,
+): Promise<{ id: string; name: string } | null> => {
+  if (document.supplier.taxId) {
+    const byTaxId = await prisma.supplier.findFirst({
+      where: { pib: document.supplier.taxId },
+      select: { id: true, name: true },
+    });
+
+    if (byTaxId) {
+      return byTaxId;
+    }
+  }
+
+  const id = await findSupplierIdByName(document.supplier.name);
+  const byName = id
+    ? await prisma.supplier.findUnique({ where: { id }, select: { id: true, name: true } })
+    : null;
+
+  return byName;
+};
+
+const describe = (document: SefPurchaseDocument): string => {
+  const items = document.itemNames.join(', ');
+  const text = items || document.note || `Račun ${document.documentNumber}`;
+
+  return text.length > 500 ? `${text.slice(0, 497)}…` : text;
+};
+
+const assertBookable = (document: SefPurchaseDocument): void => {
+  const reason = expenseBlockedReason({
+    documentType:
+      !document.isCreditNote && document.typeCode === UBL_COMMERCIAL_INVOICE ? 'Invoice' : 'Other',
+    status: 'SEEN',
+    currency: document.currency,
+    grossAmount: document.grossAmount,
+  });
+
+  if (reason) {
+    throw badRequest(reason);
+  }
+
+  if (!document.issueDate) {
+    throw badRequest('Na računu nema datuma izdavanja. Unesite ga u troškove ručno.');
+  }
+};
+
+const assertNotBooked = async (invoiceId: string): Promise<void> => {
+  const existing = await prisma.companyExpense.findFirst({
+    where: { sefPurchaseInvoiceId: invoiceId },
+    select: { id: true },
+  });
+
+  if (existing) {
+    throw conflict('Ovaj račun je već prebačen u troškove.');
+  }
+};
+
+/** What "Prebaci u troškove" would save, so the office sees it before confirming. */
+export const getSefPurchaseInvoiceExpenseDraft = async (
+  invoiceId: string,
+): Promise<SefPurchaseInvoiceExpenseDraftDto> => {
+  await assertNotBooked(invoiceId);
+  const document = await loadDocument(invoiceId);
+  assertBookable(document);
+  const supplier = await findSupplier(document);
+  const issuedAt = document.issueDate ?? '';
+
+  return {
+    invoiceId,
+    invoiceNumber: document.documentNumber,
+    supplierName: supplier?.name ?? document.supplier.name.slice(0, SUPPLIER_NAME_MAX),
+    supplierExists: supplier !== null,
+    issuedAt,
+    supplyDate: document.supplyDate ?? issuedAt,
+    description: describe(document),
+    netAmount: document.netAmount,
+    vatAmount: document.vatAmount,
+    grossAmount: document.grossAmount,
+  };
+};
+
+const isUniqueConstraint = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  (error as { code: unknown }).code === 'P2002';
+
+/**
+ * Books the invoice as an expense with SEF's own number, dates and amounts. A supplier not yet in
+ * the register is added with its PIB and matični broj.
+ */
+export const createExpenseFromSefPurchaseInvoice = async (
+  invoiceId: string,
+  input: SefPurchaseInvoiceExpenseRequest,
+): Promise<CompanyExpenseDto> => {
+  await assertNotBooked(invoiceId);
+  const document = await loadDocument(invoiceId);
+  assertBookable(document);
+  const issuedAt = document.issueDate ?? '';
+
+  let supplier = await findSupplier(document);
+
+  if (!supplier) {
+    const created = await createSupplier({
+      name: document.supplier.name.slice(0, SUPPLIER_NAME_MAX),
+      email: null,
+      phone: null,
+      pib:
+        document.supplier.taxId && /^\d{9}$/.test(document.supplier.taxId)
+          ? document.supplier.taxId
+          : null,
+      registrationNumber:
+        document.supplier.registrationNumber && /^\d{8}$/.test(document.supplier.registrationNumber)
+          ? document.supplier.registrationNumber
+          : null,
+      address: null,
+      city: null,
+      contactPerson: null,
+      note: 'Dodat iz ulaznog računa sa SEF-a.',
+      bankAccounts: [],
+    });
+    supplier = { id: created.id, name: created.name };
+  }
+
+  try {
+    const expense = await createCompanyExpense(
+      {
+        issuedAt,
+        supplyDate: document.supplyDate ?? issuedAt,
+        invoiceNumber: document.documentNumber.slice(0, 80) || null,
+        supplier: supplier.name,
+        description: input.description,
+        amountWithoutVat: document.netAmount,
+        vatAmount: document.vatAmount,
+        amountWithVat: document.grossAmount,
+        paymentMethod: input.paymentMethod,
+        scope: input.scope,
+        vehicleId: input.vehicleId,
+        odometerKm: input.odometerKm,
+      },
+      { sefPurchaseInvoiceId: invoiceId },
+    );
+
+    logger.info('Expense created from SEF purchase invoice', {
+      invoiceId,
+      expenseId: expense.id,
+    });
+
+    return expense;
+  } catch (error) {
+    if (isUniqueConstraint(error)) {
+      throw conflict('Ovaj račun je već prebačen u troškove.');
+    }
+
+    throw error;
+  }
+};

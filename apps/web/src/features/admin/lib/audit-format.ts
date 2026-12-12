@@ -9,6 +9,7 @@ const ENTITY_LABELS: Record<string, string> = {
   TripBillingDocument: 'Faktura',
   CompanyExpense: 'Trošak',
   SefInvoice: 'SEF račun',
+  SefPurchaseInvoice: 'Ulazni SEF račun',
 };
 
 const LOGIN_FAILURE_REASONS: Record<string, string> = {
@@ -85,6 +86,8 @@ export const describeAuditDetails = (event: AuditEventDto): string | null => {
     }
     case 'SEF_INVOICE_CANCELLED':
     case 'SEF_INVOICE_STORNO':
+    case 'SEF_PURCHASE_INVOICE_ACCEPTED':
+    case 'SEF_PURCHASE_INVOICE_REJECTED':
       return text(metadata.comment);
     case 'SEF_SETTINGS_CHANGED': {
       const environment = metadata.environment as { to?: unknown } | undefined;

@@ -124,6 +124,8 @@ interface SefRequest {
   query?: Record<string, string>;
   json?: unknown;
   xml?: string;
+  /** Return the body as text (an XML document) instead of parsing JSON. */
+  text?: boolean;
 }
 
 const sefRequest = async <T>(
@@ -134,7 +136,10 @@ const sefRequest = async <T>(
   const url = new URL(sefUrl(connection.environment, request.path));
   Object.entries(request.query ?? {}).forEach(([key, value]) => url.searchParams.set(key, value));
 
-  const headers: Record<string, string> = { ApiKey: connection.apiKey, Accept: 'application/json' };
+  const headers: Record<string, string> = {
+    ApiKey: connection.apiKey,
+    Accept: request.text ? '*/*' : 'application/json',
+  };
   let body: string | undefined;
 
   if (request.xml !== undefined) {
@@ -166,6 +171,10 @@ const sefRequest = async <T>(
       statusMessage(response.status, extractSefErrorMessage(text)),
       text.slice(0, 4000),
     );
+  }
+
+  if (request.text) {
+    return text as T;
   }
 
   if (!text.trim()) {
@@ -476,3 +485,119 @@ export const fetchSefBudgetUsers = async (
 
   return users;
 };
+
+/** One row of GET purchase-invoice/overview (PurchaseInvoiceOverviewDto). */
+export interface SefPurchaseInvoiceOverview {
+  invoiceId: string;
+  documentNumber: string;
+  documentType: string;
+  status: string;
+  supplierName: string;
+  supplierTaxId: string | null;
+  supplierRegistrationNumber: string | null;
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+  currency: string;
+  deliveryDate: string | null;
+  dueDate: string | null;
+  sentAt: string | null;
+}
+
+const textOf = (record: unknown, name: string): string | null => {
+  const value = field(record, name);
+
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+};
+
+const numberOf = (record: unknown, name: string): number => {
+  const value = field(record, name);
+
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+};
+
+/**
+ * GET /api/publicApi/purchase-invoice/overview — incoming invoices sent in a period, with the
+ * supplier and amounts, so the list needs one call instead of one per invoice.
+ */
+export const listPurchaseInvoices = async (
+  connection: SefConnection,
+  input: { from: string; to: string; status: string | null },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefPurchaseInvoiceOverview[]> => {
+  const result = await sefRequest<unknown>(
+    connection,
+    {
+      method: 'GET',
+      path: 'purchase-invoice/overview',
+      query: {
+        dateFrom: `${input.from}T00:00:00`,
+        dateTo: `${input.to}T23:59:59`,
+        ...(input.status ? { status: input.status } : {}),
+      },
+    },
+    fetchImpl,
+  );
+
+  return (Array.isArray(result) ? result : []).flatMap((row: unknown) => {
+    const invoiceId = idText(field(row, 'invoiceId'));
+
+    return invoiceId
+      ? [
+          {
+            invoiceId,
+            documentNumber: textOf(row, 'documentNumber') ?? '',
+            documentType: textOf(row, 'documentType') ?? 'Unknown',
+            status: textOf(row, 'status') ?? 'Unknown',
+            supplierName: textOf(row, 'supplierName') ?? '',
+            supplierTaxId: textOf(row, 'supplierVatRegistrationNumber'),
+            supplierRegistrationNumber: textOf(row, 'supplierRegistrationNumber'),
+            netAmount: numberOf(row, 'sumWithoutVat'),
+            vatAmount: numberOf(row, 'vatAmount'),
+            grossAmount: numberOf(row, 'amount'),
+            currency: textOf(row, 'currency') ?? 'RSD',
+            deliveryDate: textOf(row, 'deliveryDate'),
+            dueDate: textOf(row, 'dueDate'),
+            sentAt: textOf(row, 'sentDate'),
+          },
+        ]
+      : [];
+  });
+};
+
+/**
+ * GET /api/publicApi/purchase-invoice/xml — SEF's envelope: the UBL invoice plus its PDF (base64).
+ * Can be several hundred KB for an invoice with many lines.
+ */
+export const getPurchaseInvoiceXml = async (
+  connection: SefConnection,
+  invoiceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> =>
+  sefRequest<string>(
+    connection,
+    { method: 'GET', path: 'purchase-invoice/xml', query: { invoiceId }, text: true },
+    fetchImpl,
+  );
+
+/** POST /api/publicApi/purchase-invoice/acceptRejectPurchaseInvoice — AcceptRejectPurchaseInvoice. */
+export const answerPurchaseInvoice = async (
+  connection: SefConnection,
+  input: { invoiceId: string; accepted: boolean; comment: string | null },
+  fetchImpl: typeof fetch = fetch,
+): Promise<SefSalesInvoiceState> =>
+  toState(
+    await sefRequest<unknown>(
+      connection,
+      {
+        method: 'POST',
+        path: 'purchase-invoice/acceptRejectPurchaseInvoice',
+        json: {
+          invoiceId: Number(input.invoiceId),
+          accepted: input.accepted,
+          comment: input.comment,
+        },
+      },
+      fetchImpl,
+    ),
+  );

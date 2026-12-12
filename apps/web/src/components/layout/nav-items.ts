@@ -6,6 +6,7 @@ import {
   FileBadge,
   FileText,
   Fuel,
+  Inbox,
   LayoutDashboard,
   Megaphone,
   ReceiptText,
@@ -94,6 +95,13 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/expenses',
     icon: ReceiptText,
     description: 'Računi, keš i zajednički troškovi firme',
+  },
+  {
+    title: 'Ulazni računi',
+    href: '/incoming-invoices',
+    icon: Inbox,
+    description: 'Računi dobavljača sa SEF-a',
+    feature: 'sef',
   },
   {
     title: 'Partneri - Kupci',

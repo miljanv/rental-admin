@@ -83,54 +83,71 @@ const requiredPaymentMethod = z
   })
   .transform((value): PaymentMethod => value as PaymentMethod);
 
+/** How a bill is booked: on whom, on which vehicle, how it is paid. */
+export const companyExpenseClassificationShape = {
+  paymentMethod: requiredPaymentMethod,
+  scope: companyExpenseScopeSchema,
+  vehicleId: optionalId,
+  odometerKm: optionalOdometerKm,
+};
+
+/** A vehicle bill names the vehicle and its km; any other bill names neither. */
+export const refineCompanyExpenseClassification = (
+  value: {
+    scope: (typeof COMPANY_EXPENSE_SCOPES)[number];
+    vehicleId: string | null;
+    odometerKm: number | null;
+  },
+  ctx: z.RefinementCtx,
+): void => {
+  if (value.scope === 'VEHICLE' && !value.vehicleId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['vehicleId'],
+      message: 'Vozilo je obavezno za trošak vozila.',
+    });
+  }
+
+  if (value.scope !== 'VEHICLE' && value.vehicleId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['vehicleId'],
+      message: 'Vozilo se bira samo za trošak vozila.',
+    });
+  }
+
+  if (value.scope === 'VEHICLE' && value.odometerKm === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['odometerKm'],
+      message: 'Km je obavezan za trošak vezan za vozilo.',
+    });
+  }
+
+  if (value.scope !== 'VEHICLE' && value.odometerKm !== null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['odometerKm'],
+      message: 'Km se unosi samo za trošak vezan za vozilo.',
+    });
+  }
+};
+
+export const companyExpenseDescriptionSchema = requiredText('Opis troška', 500);
+
 export const companyExpenseWriteSchema = z
   .object({
     issuedAt: isoDateSchema,
     supplyDate: isoDateSchema,
     invoiceNumber: optionalText(80),
     supplier: requiredText('Dobavljač', 120),
-    description: requiredText('Opis troška', 500),
+    description: companyExpenseDescriptionSchema,
     amountWithoutVat: moneyAmount('Iznos bez PDV-a', 'positive'),
     vatAmount: moneyAmount('PDV', 'nonnegative'),
     amountWithVat: moneyAmount('Ukupno sa PDV-om', 'positive'),
-    paymentMethod: requiredPaymentMethod,
-    scope: companyExpenseScopeSchema,
-    vehicleId: optionalId,
-    odometerKm: optionalOdometerKm,
+    ...companyExpenseClassificationShape,
   })
-  .superRefine((value, ctx) => {
-    if (value.scope === 'VEHICLE' && !value.vehicleId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['vehicleId'],
-        message: 'Vozilo je obavezno za trošak vozila.',
-      });
-    }
-
-    if (value.scope !== 'VEHICLE' && value.vehicleId) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['vehicleId'],
-        message: 'Vozilo se bira samo za trošak vozila.',
-      });
-    }
-
-    if (value.scope === 'VEHICLE' && value.odometerKm === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['odometerKm'],
-        message: 'Km je obavezan za trošak vezan za vozilo.',
-      });
-    }
-
-    if (value.scope !== 'VEHICLE' && value.odometerKm !== null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['odometerKm'],
-        message: 'Km se unosi samo za trošak vezan za vozilo.',
-      });
-    }
-  });
+  .superRefine(refineCompanyExpenseClassification);
 
 export type CompanyExpenseWriteInput = z.input<typeof companyExpenseWriteSchema>;
 export type CompanyExpenseWriteRequest = z.output<typeof companyExpenseWriteSchema>;

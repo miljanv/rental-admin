@@ -1,0 +1,238 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  prisma: {
+    companyExpense: { findMany: vi.fn(), findFirst: vi.fn() },
+    supplier: { findFirst: vi.fn(), findUnique: vi.fn() },
+  },
+  client: {
+    listPurchaseInvoices: vi.fn(),
+    getPurchaseInvoiceXml: vi.fn(),
+    answerPurchaseInvoice: vi.fn(),
+  },
+  parse: vi.fn(),
+  createCompanyExpense: vi.fn(),
+  createSupplier: vi.fn(),
+  findSupplierIdByName: vi.fn(),
+  recordAuditEvent: vi.fn(),
+}));
+
+vi.mock('../config/prisma', () => ({ prisma: mocks.prisma, prismaUnscoped: mocks.prisma }));
+vi.mock('./audit.service', () => ({ recordAuditEvent: mocks.recordAuditEvent }));
+vi.mock('./sef.service', () => ({
+  loadSefCredentials: vi.fn().mockResolvedValue({ environment: 'DEMO', apiKey: 'key-1' }),
+}));
+vi.mock('./company-expense.service', () => ({ createCompanyExpense: mocks.createCompanyExpense }));
+vi.mock('./supplier.service', () => ({
+  createSupplier: mocks.createSupplier,
+  findSupplierIdByName: mocks.findSupplierIdByName,
+}));
+vi.mock('../utils/sef-purchase-xml', async (importOriginal) => ({
+  ...(await importOriginal<typeof SefPurchaseXmlModule>()),
+  parseSefPurchaseDocument: mocks.parse,
+}));
+vi.mock('./sef-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof SefClientModule>()),
+  ...mocks.client,
+}));
+
+import type * as SefPurchaseXmlModule from '../utils/sef-purchase-xml';
+import type * as SefClientModule from './sef-client';
+import {
+  answerSefPurchaseInvoice,
+  createExpenseFromSefPurchaseInvoice,
+  expenseBlockedReason,
+  listSefPurchaseInvoices,
+  toSefPurchaseInvoiceStatus,
+} from './sef-purchase-invoice.service';
+
+const overview = (overrides: Record<string, unknown> = {}) => ({
+  invoiceId: '5752011',
+  documentNumber: '8916420086',
+  documentType: 'Invoice',
+  status: 'Seen',
+  supplierName: 'OMV SRBIJA DOO BEOGRAD',
+  supplierTaxId: '101987198',
+  supplierRegistrationNumber: '17321480',
+  netAmount: 1000,
+  vatAmount: 200,
+  grossAmount: 1200,
+  currency: 'RSD',
+  deliveryDate: '2026-11-30T12:31:31.0000000+00:00',
+  dueDate: '2026-12-30T12:31:31.0000000+00:00',
+  sentAt: '2026-12-09T12:31:31.8561293+00:00',
+  ...overrides,
+});
+
+const document = {
+  pdfBase64: 'JVBERi0x',
+  documentNumber: '8916420086',
+  typeCode: '380',
+  isCreditNote: false,
+  currency: 'RSD',
+  issueDate: '2026-12-09',
+  dueDate: '2026-12-30',
+  supplyDate: '2026-11-30',
+  supplier: {
+    name: 'OMV Srbija doo Beograd',
+    registrationName: 'OMV Srbija doo Beograd',
+    taxId: '101987198',
+    registrationNumber: '17321480',
+  },
+  netAmount: 1000,
+  vatAmount: 200,
+  grossAmount: 1200,
+  note: null,
+  itemNames: ['OMV EVRO DIZEL', 'AdBlue'],
+};
+
+const classification = {
+  description: 'Gorivo, novembar',
+  paymentMethod: 'ACCOUNT' as const,
+  scope: 'COMMON' as const,
+  vehicleId: null,
+  odometerKm: null,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.prisma.companyExpense.findMany.mockResolvedValue([]);
+  mocks.prisma.companyExpense.findFirst.mockResolvedValue(null);
+  mocks.prisma.supplier.findFirst.mockResolvedValue(null);
+  mocks.findSupplierIdByName.mockResolvedValue(null);
+  mocks.client.getPurchaseInvoiceXml.mockResolvedValue('<xml/>');
+  mocks.parse.mockReturnValue(document);
+  mocks.createCompanyExpense.mockImplementation((input) =>
+    Promise.resolve({ id: 'exp-1', ...input }),
+  );
+  mocks.createSupplier.mockImplementation((input) => Promise.resolve({ id: 'sup-new', ...input }));
+});
+
+describe('toSefPurchaseInvoiceStatus', () => {
+  it("maps SEF's statuses", () => {
+    expect(toSefPurchaseInvoiceStatus('ReNotified')).toBe('RENOTIFIED');
+    expect(toSefPurchaseInvoiceStatus('Seen')).toBe('SEEN');
+    expect(toSefPurchaseInvoiceStatus('Whatever')).toBe('UNKNOWN');
+  });
+});
+
+describe('expenseBlockedReason', () => {
+  const ok = { documentType: 'Invoice', status: 'SEEN' as const, currency: 'RSD', grossAmount: 1 };
+
+  it('lets an ordinary dinar invoice through and stops everything else', () => {
+    expect(expenseBlockedReason(ok)).toBeNull();
+    expect(expenseBlockedReason({ ...ok, status: 'REJECTED' })).toContain('odbijen');
+    expect(expenseBlockedReason({ ...ok, documentType: 'CreditNote' })).toContain('ručno');
+    expect(expenseBlockedReason({ ...ok, currency: 'EUR' })).toContain('dinarima');
+  });
+});
+
+describe('listSefPurchaseInvoices', () => {
+  it('asks SEF for the period, marks booked invoices and lists the newest first', async () => {
+    mocks.client.listPurchaseInvoices.mockResolvedValue([
+      overview(),
+      overview({ invoiceId: '2', sentAt: '2026-12-10T08:00:00Z', currency: 'EUR' }),
+    ]);
+    mocks.prisma.companyExpense.findMany.mockResolvedValue([
+      { id: 'exp-9', sefPurchaseInvoiceId: '5752011' },
+    ]);
+
+    const list = await listSefPurchaseInvoices({
+      from: '2026-12-01',
+      to: '2026-12-31',
+      status: 'RENOTIFIED',
+    });
+
+    expect(mocks.client.listPurchaseInvoices.mock.calls[0]![1]).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-31',
+      status: 'ReNotified',
+    });
+    expect(list.map((invoice) => invoice.id)).toEqual(['2', '5752011']);
+    expect(list[1]).toMatchObject({
+      status: 'SEEN',
+      expenseId: 'exp-9',
+      expenseBlockedReason: null,
+      dueDate: '2026-12-30',
+    });
+    expect(list[0]?.expenseBlockedReason).toContain('dinarima');
+  });
+});
+
+describe('createExpenseFromSefPurchaseInvoice', () => {
+  it("books SEF's number, dates and exact amounts on the supplier with that PIB", async () => {
+    mocks.prisma.supplier.findFirst.mockResolvedValue({ id: 'sup-1', name: 'OMV' });
+
+    await createExpenseFromSefPurchaseInvoice('5752011', classification);
+
+    expect(mocks.createSupplier).not.toHaveBeenCalled();
+    expect(mocks.createCompanyExpense).toHaveBeenCalledWith(
+      {
+        issuedAt: '2026-12-09',
+        supplyDate: '2026-11-30',
+        invoiceNumber: '8916420086',
+        supplier: 'OMV',
+        description: 'Gorivo, novembar',
+        amountWithoutVat: 1000,
+        vatAmount: 200,
+        amountWithVat: 1200,
+        paymentMethod: 'ACCOUNT',
+        scope: 'COMMON',
+        vehicleId: null,
+        odometerKm: null,
+      },
+      { sefPurchaseInvoiceId: '5752011' },
+    );
+  });
+
+  it('adds a supplier it does not know yet, with PIB and matični broj', async () => {
+    await createExpenseFromSefPurchaseInvoice('5752011', classification);
+
+    expect(mocks.createSupplier).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'OMV Srbija doo Beograd',
+        pib: '101987198',
+        registrationNumber: '17321480',
+      }),
+    );
+    expect(mocks.createCompanyExpense.mock.calls[0]![0].supplier).toBe('OMV Srbija doo Beograd');
+  });
+
+  it('refuses an invoice already booked, and a credit note', async () => {
+    mocks.prisma.companyExpense.findFirst.mockResolvedValueOnce({ id: 'exp-1' });
+    await expect(createExpenseFromSefPurchaseInvoice('5752011', classification)).rejects.toThrow(
+      'već prebačen u troškove',
+    );
+
+    mocks.parse.mockReturnValue({ ...document, isCreditNote: true, typeCode: null });
+    await expect(createExpenseFromSefPurchaseInvoice('5752011', classification)).rejects.toThrow(
+      'ručno',
+    );
+    expect(mocks.createCompanyExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe('answerSefPurchaseInvoice', () => {
+  it('sends the answer to SEF and records who answered', async () => {
+    mocks.client.answerPurchaseInvoice.mockResolvedValue({ status: 'Rejected', comment: null });
+
+    const result = await answerSefPurchaseInvoice('5752011', {
+      accepted: false,
+      comment: 'Pogrešna cena',
+    });
+
+    expect(mocks.client.answerPurchaseInvoice.mock.calls[0]![1]).toEqual({
+      invoiceId: '5752011',
+      accepted: false,
+      comment: 'Pogrešna cena',
+    });
+    expect(result).toEqual({ status: 'REJECTED' });
+    expect(mocks.recordAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'SEF_PURCHASE_INVOICE_REJECTED',
+        entityType: 'SefPurchaseInvoice',
+        entityId: '5752011',
+      }),
+    );
+  });
+});

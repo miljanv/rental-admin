@@ -147,11 +147,17 @@ export const getCompanyExpense = async (
 
 export const createCompanyExpense = async (
   input: CompanyExpenseWriteRequest,
+  /** The incoming SEF invoice the expense is made from, if any. */
+  source: { sefPurchaseInvoiceId: string } | null = null,
 ): Promise<CompanyExpenseDto> => {
   await assertVehicleExists(input.vehicleId);
 
   const record = await prisma.companyExpense.create({
-    data: { ...(await toWriteData(input)), organizationId: requireOrganizationId() },
+    data: {
+      ...(await toWriteData(input)),
+      organizationId: requireOrganizationId(),
+      sefPurchaseInvoiceId: source?.sefPurchaseInvoiceId ?? null,
+    },
     include: companyExpenseInclude,
   });
 
@@ -162,7 +168,11 @@ export const createCompanyExpense = async (
     action: 'EXPENSE_CREATED',
     entityType: 'CompanyExpense',
     entityId: record.id,
-    metadata: { amount: record.amount, vehicleId: record.vehicleId },
+    metadata: {
+      amount: record.amount,
+      vehicleId: record.vehicleId,
+      ...(source ? { sefPurchaseInvoiceId: source.sefPurchaseInvoiceId } : {}),
+    },
   });
 
   return toCompanyExpenseDto(record);

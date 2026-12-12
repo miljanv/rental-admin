@@ -589,33 +589,36 @@ enum CompanyExpenseScope {
 }
 
 model CompanyExpense {
-  id               String              @id @default(cuid())
-  organizationId   String
-  createdById      String?
-  issuedAt         DateTime            @db.Date
+  id                   String              @id @default(cuid())
+  organizationId       String
+  createdById          String?
+  issuedAt             DateTime            @db.Date
   /// Date when the goods or service was supplied; used for VAT reporting.
-  supplyDate       DateTime?           @db.Date
-  paidAt           DateTime?           @db.Date
-  invoiceNumber    String?
-  supplier         String
-  supplierId       String?
-  description      String
-  amount           Float
-  amountWithoutVat Float
-  vatAmount        Float
-  amountWithVat    Float
-  paymentMethod    PaymentMethod
-  scope            CompanyExpenseScope @default(COMMON)
-  vehicleId        String?
-  odometerKm       Int?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  supplyDate           DateTime?           @db.Date
+  paidAt               DateTime?           @db.Date
+  invoiceNumber        String?
+  supplier             String
+  supplierId           String?
+  description          String
+  amount               Float
+  amountWithoutVat     Float
+  vatAmount            Float
+  amountWithVat        Float
+  paymentMethod        PaymentMethod
+  scope                CompanyExpenseScope @default(COMMON)
+  vehicleId            String?
+  odometerKm           Int?
+  /// Incoming SEF invoice this expense was made from ("Prebaci u troškove"); one expense per invoice.
+  sefPurchaseInvoiceId String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   vehicle      Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   supplierRef  Supplier?    @relation("CompanyExpenseSupplier", fields: [supplierId], references: [id], onDelete: SetNull)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
+  @@unique([organizationId, sefPurchaseInvoiceId])
   @@index([issuedAt])
   @@index([supplyDate])
   @@index([paidAt])
@@ -1729,6 +1732,8 @@ enum AuditAction {
   SEF_INVOICE_SENT
   SEF_INVOICE_CANCELLED
   SEF_INVOICE_STORNO
+  SEF_PURCHASE_INVOICE_ACCEPTED
+  SEF_PURCHASE_INVOICE_REJECTED
 }
 
 /// What a SEF invoice bills: one invoiced trip, or the monthly invoice of a trip series

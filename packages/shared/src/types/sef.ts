@@ -207,3 +207,90 @@ export interface TripSefStateDto {
   current: SefInvoiceDto | null;
   history: SefInvoiceDto[];
 }
+
+/** Status of an incoming (purchase) invoice on SEF (PurchaseInvoiceStatus). */
+export const SEF_PURCHASE_INVOICE_STATUSES = [
+  'NEW',
+  'SEEN',
+  'RENOTIFIED',
+  'APPROVED',
+  'REJECTED',
+  'CANCELLED',
+  'STORNO',
+  'DELETED',
+  'SENDINGINPROGRESS',
+  'UNKNOWN',
+] as const;
+
+export type SefPurchaseInvoiceStatus = (typeof SEF_PURCHASE_INVOICE_STATUSES)[number];
+
+export const SEF_PURCHASE_INVOICE_STATUS_LABELS: Record<SefPurchaseInvoiceStatus, string> = {
+  NEW: 'Nov',
+  SEEN: 'Pregledan',
+  RENOTIFIED: 'Ponovo poslat',
+  APPROVED: 'Prihvaćen',
+  REJECTED: 'Odbijen',
+  CANCELLED: 'Otkazan',
+  STORNO: 'Storniran',
+  DELETED: 'Obrisan',
+  SENDINGINPROGRESS: 'Stiže',
+  UNKNOWN: 'Nepoznat',
+};
+
+/** Statuses SEF can filter the list by (PurchaseInvoiceStatusFilter). */
+export const SEF_PURCHASE_INVOICE_STATUS_FILTERS = [
+  'NEW',
+  'SEEN',
+  'RENOTIFIED',
+  'APPROVED',
+  'REJECTED',
+  'STORNO',
+] as const satisfies readonly SefPurchaseInvoiceStatus[];
+
+export type SefPurchaseInvoiceStatusFilter = (typeof SEF_PURCHASE_INVOICE_STATUS_FILTERS)[number];
+
+/** The buyer still has to accept or reject these. */
+export const SEF_PURCHASE_INVOICE_ANSWERABLE_STATUSES: readonly SefPurchaseInvoiceStatus[] = [
+  'NEW',
+  'SEEN',
+  'RENOTIFIED',
+];
+
+/** One incoming invoice as SEF lists it, plus what the app knows about it. */
+export interface SefPurchaseInvoiceDto {
+  /** SEF's PurchaseInvoiceId. */
+  id: string;
+  documentNumber: string;
+  /** SEF's DocumentType: Invoice, CreditNote, DebitNote, Prepayment… */
+  documentType: string;
+  status: SefPurchaseInvoiceStatus;
+  supplierName: string;
+  supplierTaxId: string | null;
+  supplierRegistrationNumber: string | null;
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+  currency: string;
+  deliveryDate: string | null;
+  dueDate: string | null;
+  sentAt: string | null;
+  /** The expense it was turned into, if any. */
+  expenseId: string | null;
+  /** Why it cannot become an expense in one click (credit note, foreign currency…); null when it can. */
+  expenseBlockedReason: string | null;
+}
+
+/** What "Prebaci u troškove" will save, read from the invoice itself. */
+export interface SefPurchaseInvoiceExpenseDraftDto {
+  invoiceId: string;
+  invoiceNumber: string;
+  /** The supplier as it will be saved: an existing one matched by PIB, or a new one. */
+  supplierName: string;
+  supplierExists: boolean;
+  issuedAt: string;
+  supplyDate: string;
+  description: string;
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+}

@@ -1,16 +1,24 @@
 import type {
   ApiResponse,
+  CompanyExpenseDto,
   SefConnectionTestDto,
   SefInvoiceCommentRequest,
   SefInvoiceDto,
   SefInvoicePreviewDto,
   SefInvoiceSendInput,
+  SefPurchaseInvoiceAnswerInput,
+  SefPurchaseInvoiceDto,
+  SefPurchaseInvoiceExpenseDraftDto,
+  SefPurchaseInvoiceExpenseInput,
+  SefPurchaseInvoiceListQuery,
+  SefPurchaseInvoiceStatus,
   SefSettingsDto,
   SefSettingsWriteRequest,
   TripSefStateDto,
 } from '@rental-admin/shared';
 
 import { apiClient, unwrap } from '@/lib/api-client';
+import { fileNameFromDisposition, readBlobError } from '@/lib/download';
 
 export const fetchSefSettings = async (signal?: AbortSignal): Promise<SefSettingsDto> => {
   const response = await apiClient.get<ApiResponse<SefSettingsDto>>('/sef/settings', { signal });
@@ -96,6 +104,78 @@ export const stornoSefInvoice = async (
   const response = await apiClient.post<ApiResponse<SefInvoiceDto>>(
     `/sef/invoices/${id}/storno`,
     body,
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchSefPurchaseInvoices = async (
+  params: SefPurchaseInvoiceListQuery,
+  signal?: AbortSignal,
+): Promise<SefPurchaseInvoiceDto[]> => {
+  const response = await apiClient.get<ApiResponse<SefPurchaseInvoiceDto[]>>(
+    '/sef/purchase-invoices',
+    // SEF answers slowly for a long period; give it longer than the default.
+    { params, signal, timeout: 60_000 },
+  );
+
+  return unwrap(response.data);
+};
+
+/** The PDF SEF made of an incoming invoice. */
+export const downloadSefPurchaseInvoicePdf = async (
+  invoiceId: string,
+): Promise<{ blob: Blob; fileName: string }> => {
+  try {
+    const response = await apiClient.get<Blob>(`/sef/purchase-invoices/${invoiceId}/pdf`, {
+      responseType: 'blob',
+      timeout: 60_000,
+    });
+
+    return {
+      blob: response.data,
+      fileName: fileNameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        `SEF-${invoiceId}.pdf`,
+      ),
+    };
+  } catch (error) {
+    throw await readBlobError(error);
+  }
+};
+
+export const answerSefPurchaseInvoice = async (
+  invoiceId: string,
+  body: SefPurchaseInvoiceAnswerInput,
+): Promise<{ status: SefPurchaseInvoiceStatus }> => {
+  const response = await apiClient.post<ApiResponse<{ status: SefPurchaseInvoiceStatus }>>(
+    `/sef/purchase-invoices/${invoiceId}/answer`,
+    body,
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchSefPurchaseExpenseDraft = async (
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<SefPurchaseInvoiceExpenseDraftDto> => {
+  const response = await apiClient.get<ApiResponse<SefPurchaseInvoiceExpenseDraftDto>>(
+    `/sef/purchase-invoices/${invoiceId}/expense-draft`,
+    { signal, timeout: 60_000 },
+  );
+
+  return unwrap(response.data);
+};
+
+export const createExpenseFromSefPurchaseInvoice = async (
+  invoiceId: string,
+  body: SefPurchaseInvoiceExpenseInput,
+): Promise<CompanyExpenseDto> => {
+  const response = await apiClient.post<ApiResponse<CompanyExpenseDto>>(
+    `/sef/purchase-invoices/${invoiceId}/expense`,
+    body,
+    { timeout: 60_000 },
   );
 
   return unwrap(response.data);

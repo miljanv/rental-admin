@@ -2,6 +2,10 @@ import type {
   SefInvoiceCommentRequest,
   SefInvoiceIdParams,
   SefInvoiceSendRequest,
+  SefPurchaseInvoiceAnswerRequest,
+  SefPurchaseInvoiceExpenseRequest,
+  SefPurchaseInvoiceIdParams,
+  SefPurchaseInvoiceListQuery,
   SefSettingsWriteRequest,
   TripIdParams,
 } from '@rental-admin/shared';
@@ -9,8 +13,10 @@ import type { Request, Response } from 'express';
 
 import { validated } from '../middleware/validate-request';
 import * as sefInvoiceService from '../services/sef-invoice.service';
+import * as sefPurchaseInvoiceService from '../services/sef-purchase-invoice.service';
 import * as sefService from '../services/sef.service';
 import { sendSuccess } from '../utils/api-response';
+import { buildContentDisposition } from '../utils/storage-key';
 
 export const getSefSettings = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await sefService.getSefSettings());
@@ -67,4 +73,51 @@ export const stornoSefInvoice = async (req: Request, res: Response): Promise<voi
   const { comment } = validated<SefInvoiceCommentRequest>(req, 'body');
 
   sendSuccess(res, await sefInvoiceService.stornoSefInvoice(id, comment));
+};
+
+export const listSefPurchaseInvoices = async (req: Request, res: Response): Promise<void> => {
+  const query = validated<SefPurchaseInvoiceListQuery>(req, 'query');
+
+  sendSuccess(res, await sefPurchaseInvoiceService.listSefPurchaseInvoices(query));
+};
+
+export const getSefPurchaseInvoicePdf = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<SefPurchaseInvoiceIdParams>(req, 'params');
+  const file = await sefPurchaseInvoiceService.getSefPurchaseInvoicePdf(id);
+
+  res.status(200);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', buildContentDisposition(file.fileName));
+  res.setHeader('Content-Length', String(file.content.length));
+  res.end(file.content);
+};
+
+export const answerSefPurchaseInvoice = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<SefPurchaseInvoiceIdParams>(req, 'params');
+  const answer = validated<SefPurchaseInvoiceAnswerRequest>(req, 'body');
+
+  sendSuccess(res, await sefPurchaseInvoiceService.answerSefPurchaseInvoice(id, answer));
+};
+
+export const getSefPurchaseInvoiceExpenseDraft = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = validated<SefPurchaseInvoiceIdParams>(req, 'params');
+
+  sendSuccess(res, await sefPurchaseInvoiceService.getSefPurchaseInvoiceExpenseDraft(id));
+};
+
+export const createExpenseFromSefPurchaseInvoice = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { id } = validated<SefPurchaseInvoiceIdParams>(req, 'params');
+  const body = validated<SefPurchaseInvoiceExpenseRequest>(req, 'body');
+
+  sendSuccess(
+    res,
+    await sefPurchaseInvoiceService.createExpenseFromSefPurchaseInvoice(id, body),
+    201,
+  );
 };
