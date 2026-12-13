@@ -5,6 +5,7 @@ import {
   calculateSefInvoice,
   escapeXml,
   SEF_CUSTOMIZATION_ID,
+  sefPaymentReference,
   type SefUblInvoiceInput,
 } from './sef-ubl';
 
@@ -144,6 +145,7 @@ describe('buildSefUbl', () => {
       '17321480',
     ]);
     expect(tag(xml, 'cbc:PaymentMeansCode')).toEqual(['30']);
+    expect(tag(xml, 'cbc:PaymentID')).toEqual(['2026-0007']);
     expect(xml).toContain('<cbc:TaxAmount currencyID="RSD">1000.00</cbc:TaxAmount>');
     expect(xml).toContain('<cbc:PayableAmount currencyID="RSD">11000.00</cbc:PayableAmount>');
     expect(xml).toContain('<cbc:InvoicedQuantity unitCode="H87">1</cbc:InvoicedQuantity>');
@@ -221,6 +223,27 @@ describe('buildSefUbl', () => {
     expect(tag(xml, 'cbc:ID')).toEqual(
       expect.arrayContaining(['NAR-77/2026', '404-12/2026', 'JBKJS:01244']),
     );
+  });
+});
+
+describe('sefPaymentReference', () => {
+  it('keeps only digits and hyphens of the invoice number', () => {
+    expect(sefPaymentReference('RC-2026-0007')).toBe('2026-0007');
+    expect(sefPaymentReference('RC-2026-0007-2')).toBe('2026-0007-2');
+    expect(sefPaymentReference('RC 2026/0007')).toBe('2026-0007');
+  });
+
+  it('keeps the RC number of the first send on a resend after a cancel', () => {
+    const { xml } = buildSefUbl(
+      invoice({ invoiceNumber: 'RC-2026-0007-2', paymentReferenceNumber: 'RC-2026-0007' }),
+    );
+    expect(tag(xml, 'cbc:ID')[0]).toBe('RC-2026-0007-2');
+    expect(tag(xml, 'cbc:PaymentID')).toEqual(['2026-0007']);
+  });
+
+  it('leaves the reference out when nothing usable is left', () => {
+    expect(sefPaymentReference('RACUN')).toBeNull();
+    expect(sefPaymentReference('1234567890-1234567890-12')).toBeNull();
   });
 });
 

@@ -196,6 +196,7 @@ describe('sendTripSefInvoice', () => {
     expect(upload[1].xml).toContain(`<cbc:IssueDate>${belgradeToday()}</cbc:IssueDate>`);
     expect(upload[1].sendToCir).toBe(false);
     expect(upload[1].xml).not.toContain('JBKJS');
+    expect(upload[1].xml).toContain('<cbc:PaymentID>2026-0007</cbc:PaymentID>');
     expect(result.status).toBe('SENDING');
     expect(result.sefSalesInvoiceId).toBe('5896433');
     expect(recordAuditEvent).toHaveBeenCalledWith(
@@ -295,6 +296,10 @@ describe('sendTripSefInvoice', () => {
 
     expect(mocks.prisma.sefInvoice.create.mock.calls[0]![0].data.invoiceNumber).toBe(
       'RC-2026-0007-2',
+    );
+    // The buyer still pays against the trip's RC number.
+    expect(mocks.client.uploadSalesInvoiceUbl.mock.calls[0]![1].xml).toContain(
+      '<cbc:PaymentID>2026-0007</cbc:PaymentID>',
     );
   });
 });

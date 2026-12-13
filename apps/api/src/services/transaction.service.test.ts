@@ -39,6 +39,7 @@ vi.mock('../config/prisma', () => {
       fuelLog: model(),
       vehicleMaintenance: model(),
       trip: model(),
+      tripBillingDocument: model(),
       vatReturn: model(),
     },
   };
@@ -173,6 +174,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(prisma.openingBalance.findMany).mockResolvedValue([]);
   vi.mocked(prisma.vatReturn.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.tripBillingDocument.findMany).mockResolvedValue([]);
   rows = [];
   allocations = [];
   vi.mocked(prisma.$transaction).mockImplementation((callback) => {

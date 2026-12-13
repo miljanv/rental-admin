@@ -70,6 +70,53 @@ describe('statement allocation policy', () => {
     expect(looseReferenceMatch('1358-2026', '26-RN002000358')).toBe(false);
     expect(looseReferenceMatch('RN', '26-RN002000358')).toBe(false);
   });
+  it('matches the poziv na broj sent to SEF back to its invoice', () => {
+    expect(looseReferenceMatch('RC-2026-0007', '2026-0007')).toBe(true);
+    expect(looseReferenceMatch('RC-2026-0070', '2026-0007')).toBe(false);
+    expect(looseReferenceMatch('RC-2026-0007', '2025-0007')).toBe(false);
+  });
+
+  it('settles a trip invoice by the poziv na broj built from its RC number', () => {
+    const plan = planStatementAllocations(
+      40,
+      [
+        { ...invoice('old', 90, '2026-10-01', 'NALOG-1'), invoiceNumber: 'RC-2026-0006' },
+        { ...invoice('chosen', 40, '2026-10-02', 'NALOG-2'), invoiceNumber: 'RC-2026-0007' },
+      ],
+      '2026-0007',
+    );
+    expect(plan).toEqual([expect.objectContaining({ targetId: 'chosen', amount: 40 })]);
+  });
+
+  it('never confuses an old RN number with an RC invoice of the same number', () => {
+    const old337 = invoice('old337', 500, '2026-09-01', '337-2026');
+    const rc337 = { ...invoice('rc337', 500, '2026-09-02'), invoiceNumber: 'RC-2026-0337' };
+    const paid = (reference: string, targets: StatementAllocationTarget[]) =>
+      planStatementAllocations(100, targets, reference).map((plan) => plan.targetId);
+
+    // References as the buyers paid on statement 179.
+    expect(paid('26-RN002000337', [old337, rc337])).toEqual(['old337']);
+    expect(paid('26-RN002000337', [rc337])).toEqual([]);
+    expect(paid('2026-0337', [old337, rc337])).toEqual(['rc337']);
+    expect(paid('RC-2026-0337', [old337, rc337])).toEqual(['rc337']);
+  });
+
+  it('keeps the RN numbers the office types on trips working next to RC invoices', () => {
+    const series377 = invoice('series377', 500, '2026-10-01', '26-RN002000377');
+    const trip356 = invoice('trip356', 500, '2026-10-01', '356-2026');
+    const rc7 = { ...invoice('rc7', 500, '2026-10-02'), invoiceNumber: 'RC-2026-0007' };
+    const old7 = invoice('old7', 500, '2026-01-05', '7-2026');
+    const paid = (reference: string, targets: StatementAllocationTarget[]) =>
+      planStatementAllocations(100, targets, reference).map((plan) => plan.targetId);
+
+    expect(paid('26-RN002000377', [series377, trip356, rc7])).toEqual(['series377']);
+    expect(paid('26-RN002000356', [series377, trip356, rc7])).toEqual(['trip356']);
+    expect(paid('356-2026', [series377, trip356, rc7])).toEqual(['trip356']);
+    expect(paid('2026-0007', [series377, trip356, rc7, old7])).toEqual(['rc7']);
+    // RC-2026-0007 already paid: our reference never falls back to the old "7-2026".
+    expect(paid('2026-0007', [series377, trip356, old7])).toEqual([]);
+  });
+
   it('settles the invoice whose number the bank padded in the reference', () => {
     const plan = planStatementAllocations(
       773_630,

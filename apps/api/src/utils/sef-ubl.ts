@@ -54,6 +54,11 @@ export interface SefUblInvoiceInput {
   /** Buyer's order (narudžbenica) and contract numbers; a public institution needs one. */
   orderNumber?: string | null;
   contractNumber?: string | null;
+  /**
+   * The invoice number the "poziv na broj" is made from. A resend after a cancel carries a
+   * suffix ("RC-2026-0007-2"); the buyer should still pay against RC-2026-0007.
+   */
+  paymentReferenceNumber?: string;
 }
 
 interface TaxSubtotal {
@@ -69,6 +74,22 @@ export interface SefInvoiceCalculation {
   subtotals: TaxSubtotal[];
   totals: SefInvoiceTotalsDto;
 }
+
+/** Longest "poziv na broj" a domestic payment order takes. */
+const PAYMENT_REFERENCE_MAX = 22;
+
+/**
+ * The invoice's "poziv na broj", without a model: only digits and hyphens are allowed there, so
+ * "RC-2026-0009" becomes "2026-0009". Statement import matches it back to the invoice.
+ */
+export const sefPaymentReference = (invoiceNumber: string): string | null => {
+  const reference = invoiceNumber
+    .replace(/[^\d-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return /\d/.test(reference) && reference.length <= PAYMENT_REFERENCE_MAX ? reference : null;
+};
 
 export const roundMoney = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100) / 100;
@@ -181,6 +202,7 @@ export const buildSefUbl = (
 ): { xml: string; calculation: SefInvoiceCalculation } => {
   const calculation = calculateSefInvoice(input.lines);
   const { totals } = calculation;
+  const paymentReference = sefPaymentReference(input.paymentReferenceNumber ?? input.invoiceNumber);
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -208,6 +230,7 @@ export const buildSefUbl = (
       ? [
           '<cac:PaymentMeans>',
           el('cbc:PaymentMeansCode', SEF_PAYMENT_MEANS_CREDIT_TRANSFER),
+          paymentReference ? el('cbc:PaymentID', paymentReference) : '',
           `<cac:PayeeFinancialAccount>${el('cbc:ID', input.bankAccount)}</cac:PayeeFinancialAccount>`,
           '</cac:PaymentMeans>',
         ].join('')

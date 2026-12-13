@@ -724,10 +724,13 @@ const sendTargetSefInvoice = async (
     throw badRequest('Vožnja nije fakturisana preko računa. Prvo je fakturišite.');
   }
 
-  const invoiceNumber =
-    retryable?.invoiceNumber ??
-    nextInvoiceNumber(await ensureRacunNumber(firstTrip.id, firstTrip.invoicedAt), closedAttempts);
-  const { xml, calculation } = buildSefUbl({ ...probe.draft.ubl, invoiceNumber });
+  const racunNumber = await ensureRacunNumber(firstTrip.id, firstTrip.invoicedAt);
+  const invoiceNumber = retryable?.invoiceNumber ?? nextInvoiceNumber(racunNumber, closedAttempts);
+  const { xml, calculation } = buildSefUbl({
+    ...probe.draft.ubl,
+    invoiceNumber,
+    paymentReferenceNumber: racunNumber,
+  });
   // An unanswered send keeps its requestId; a refused one never reached SEF, so it gets a new one.
   const requestId =
     retryable?.status === 'PENDING' && retryable.environment === configuration.environment

@@ -1159,6 +1159,14 @@ export const loadStatementAllocationTargets = async (
       tx,
     );
     const seriesAllocated = await allocatedByTarget('TRIP_SERIES_INVOICE', [...groups.keys()], tx);
+    const invoiceNumbers = new Map(
+      (
+        await tx.tripBillingDocument.findMany({
+          where: { tripId: { in: trips.map((trip) => trip.id) }, type: 'RACUN', voidedAt: null },
+          select: { tripId: true, documentNumber: true },
+        })
+      ).map((document) => [document.tripId, document.documentNumber]),
+    );
     for (const [targetId, group] of groups) {
       const first = group[0]!;
       if (group.some((trip) => trip.paidAt !== null)) continue;
@@ -1172,6 +1180,12 @@ export const loadStatementAllocationTargets = async (
         targetType: first.invoiceGroupId ? 'TRIP_SERIES_INVOICE' : 'TRIP_INVOICE',
         targetId,
         reference: first.referenceNumber,
+        // A series month goes to SEF under its earliest trip's RC number.
+        invoiceNumber:
+          [...group]
+            .sort((left, right) => left.departureDate.getTime() - right.departureDate.getTime())
+            .map((trip) => invoiceNumbers.get(trip.id))
+            .find(Boolean) ?? null,
         issuedAt: first.invoicedAt!,
         remainingAmount: roundMoney(
           group.reduce((sum, trip) => sum + (trip.invoiceGrossAmount ?? trip.price ?? 0), 0) -
