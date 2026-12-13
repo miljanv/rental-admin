@@ -45,7 +45,8 @@ export function FuelLogsTab({ vehicleId }: FuelLogsTabProps) {
           <div>
             <CardTitle>Analiza potrošnje</CardTitle>
             <CardDescription>
-              Unos sipanja je na kartici Gorivo. Ovde je pregled samo za ovo vozilo.
+              Dizel i AdBlue računaju se odvojeno, od drugog unosa iste vrste sa većom kilometražom.
+              Unos sipanja je na kartici Gorivo.
             </CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">

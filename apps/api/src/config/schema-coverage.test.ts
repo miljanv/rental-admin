@@ -129,11 +129,13 @@ describe('services keep to scalar foreign keys', () => {
     const relative = rawSql.map((file) => file.slice(join(__dirname, '..').length + 1)).sort();
 
     // transaction.service filters by organizationId manually; health only runs SELECT 1;
-    // organization-limit.service locks one organizations row by its id.
+    // organization-limit.service locks one organizations row by its id;
+    // trip-billing-document.service bumps the firm's own number counter by organizationId.
     expect(relative).toEqual([
       'controllers/health.controller.ts',
       'services/organization-limit.service.ts',
       'services/transaction.service.ts',
+      'services/trip-billing-document.service.ts',
     ]);
   });
 });

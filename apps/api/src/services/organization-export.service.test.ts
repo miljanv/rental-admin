@@ -139,8 +139,8 @@ const seedTwoOrganizations = (): void => {
     },
   ];
   tables.tripBillingDocument = [
-    { id: 'doc-a', tripId: 'trip-a', trip: { organizationId: 'org-a' } },
-    { id: 'doc-b', tripId: 'trip-b', trip: { organizationId: 'org-b' } },
+    { id: 'doc-a', tripId: 'trip-a', organizationId: 'org-a' },
+    { id: 'doc-b', tripId: 'trip-b', organizationId: 'org-b' },
   ];
   tables.fileObject = [
     {

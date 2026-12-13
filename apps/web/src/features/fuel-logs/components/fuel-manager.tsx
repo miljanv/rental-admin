@@ -147,8 +147,8 @@ export function FuelManager() {
           <CardHeader>
             <CardTitle>Sva sipanja</CardTitle>
             <CardDescription>
-              Filteri važe za sva vozila. Potrošnja se računa po vozilu, u odnosu na prethodno
-              stanje km.
+              Filteri važe za sva vozila. Potrošnja se računa od drugog unosa istog tipa goriva,
+              prema prethodnoj manjoj kilometraži tog vozila.
             </CardDescription>
           </CardHeader>
           <CardContent className="px-0">

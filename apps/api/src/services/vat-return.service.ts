@@ -181,7 +181,13 @@ export const updateVatReturn = async (
   await assertMonthIsFree(input, id);
 
   const record = await prisma.vatReturn.update({ where: { id }, data: toWriteData(input) });
-  logger.info('VAT return updated', { vatReturnId: id });
+  logger.info('VAT return updated', {
+    vatReturnId: id,
+    // A filing date locks the month's invoices and bills; clearing it reopens them.
+    ...(Boolean(existing.filedAt) !== Boolean(record.filedAt)
+      ? { periodLocked: Boolean(record.filedAt) }
+      : {}),
+  });
 
   return toVatReturnDto(record, settled);
 };

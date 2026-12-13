@@ -1,10 +1,14 @@
-import type { AttachedFileDto, TripBillingDocumentDto, TripBillingDocumentType } from '@rental-admin/shared';
+import type {
+  AttachedFileDto,
+  TripBillingDocumentDto,
+  TripBillingDocumentType,
+} from '@rental-admin/shared';
 
 import type { FileObjectRecord } from './file-mapper';
 
 export interface TripBillingDocumentRecord {
   id: string;
-  tripId: string;
+  tripId: string | null;
   type: TripBillingDocumentType;
   documentNumber: string;
   issuedAt: Date;
@@ -29,9 +33,12 @@ const toFileDto = (file: FileObjectRecord | null): AttachedFileDto | null => {
   };
 };
 
-export const toTripBillingDocumentDto = (record: TripBillingDocumentRecord): TripBillingDocumentDto => ({
+export const toTripBillingDocumentDto = (
+  record: TripBillingDocumentRecord,
+): TripBillingDocumentDto => ({
   id: record.id,
-  tripId: record.tripId,
+  // Voided documents (trip deleted) are never listed, so a mapped one always has its trip.
+  tripId: record.tripId ?? '',
   type: record.type,
   documentNumber: record.documentNumber,
   issuedAt: toIsoDate(record.issuedAt),

@@ -19,6 +19,7 @@ import { recordAuditEvent } from './audit.service';
 import { findSupplierIdByName, listSupplierNames, mergeSupplierNames } from './supplier.service';
 import { deleteOperationalPosting } from './finance-posting.service';
 import { repostInvoiceCoveredSource } from './finance-reconciliation.service';
+import { assertVatPeriodsOpen, expenseVatEffect } from './vat-period-lock.service';
 
 const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`);
 
@@ -189,6 +190,7 @@ export const createCompanyExpense = async (
   } | null = null,
 ): Promise<CompanyExpenseDto> => {
   await assertNotDuplicateInvoice(input);
+  await assertVatPeriodsOpen([{ before: null, after: expenseVatEffect(input) }]);
   await assertVehicleExists(input.vehicleId);
 
   const record = await prisma.companyExpense.create({
@@ -239,6 +241,9 @@ export const updateCompanyExpense = async (
   ) {
     await assertNotDuplicateInvoice(input, expenseId);
   }
+  await assertVatPeriodsOpen([
+    { before: expenseVatEffect(existing), after: expenseVatEffect(input) },
+  ]);
   await assertVehicleExists(input.vehicleId);
 
   const record = await prisma.companyExpense.update({
@@ -264,6 +269,7 @@ export const deleteCompanyExpense = async (
     throw notFound('Trošak nije pronađen.');
   }
   await assertDocumentHasNoAllocations([{ targetType: 'COMPANY_EXPENSE', targetId: expenseId }]);
+  await assertVatPeriodsOpen([{ before: expenseVatEffect(existing), after: null }]);
 
   await deleteOperationalPosting('COMPANY_EXPENSE', expenseId, { includeSettled: true });
   await prisma.companyExpense.delete({ where: { id: expenseId } });

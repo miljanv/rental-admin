@@ -48,6 +48,8 @@ export const OWNED_MODELS = [
   'DriverFuelEntry',
   'TransportPermit',
   'SefInvoice',
+  'TripBillingDocument',
+  'DocumentNumberSequence',
 ] as const;
 
 /** Relation names from a child model up to the owned model that decides its tenant. */
@@ -70,7 +72,6 @@ export const CHILD_SCOPE_PATHS: Readonly<Record<string, readonly string[]>> = {
   TripVehicle: ['trip'],
   TripDriver: ['trip'],
   TripExpense: ['trip'],
-  TripBillingDocument: ['trip'],
   DriverTripReportVehicle: ['report'],
   DriverTripReportExpense: ['report'],
 };

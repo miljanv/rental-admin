@@ -2,6 +2,7 @@ import {
   closestEarlierOdometer,
   computeFuelLogDerivedFields,
   mergeFuelSuppliers,
+  recomputeFuelConsumptionSequence,
   summarizeFuelLogs,
 } from '@rental-admin/shared';
 import type {
@@ -11,12 +12,13 @@ import type {
   FuelLogBulkWriteRequest,
   FuelLogCreateRequest,
   FuelLogDto,
+  FuelLogFuelType,
   FuelLogSuppliersDto,
   FuelLogWriteRequest,
   ListFuelLogsQuery,
 } from '@rental-admin/shared';
 
-import { prisma } from '../config/prisma';
+import { prisma, type TransactionClient } from '../config/prisma';
 import { financeWrite } from '../utils/finance-write';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { badRequest, notFound } from '../utils/app-error';
@@ -76,15 +78,17 @@ const assertDriverExists = async (driverId: string | null): Promise<void> => {
   }
 };
 
-/** Closest earlier odometer reading for this vehicle, across any fuel type. */
+/** Closest earlier odometer reading for this vehicle and fuel type. */
 const findPreviousOdometerKm = async (
   vehicleId: string,
+  fuelType: FuelLogFuelType,
   odometerKm: number,
   excludeId?: string,
 ): Promise<number | null> => {
   const previous = await prisma.fuelLog.findFirst({
     where: {
       vehicleId,
+      fuelType,
       odometerKm: { lt: odometerKm },
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
@@ -93,6 +97,48 @@ const findPreviousOdometerKm = async (
   });
 
   return previous?.odometerKm ?? null;
+};
+
+/**
+ * Derived consumption is stored for dashboard/report queries. Refreshing the
+ * complete fuel-type sequence also repairs a later row when an older fill-up
+ * is entered, edited or deleted afterwards.
+ */
+const refreshFuelConsumptionSequence = async (
+  tx: TransactionClient,
+  vehicleId: string,
+  fuelType: FuelLogFuelType,
+): Promise<void> => {
+  const rows = await tx.fuelLog.findMany({
+    where: { vehicleId, fuelType },
+    orderBy: [{ odometerKm: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      odometerKm: true,
+      litersFilled: true,
+      kmDriven: true,
+      consumptionPer100Km: true,
+    },
+  });
+  const calculated = recomputeFuelConsumptionSequence(rows);
+
+  await Promise.all(
+    calculated
+      .filter(
+        (row) =>
+          row.kmDriven !== row.calculatedKmDriven ||
+          row.consumptionPer100Km !== row.calculatedConsumptionPer100Km,
+      )
+      .map((row) =>
+        tx.fuelLog.update({
+          where: { id: row.id },
+          data: {
+            kmDriven: row.calculatedKmDriven,
+            consumptionPer100Km: row.calculatedConsumptionPer100Km,
+          },
+        }),
+      ),
+  );
 };
 
 /** Keeps the vehicle's headline mileage in sync with the highest known reading. */
@@ -158,7 +204,11 @@ export const createFuelLog = async (
   await assertVehiclesEnabled([input.vehicleId]);
   await assertDriverExists(input.driverId);
 
-  const previousFromDb = await findPreviousOdometerKm(input.vehicleId, input.odometerKm);
+  const previousFromDb = await findPreviousOdometerKm(
+    input.vehicleId,
+    input.fuelType,
+    input.odometerKm,
+  );
   const previousOdometerKm =
     previousOdometerOverride !== undefined
       ? closestEarlierOdometer(input.odometerKm, [previousFromDb, previousOdometerOverride])
@@ -212,6 +262,7 @@ export const createFuelLog = async (
       },
       tx,
     );
+    await refreshFuelConsumptionSequence(tx, input.vehicleId, input.fuelType);
     return created;
   });
 
@@ -240,7 +291,7 @@ export const createFuelLogsBulk = async (input: FuelLogBulkWriteRequest): Promis
   await assertVehiclesEnabled(vehicleIds);
 
   const created: FuelLogDto[] = [];
-  const lastOdometerByVehicle = new Map<string, number>();
+  const lastOdometerByVehicleAndFuelType = new Map<string, number>();
   const sortedRows = [...input.rows].sort((left, right) => {
     if (left.vehicleId !== right.vehicleId) {
       return left.vehicleId.localeCompare(right.vehicleId);
@@ -250,6 +301,8 @@ export const createFuelLogsBulk = async (input: FuelLogBulkWriteRequest): Promis
   });
 
   for (const row of sortedRows) {
+    const fuelType = row.fuelType ?? input.fuelType;
+    const sequenceKey = `${row.vehicleId}:${fuelType}`;
     const dto = await createFuelLog(
       {
         vehicleId: row.vehicleId,
@@ -257,17 +310,17 @@ export const createFuelLogsBulk = async (input: FuelLogBulkWriteRequest): Promis
         location: input.location,
         supplier: input.supplier,
         driverId: row.driverId,
-        fuelType: row.fuelType ?? input.fuelType,
+        fuelType,
         litersFilled: row.litersFilled,
         odometerKm: row.odometerKm,
         cost: row.cost,
         paymentMethod: row.paymentMethod,
         note: row.note,
       },
-      lastOdometerByVehicle.get(row.vehicleId) ?? null,
+      lastOdometerByVehicleAndFuelType.get(sequenceKey) ?? null,
     );
 
-    lastOdometerByVehicle.set(row.vehicleId, row.odometerKm);
+    lastOdometerByVehicleAndFuelType.set(sequenceKey, row.odometerKm);
     created.push(dto);
   }
 
@@ -290,6 +343,7 @@ export const updateFuelLog = async (
 
   const previousOdometerKm = await findPreviousOdometerKm(
     input.vehicleId,
+    input.fuelType,
     input.odometerKm,
     fuelLogId,
   );
@@ -343,6 +397,19 @@ export const updateFuelLog = async (
       },
       tx,
     );
+    const affectedSequences = new Map<string, { vehicleId: string; fuelType: FuelLogFuelType }>([
+      [
+        `${existing.vehicleId}:${existing.fuelType}`,
+        { vehicleId: existing.vehicleId, fuelType: existing.fuelType },
+      ],
+      [
+        `${input.vehicleId}:${input.fuelType}`,
+        { vehicleId: input.vehicleId, fuelType: input.fuelType },
+      ],
+    ]);
+    for (const sequence of affectedSequences.values()) {
+      await refreshFuelConsumptionSequence(tx, sequence.vehicleId, sequence.fuelType);
+    }
     return updated;
   });
 
@@ -364,6 +431,7 @@ export const deleteFuelLog = async (fuelLogId: string): Promise<DeleteFuelLogRes
     await deleteOperationalPosting('FUEL_LOG', fuelLogId, undefined, tx);
     await unlinkSupplierInvoiceSource(tx, 'FUEL_LOG', fuelLogId);
     await tx.fuelLog.delete({ where: { id: fuelLogId } });
+    await refreshFuelConsumptionSequence(tx, existing.vehicleId, existing.fuelType);
   });
   logger.info('Fuel log deleted', { vehicleId: existing.vehicleId, fuelLogId });
 

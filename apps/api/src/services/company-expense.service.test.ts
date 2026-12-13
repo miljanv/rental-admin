@@ -2,8 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { prismaMock, findSupplierIdByName } = vi.hoisted(() => ({
   prismaMock: {
-    companyExpense: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    companyExpense: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
     vehicle: { findUnique: vi.fn(), findFirst: vi.fn() },
+    vatReturn: { findFirst: vi.fn() },
   },
   findSupplierIdByName: vi.fn(),
 }));
@@ -21,7 +28,11 @@ vi.mock('./supplier.service', () => ({
 vi.mock('./finance-posting.service', () => ({ deleteOperationalPosting: vi.fn() }));
 vi.mock('./finance-reconciliation.service', () => ({ repostInvoiceCoveredSource: vi.fn() }));
 
-import { createCompanyExpense, updateCompanyExpense } from './company-expense.service';
+import {
+  createCompanyExpense,
+  deleteCompanyExpense,
+  updateCompanyExpense,
+} from './company-expense.service';
 
 const input = {
   issuedAt: '2026-10-05',
@@ -67,6 +78,7 @@ beforeEach(() => {
   prismaMock.companyExpense.findFirst.mockResolvedValue(null);
   prismaMock.companyExpense.create.mockResolvedValue(record);
   prismaMock.companyExpense.update.mockResolvedValue(record);
+  prismaMock.vatReturn.findFirst.mockResolvedValue(null);
 });
 
 describe('duplicate supplier invoice', () => {
@@ -127,5 +139,59 @@ describe('duplicate supplier invoice', () => {
         }),
       }),
     );
+  });
+});
+
+describe('filed VAT period', () => {
+  const filedOctober = {
+    year: 2026,
+    month: 10,
+    filedAt: new Date('2026-11-15T00:00:00.000Z'),
+  };
+
+  beforeEach(() => {
+    prismaMock.companyExpense.findUnique.mockResolvedValue(record);
+    prismaMock.vatReturn.findFirst.mockImplementation(
+      async ({ where }: { where: { OR: { year: number; month: number }[] } }) =>
+        where.OR.some((period) => period.year === 2026 && period.month === 10)
+          ? filedOctober
+          : null,
+    );
+  });
+
+  it('refuses a new bill in a month whose VAT return was filed', async () => {
+    await expect(createCompanyExpense(input)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('PDV prijava za 10/2026 je podneta 15.11.2026.'),
+    });
+    expect(prismaMock.companyExpense.create).not.toHaveBeenCalled();
+  });
+
+  it('lets a filed month keep bills paid in cash, which are not in the VAT report', async () => {
+    await createCompanyExpense({ ...input, paymentMethod: 'CASH' });
+
+    expect(prismaMock.companyExpense.create).toHaveBeenCalled();
+  });
+
+  it('allows an edit that leaves the VAT alone', async () => {
+    await updateCompanyExpense('exp-1', { ...input, description: 'Filter vazduha' });
+
+    expect(prismaMock.vatReturn.findFirst).not.toHaveBeenCalled();
+    expect(prismaMock.companyExpense.update).toHaveBeenCalled();
+  });
+
+  it('refuses a changed VAT amount or a move out of the filed month', async () => {
+    await expect(
+      updateCompanyExpense('exp-1', { ...input, vatAmount: 210, amountWithVat: 1_210 }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    await expect(
+      updateCompanyExpense('exp-1', { ...input, supplyDate: '2026-11-02' }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prismaMock.companyExpense.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses deleting a bill of the filed month', async () => {
+    await expect(deleteCompanyExpense('exp-1')).rejects.toMatchObject({ statusCode: 409 });
+    expect(prismaMock.companyExpense.delete).not.toHaveBeenCalled();
   });
 });

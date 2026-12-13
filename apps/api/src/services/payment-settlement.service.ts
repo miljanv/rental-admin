@@ -27,6 +27,7 @@ import {
   toPaymentAllocationDto,
   transactionInclude,
 } from './transaction.service';
+import { assertVatPeriodsOpen, tripVatEffect } from './vat-period-lock.service';
 
 type PaymentAllocationRecord = Awaited<
   ReturnType<TransactionClient['paymentAllocation']['findFirstOrThrow']>
@@ -250,14 +251,24 @@ export const roundPaymentToInvoice = async (id: string): Promise<TransactionDto>
     });
     const split = splitRounding(rounding.amount, trip);
     const gross = round((trip.invoiceGrossAmount ?? trip.price ?? 0) + rounding.amount);
+    const vatAfter =
+      trip.invoiceVatAmount === null ? null : round(trip.invoiceVatAmount + split.vat);
+    await assertVatPeriodsOpen(
+      [
+        {
+          before: tripVatEffect(trip),
+          after: tripVatEffect({ ...trip, invoiceVatAmount: vatAfter }),
+        },
+      ],
+      tx,
+    );
     await tx.trip.update({
       where: { id: trip.id },
       data: {
         invoiceGrossAmount: gross,
         price: gross,
         invoiceNetAmount: round((trip.invoiceNetAmount ?? 0) + split.net),
-        invoiceVatAmount:
-          trip.invoiceVatAmount === null ? null : round(trip.invoiceVatAmount + split.vat),
+        invoiceVatAmount: vatAfter,
       },
     });
     await tx.paymentAllocation.update({

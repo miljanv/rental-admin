@@ -4,6 +4,7 @@ import {
   closestEarlierOdometer,
   computeFuelLogDerivedFields,
   mergeFuelSuppliers,
+  recomputeFuelConsumptionSequence,
   summarizeFuelLogs,
   type FuelLogDto,
 } from './fuel-log';
@@ -47,6 +48,47 @@ describe('closestEarlierOdometer', () => {
   it('picks the highest reading still below the current one', () => {
     expect(closestEarlierOdometer(120_000, [100_000, 110_000, 130_000, null])).toBe(110_000);
     expect(closestEarlierOdometer(90_000, [100_000, null])).toBeNull();
+  });
+});
+
+describe('recomputeFuelConsumptionSequence', () => {
+  const reading = (id: string, odometerKm: number, litersFilled: number) => ({
+    id,
+    odometerKm,
+    litersFilled,
+    kmDriven: null,
+    consumptionPer100Km: null,
+  });
+
+  it('repairs a sequence even when a newer reading was inserted first', () => {
+    expect(
+      recomputeFuelConsumptionSequence([
+        reading('newer', 100_500, 40),
+        reading('older', 100_000, 35),
+      ]),
+    ).toEqual([
+      expect.objectContaining({
+        id: 'older',
+        calculatedKmDriven: null,
+        calculatedConsumptionPer100Km: null,
+      }),
+      expect.objectContaining({
+        id: 'newer',
+        calculatedKmDriven: 500,
+        calculatedConsumptionPer100Km: 8,
+      }),
+    ]);
+  });
+
+  it('uses the closest strictly lower reading for duplicate odometers', () => {
+    const result = recomputeFuelConsumptionSequence([
+      reading('first', 100_000, 30),
+      reading('same-a', 100_500, 40),
+      reading('same-b', 100_500, 50),
+    ]);
+
+    expect(result[1]).toMatchObject({ calculatedKmDriven: 500, calculatedConsumptionPer100Km: 8 });
+    expect(result[2]).toMatchObject({ calculatedKmDriven: 500, calculatedConsumptionPer100Km: 10 });
   });
 });
 

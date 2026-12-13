@@ -206,6 +206,10 @@ export function VatReturnSheet({ month, onOpenChange }: VatReturnSheetProps) {
                 />
               )}
             />
+            <p className="text-muted-foreground text-xs">
+              Sa datumom podnošenja mesec se zaključava: fakture i računi koji menjaju PDV tog
+              meseca ne mogu da se dodaju, menjaju ni brišu. Brisanjem datuma mesec se otključava.
+            </p>
           </Field>
 
           <Field id="vat-return-note" label="Napomena" error={errors.note?.message}>

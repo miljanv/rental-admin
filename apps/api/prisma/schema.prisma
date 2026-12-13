@@ -269,6 +269,8 @@ model Organization {
   vehicleFaults        VehicleFault[]
   vehicleWorkOrders    VehicleWorkOrder[]
   sefInvoices          SefInvoice[]
+  tripBillingDocuments TripBillingDocument[]
+  documentNumbers      DocumentNumberSequence[]
   driverTools          DriverTool[]
   driverFuelEntries    DriverFuelEntry[]
   transportPermits     TransportPermit[]
@@ -544,6 +546,7 @@ model FuelLog {
 
   @@index([vehicleId])
   @@index([vehicleId, odometerKm])
+  @@index([vehicleId, fuelType, odometerKm])
   @@index([vehicleId, fueledAt])
   @@index([fueledAt])
   @@index([fuelType])
@@ -1607,22 +1610,47 @@ enum TripBillingDocumentType {
 
 /// One of each type per trip at most — regenerating replaces the file in
 /// place and keeps the same document number, same as driver documents.
+/// A document outlives its trip: deleting the trip voids it, and its number is never reused.
 model TripBillingDocument {
   id             String                  @id @default(cuid())
-  tripId         String
+  organizationId String
+  /// Null once the trip was deleted.
+  tripId         String?
   type           TripBillingDocumentType
   documentNumber String
   issuedAt       DateTime                @db.Date
   fileId         String?                 @unique
+  /// When the trip was deleted; the document then only records that its number was used.
+  voidedAt       DateTime?
+  /// Buyer as it stood when the document was voided.
+  customerName   String?
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
-  trip Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  file FileObject? @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  trip         Trip?        @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  file         FileObject?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
 
   @@unique([tripId, type])
+  @@unique([organizationId, documentNumber])
   @@index([tripId])
+  @@index([organizationId])
   @@map("trip_billing_documents")
+}
+
+/// Last number handed out per firm, document type and year (PR-2026-0007, RC-2026-0012). It only
+/// grows, so a deleted document never frees its number for another one.
+model DocumentNumberSequence {
+  organizationId String
+  type           TripBillingDocumentType
+  year           Int
+  lastNumber     Int
+  updatedAt      DateTime                @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, type, year])
+  @@map("document_number_sequences")
 }
 
 enum OpeningBalanceStatus {
@@ -1740,6 +1768,7 @@ enum AuditAction {
   VEHICLE_ENABLED
   VEHICLE_DISABLED
   INVOICE_CREATED
+  INVOICE_VOIDED
   EXPENSE_CREATED
   EXPENSE_DELETED
   DRIVER_LINK_CREATED

@@ -33,6 +33,8 @@ import { requireOrganizationId } from '../utils/tenant-context';
 import { deleteAttachedFile } from './file-attachment.service';
 import { deleteOperationalPosting } from './finance-posting.service';
 import { getInvoicePaymentDays } from './payment-terms.service';
+import { auditVoidedDocuments, voidTripDocuments } from './trip-billing-document.service';
+import { assertVatPeriodsOpen, tripVatEffect, type VatEffect } from './vat-period-lock.service';
 import { assertNoActiveSefInvoice } from './sef-invoice-lock';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
@@ -426,6 +428,18 @@ export const updateTrip = async (id: string, input: TripWriteRequest): Promise<T
     current.invoiceSupplyDate !== null &&
     !current.invoiceGroupId &&
     current.invoiceSupplyDate === (current.returnDate ?? current.departureDate);
+  await assertVatPeriodsOpen([
+    {
+      before: tripVatEffect(current),
+      after: tripVatEffect({
+        ...current,
+        paymentMethod: input.paymentMethod,
+        invoiceSupplyDate: supplyDateFollowsTrip
+          ? (input.returnDate ?? input.departureDate)
+          : current.invoiceSupplyDate,
+      }),
+    },
+  ]);
   if (
     current.partnerId !== input.partnerId ||
     current.price !== input.price ||
@@ -508,6 +522,12 @@ export const resolveInvoiceDueDate = async (
   return input.dueDate ?? addIsoDays(input.invoicedAt, await getInvoicePaymentDays());
 };
 
+/** What the invoice being saved adds to the VAT report. */
+const invoiceVatEffect = (input: TripInvoiceWriteRequest, vatAmount: number): VatEffect | null =>
+  input.paymentMethod === 'ACCOUNT'
+    ? { month: (input.supplyDate ?? input.invoicedAt).slice(0, 7), vatAmount }
+    : null;
+
 const invoiceSeriesMonth = async (
   trip: TripDto,
   input: TripInvoiceWriteRequest,
@@ -526,12 +546,26 @@ const invoiceSeriesMonth = async (
       paidAt: null,
       departureDate: { gte: parseDate(bounds.from), lte: parseDate(bounds.to) },
     },
-    select: { id: true, invoiceGroupId: true },
+    select: {
+      id: true,
+      invoiceGroupId: true,
+      paymentMethod: true,
+      invoiceVatAmount: true,
+      invoiceSupplyDate: true,
+      invoicedAt: true,
+    },
   });
 
   if (records.length === 0) {
     throw badRequest('U tom mesecu nema neplaćenih vožnji ove serije.');
   }
+
+  await assertVatPeriodsOpen(
+    records.map((record) => ({
+      before: tripVatEffect(record),
+      after: invoiceVatEffect(input, dayFare.vatAmount),
+    })),
+  );
 
   await assertNoActiveSefInvoice({
     tripIds: records.map((row) => row.id),
@@ -587,6 +621,15 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
     occurredAt: parseDate(input.invoicedAt),
     paymentMethod: input.paymentMethod,
   });
+
+  if (!input.billSeriesMonth) {
+    await assertVatPeriodsOpen([
+      {
+        before: tripVatEffect(current),
+        after: invoiceVatEffect(input, fareForInvoice(input).vatAmount),
+      },
+    ]);
+  }
 
   if (input.paymentMethod === 'CASH') {
     const [cashPayments, officialAllocations] = await Promise.all([
@@ -861,6 +904,7 @@ export const deleteTripCashPayment = async (
 
 export const deleteTrip = async (id: string): Promise<DeleteTripResult> => {
   const existing = await getTrip(id);
+  await assertVatPeriodsOpen([{ before: tripVatEffect(existing), after: null }]);
   await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [existing.invoiceGroupId] });
   await assertDocumentHasNoAllocations([
     { targetType: 'TRIP_INVOICE', targetId: id },
@@ -886,8 +930,15 @@ export const deleteTrip = async (id: string): Promise<DeleteTripResult> => {
     deleteOperationalPosting('TRIP_REVENUE', id),
   ]);
 
-  // TripVehicle/TripDriver/TripExpense rows cascade automatically (onDelete: Cascade).
-  await prisma.trip.delete({ where: { id } });
+  // TripVehicle/TripDriver/TripExpense rows cascade automatically (onDelete: Cascade). Its
+  // Predračun/Račun stay, voided, so their numbers are never issued again.
+  const voided = await prisma.$transaction(async (tx) => {
+    const documents = await voidTripDocuments(tx, [id]);
+    await tx.trip.delete({ where: { id } });
+
+    return documents;
+  });
+  await auditVoidedDocuments(voided);
 
   if (existing.invoiceGroupId) {
     await syncSeriesInvoiceRevenue(existing.invoiceGroupId);

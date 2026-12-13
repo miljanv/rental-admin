@@ -276,7 +276,7 @@ export const getOrganizationOverview = async (id: string): Promise<OrganizationO
     }),
     prismaUnscoped.driver.count({ where }),
     prismaUnscoped.trip.count({ where }),
-    prismaUnscoped.tripBillingDocument.count({ where: { type: 'RACUN', trip: where } }),
+    prismaUnscoped.tripBillingDocument.count({ where: { ...where, type: 'RACUN' } }),
     prismaUnscoped.fileObject.aggregate({
       where: { ...where, status: 'UPLOADED' },
       _count: { _all: true },

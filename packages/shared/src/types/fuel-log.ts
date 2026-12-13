@@ -105,6 +105,50 @@ export const computeFuelLogDerivedFields = (
   };
 };
 
+export interface FuelConsumptionReading {
+  id: string;
+  odometerKm: number;
+  litersFilled: number;
+  kmDriven: number | null;
+  consumptionPer100Km: number | null;
+}
+
+/**
+ * Recomputes one vehicle + one fuel type as a complete odometer sequence.
+ * Rows with the same odometer use the closest strictly lower reading, matching
+ * the create/update rule and avoiding an artificial zero-distance interval.
+ */
+export const recomputeFuelConsumptionSequence = <T extends FuelConsumptionReading>(
+  items: T[],
+): Array<
+  T & { calculatedKmDriven: number | null; calculatedConsumptionPer100Km: number | null }
+> => {
+  const sorted = [...items].sort(
+    (left, right) => left.odometerKm - right.odometerKm || left.id.localeCompare(right.id),
+  );
+  let previousLowerOdometer: number | null = null;
+  let currentOdometer: number | null = null;
+
+  return sorted.map((item) => {
+    if (currentOdometer !== item.odometerKm) {
+      previousLowerOdometer = currentOdometer;
+      currentOdometer = item.odometerKm;
+    }
+
+    const derived = computeFuelLogDerivedFields(
+      item.odometerKm,
+      previousLowerOdometer,
+      item.litersFilled,
+    );
+
+    return {
+      ...item,
+      calculatedKmDriven: derived.kmDriven,
+      calculatedConsumptionPer100Km: derived.consumptionPer100Km,
+    };
+  });
+};
+
 /** Closest earlier odometer from DB and in-flight bulk rows for the same vehicle. */
 export const closestEarlierOdometer = (
   currentOdometerKm: number,
@@ -132,7 +176,9 @@ export const summarizeFuelLogs = (items: FuelLogDto[]): FuelConsumptionSummaryDt
     litersFilled: roundConsumption(litersFilled),
     kmDriven: kmDriven > 0 ? kmDriven : null,
     avgConsumptionPer100Km:
-      kmDriven > 0 ? roundConsumption((litersForAverage / kmDriven) * CONSUMPTION_ROUND_FACTOR) : null,
+      kmDriven > 0
+        ? roundConsumption((litersForAverage / kmDriven) * CONSUMPTION_ROUND_FACTOR)
+        : null,
   };
 };
 

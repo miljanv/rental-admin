@@ -186,7 +186,7 @@ describe('getOrganizationOverview', () => {
       organizationId: 'org-1',
     });
     expect(vi.mocked(prismaUnscoped.tripBillingDocument.count).mock.calls[0]![0]).toEqual({
-      where: { type: 'RACUN', trip: { organizationId: 'org-1' } },
+      where: { organizationId: 'org-1', type: 'RACUN' },
     });
     expect(vi.mocked(prismaUnscoped.fileObject.aggregate).mock.calls[0]![0].where).toEqual({
       organizationId: 'org-1',

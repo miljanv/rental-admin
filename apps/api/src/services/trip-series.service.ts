@@ -20,8 +20,10 @@ import { assertDocumentHasNoAllocations } from '../utils/settled-document';
 import { assertNoActiveSefInvoice } from './sef-invoice-lock';
 import { toTripDto, toTripSeriesDto, type TripRecord } from '../utils/trip-mapper';
 import { requireOrganizationId } from '../utils/tenant-context';
+import { auditVoidedDocuments, voidTripDocuments } from './trip-billing-document.service';
 import { syncTripDriverPayouts } from './trip-expense.service';
 import { assertDriversExist, assertVehiclesExist, parseDate, tripInclude } from './trip.service';
+import { assertVatPeriodsOpen, tripVatEffect } from './vat-period-lock.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
 /** Safety cap on how many trips one generation call can create in a single transaction. */
@@ -250,7 +252,14 @@ export const bulkUpdateTripSeries = async (
   const fromDate = parseDate(input.fromDate);
   const targetTrips = await prisma.trip.findMany({
     where: { seriesId, departureDate: { gte: fromDate } },
-    select: { id: true, invoiceGroupId: true },
+    select: {
+      id: true,
+      invoiceGroupId: true,
+      paymentMethod: true,
+      invoiceVatAmount: true,
+      invoiceSupplyDate: true,
+      invoicedAt: true,
+    },
   });
   const tripIds = targetTrips.map((trip) => trip.id);
 
@@ -263,6 +272,16 @@ export const bulkUpdateTripSeries = async (
       tripIds,
       groupIds: targetTrips.map((trip) => trip.invoiceGroupId),
     });
+  }
+
+  if (input.paymentMethod !== undefined) {
+    const paymentMethod = input.paymentMethod;
+    await assertVatPeriodsOpen(
+      targetTrips.map((trip) => ({
+        before: tripVatEffect(trip),
+        after: tripVatEffect({ ...trip, paymentMethod }),
+      })),
+    );
   }
 
   await prisma.$transaction(async (tx) => {
@@ -458,6 +477,8 @@ export const editTripSeries = async (
       returnDate: true,
       invoicedAt: true,
       invoiceSupplyDate: true,
+      paymentMethod: true,
+      invoiceVatAmount: true,
       paidAt: true,
       invoiceGroupId: true,
       travelTimeline: true,
@@ -484,6 +505,21 @@ export const editTripSeries = async (
     : 0;
   const shifts =
     shiftedDays === 0 ? [] : planSeriesShift(seriesId, series.frequency, trips, shiftedDays);
+  const tripsById = new Map(trips.map((trip) => [trip.id, trip]));
+  await assertVatPeriodsOpen(
+    shifts.flatMap((shift) => {
+      const trip = tripsById.get(shift.id);
+
+      return trip
+        ? [
+            {
+              before: tripVatEffect(trip),
+              after: tripVatEffect({ ...trip, invoiceSupplyDate: shift.invoiceSupplyDate }),
+            },
+          ]
+        : [];
+    }),
+  );
 
   if (shifts.length > 0) {
     await assertNoActiveSefInvoice({
@@ -675,17 +711,32 @@ export const terminateTripSeries = async (
   const fromDate = parseDate(input.fromDate);
   const removedTrips = await prisma.trip.findMany({
     where: { seriesId, departureDate: { gte: fromDate } },
-    select: { id: true, invoiceGroupId: true },
+    select: {
+      id: true,
+      invoiceGroupId: true,
+      paymentMethod: true,
+      invoiceVatAmount: true,
+      invoiceSupplyDate: true,
+      invoicedAt: true,
+    },
   });
+  await assertVatPeriodsOpen(
+    removedTrips.map((trip) => ({ before: tripVatEffect(trip), after: null })),
+  );
   await assertNoActiveSefInvoice({
     tripIds: removedTrips.map((trip) => trip.id),
     groupIds: removedTrips.map((trip) => trip.invoiceGroupId),
   });
 
   const result = await prisma.$transaction(async (tx) => {
-    const deleteResult = await tx.trip.deleteMany({
-      where: { seriesId, departureDate: { gte: fromDate } },
-    });
+    const removedIds = (
+      await tx.trip.findMany({
+        where: { seriesId, departureDate: { gte: fromDate } },
+        select: { id: true },
+      })
+    ).map((trip) => trip.id);
+    const voided = await voidTripDocuments(tx, removedIds);
+    const deleteResult = await tx.trip.deleteMany({ where: { id: { in: removedIds } } });
 
     const updated = await tx.tripSeries.update({
       where: { id: seriesId },
@@ -693,8 +744,9 @@ export const terminateTripSeries = async (
       include: { pauses: true },
     });
 
-    return { series: updated, deletedCount: deleteResult.count };
+    return { series: updated, deletedCount: deleteResult.count, voided };
   });
+  await auditVoidedDocuments(result.voided);
 
   logger.info('Trip series terminated', {
     seriesId,
