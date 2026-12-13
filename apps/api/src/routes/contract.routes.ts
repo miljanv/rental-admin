@@ -31,6 +31,9 @@ contractRouter.get(
   asyncHandler(contractController.listContracts),
 );
 
+// Before '/:id', or "options" would be read as an id.
+contractRouter.get('/options', asyncHandler(contractController.listContractOptions));
+
 contractRouter.post(
   '/',
   validateRequest({ body: contractWriteSchema }),

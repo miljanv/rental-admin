@@ -33,8 +33,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useContracts } from '@/features/contracts/hooks/use-contracts';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllContracts } from '@/features/contracts/hooks/use-all-contracts';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { ExistingPartnerHint } from '@/features/partners/components/existing-partner-hint';
 import { PartnerNameInput } from '@/features/partners/components/partner-name-input';
 import {
@@ -42,7 +42,7 @@ import {
   partnerPickerLabel,
   sortPartnersForPicker,
 } from '@/features/partners/lib/partner';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { TripAssignmentFields } from '@/features/trips/components/trip-assignment-fields';
 import { useGenerateTripSeries } from '@/features/trips/hooks/use-generate-trip-series';
 import {
@@ -51,7 +51,7 @@ import {
   type TripSeriesFormValues,
 } from '@/features/trips/schemas/trip-series-form-schema';
 import { revealTripFormErrors } from '@/features/trips/lib/trip-form-errors';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles, vehicleSelectLabel } from '@/features/vehicles/lib/vehicle';
 import { formatDate } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
@@ -99,20 +99,10 @@ export function TripSeriesForm() {
   const daysOfWeek = useMemo(() => watchedDaysOfWeek ?? [], [watchedDaysOfWeek]);
   const pauses = useMemo(() => watchedPauses ?? [], [watchedPauses]);
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'licensePlate',
-    sortOrder: 'asc',
-  });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
-  const contractsQuery = useContracts({
-    page: 1,
-    limit: 100,
-    sortBy: 'createdAt',
-    sortOrder: 'desc',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers();
+  const partnersQuery = useAllPartners();
+  const contractsQuery = useAllContracts();
 
   const vehicleOptions = sortAlphabetically(
     selectableVehicles(vehiclesQuery.data?.vehicles ?? []),

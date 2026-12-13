@@ -12,15 +12,12 @@ import { useMemo, useState } from 'react';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  AlarmFilters,
-  type AlarmFilterState,
-} from '@/features/alarms/components/alarm-filters';
+import { AlarmFilters, type AlarmFilterState } from '@/features/alarms/components/alarm-filters';
 import { AlarmHero } from '@/features/alarms/components/alarm-hero';
 import { AlarmsTable } from '@/features/alarms/components/alarms-table';
 import { useAlarms } from '@/features/alarms/hooks/use-alarms';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 import { cn } from '@/lib/utils';
@@ -39,18 +36,8 @@ export function AlarmCenter() {
   const alarmsQuery = useAlarms();
   const [filters, setFilters] = useState<AlarmFilterState>(EMPTY_FILTERS);
 
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-  });
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const driversQuery = useAllDrivers();
+  const vehiclesQuery = useAllVehicles();
 
   const items = useMemo(() => alarmsQuery.data?.items ?? [], [alarmsQuery.data?.items]);
   const counts = alarmsQuery.data?.counts;
@@ -85,7 +72,11 @@ export function AlarmCenter() {
 
   return (
     <div className="space-y-8">
-      <AlarmHero today={alarmsQuery.data?.today} counts={counts} isLoading={alarmsQuery.isPending} />
+      <AlarmHero
+        today={alarmsQuery.data?.today}
+        counts={counts}
+        isLoading={alarmsQuery.isPending}
+      />
 
       {alarmsQuery.isError ? (
         <ErrorState
@@ -130,7 +121,11 @@ export function AlarmCenter() {
             />
           </CardHeader>
           <CardContent className="px-0">
-            <AlarmsTable items={filtered} isLoading={alarmsQuery.isPending} hasFilters={hasFilters} />
+            <AlarmsTable
+              items={filtered}
+              isLoading={alarmsQuery.isPending}
+              hasFilters={hasFilters}
+            />
           </CardContent>
         </Card>
       )}

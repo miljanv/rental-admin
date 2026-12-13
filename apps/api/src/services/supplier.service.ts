@@ -199,6 +199,20 @@ export const listSuppliers = async (
   };
 };
 
+/** Safety cap for picker lists; far above any firm's supplier register. */
+const OPTIONS_MAX = 5_000;
+
+/** Every supplier for pickers, by name. Paged lists stop at 100. */
+export const listSupplierOptions = async (): Promise<SupplierDto[]> => {
+  const records = await prisma.supplier.findMany({
+    include: supplierInclude,
+    orderBy: { name: 'asc' },
+    take: OPTIONS_MAX,
+  });
+
+  return records.map((record: SupplierRecord) => toSupplierDto(record));
+};
+
 export const getSupplier = async (id: string): Promise<SupplierDto> => {
   const record = await prisma.supplier.findUnique({ where: { id }, include: supplierInclude });
 

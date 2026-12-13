@@ -1,9 +1,10 @@
-import type { TripDto, TripWriteRequest } from '@rental-admin/shared';
+import type { TripDto, TripInvoiceWriteRequest, TripWriteRequest } from '@rental-admin/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config/prisma', () => ({ prisma: {}, prismaUnscoped: {} }));
+vi.mock('./payment-terms.service', () => ({ getInvoicePaymentDays: vi.fn(async () => 15) }));
 
-import { assignmentDetailsChanged } from './trip.service';
+import { assignmentDetailsChanged, resolveInvoiceDueDate } from './trip.service';
 
 const current = {
   departureDate: '2026-11-20',
@@ -39,5 +40,31 @@ describe('assignmentDetailsChanged', () => {
     expect(assignmentDetailsChanged(current, input({ pickupLocation: 'Hotel Park' }))).toBe(true);
     expect(assignmentDetailsChanged(current, input({ itinerary: 'Novi program' }))).toBe(true);
     expect(assignmentDetailsChanged(current, input({ vehicleIds: ['veh_1'] }))).toBe(true);
+  });
+});
+
+describe('resolveInvoiceDueDate', () => {
+  const invoice = (overrides: Partial<TripInvoiceWriteRequest>): TripInvoiceWriteRequest =>
+    ({
+      invoicedAt: '2026-12-01',
+      paymentMethod: 'ACCOUNT',
+      dueDate: null,
+      ...overrides,
+    }) as TripInvoiceWriteRequest;
+
+  it('keeps the due date typed on the invoice', async () => {
+    await expect(resolveInvoiceDueDate(invoice({ dueDate: '2026-12-31' }))).resolves.toBe(
+      '2026-12-31',
+    );
+  });
+
+  it("falls back to the invoice date plus the firm's payment days", async () => {
+    await expect(resolveInvoiceDueDate(invoice({}))).resolves.toBe('2026-12-16');
+  });
+
+  it('gives a cash trip no due date', async () => {
+    await expect(
+      resolveInvoiceDueDate(invoice({ paymentMethod: 'CASH', dueDate: '2026-12-31' })),
+    ).resolves.toBeNull();
   });
 });

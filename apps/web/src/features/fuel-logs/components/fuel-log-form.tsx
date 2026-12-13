@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { FuelSupplierField } from '@/features/fuel-logs/components/fuel-supplier-field';
 import { useCreateFuelLog } from '@/features/fuel-logs/hooks/use-create-fuel-log';
 import { useUpdateFuelLog } from '@/features/fuel-logs/hooks/use-update-fuel-log';
@@ -32,7 +32,7 @@ import {
   type FuelLogFormValues,
 } from '@/features/fuel-logs/schemas/fuel-log-form-schema';
 import { PaymentMethodSelect } from '@/features/transactions/components/payment-method-select';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles, vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -67,19 +67,8 @@ export function FuelLogForm({ fuelLog, defaultVehicleId, onDone }: FuelLogFormPr
   const updateMutation = useUpdateFuelLog();
   const isPending = createMutation.isPending || updateMutation.isPending;
 
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    status: 'ACTIVE',
-  });
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const driversQuery = useAllDrivers({ status: 'ACTIVE' });
+  const vehiclesQuery = useAllVehicles();
   const drivers = sortAlphabetically(
     driversQuery.data?.drivers ?? [],
     (driver) => `${driver.firstName} ${driver.lastName}`,
@@ -285,7 +274,11 @@ export function FuelLogForm({ fuelLog, defaultVehicleId, onDone }: FuelLogFormPr
               control={form.control}
               name="paymentMethod"
               render={({ field }) => (
-                <Field id="paymentMethod" label="Način plaćanja" error={errors.paymentMethod?.message}>
+                <Field
+                  id="paymentMethod"
+                  label="Način plaćanja"
+                  error={errors.paymentMethod?.message}
+                >
                   <PaymentMethodSelect
                     id="paymentMethod"
                     value={field.value}

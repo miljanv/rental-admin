@@ -5,6 +5,7 @@ import type {
   DriverAccessLinkCreatedDto,
   DriverAccessLinkDto,
   DriverDto,
+  DriverOptionsQueryInput,
   DriverStatusOverviewDto,
   DriverWriteRequest,
   PaginationMeta,
@@ -28,6 +29,19 @@ export const fetchDrivers = async (
   });
 
   return { drivers: response.data.data, pagination: response.data.pagination };
+};
+
+/** Every driver matching kind/status, for pickers (the paged list stops at 100). */
+export const fetchAllDrivers = async (
+  params: DriverOptionsQueryInput = {},
+  signal?: AbortSignal,
+): Promise<{ drivers: DriverDto[] }> => {
+  const response = await apiClient.get<ApiResponse<DriverDto[]>>('/drivers/options', {
+    params,
+    signal,
+  });
+
+  return { drivers: unwrap(response.data) };
 };
 
 export const fetchDriverStatusOverview = async (

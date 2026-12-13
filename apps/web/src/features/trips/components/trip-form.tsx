@@ -33,9 +33,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useContracts } from '@/features/contracts/hooks/use-contracts';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllContracts } from '@/features/contracts/hooks/use-all-contracts';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { ExistingPartnerHint } from '@/features/partners/components/existing-partner-hint';
 import { PartnerNameInput } from '@/features/partners/components/partner-name-input';
 import {
@@ -53,7 +53,7 @@ import {
   tripFormSchema,
   type TripFormValues,
 } from '@/features/trips/schemas/trip-form-schema';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles, vehicleSelectLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -103,26 +103,10 @@ export function TripForm({ trip }: TripFormProps) {
   const country = useWatch({ control: form.control, name: 'country' });
   const permitIds = useWatch({ control: form.control, name: 'permitIds' }) ?? [];
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'licensePlate',
-    sortOrder: 'asc',
-  });
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    kind: 'employees',
-  });
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
-  const contractsQuery = useContracts({
-    page: 1,
-    limit: 100,
-    sortBy: 'createdAt',
-    sortOrder: 'desc',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers({ kind: 'employees' });
+  const partnersQuery = useAllPartners();
+  const contractsQuery = useAllContracts();
 
   const vehicleOptions = sortAlphabetically(
     selectableVehicles(

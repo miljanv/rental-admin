@@ -113,6 +113,7 @@ const invoiceFormValues = (trip: TripDto | null): TripInvoiceWriteInput => ({
   invoicedAt:
     (trip?.paymentMethod === 'CASH' ? trip.cashRecordedAt : trip?.invoicedAt) ?? localTodayIso(),
   supplyDate: trip?.paymentMethod === 'CASH' ? '' : defaultInvoiceSupplyDate(trip),
+  dueDate: trip?.paymentMethod === 'CASH' ? '' : (trip?.invoiceDueDate ?? ''),
   description:
     (trip?.paymentMethod === 'CASH' ? trip.cashDescription : trip?.invoiceDescription) ?? '',
   domesticPrice: trip ? enteredDomestic(trip) : '',
@@ -297,6 +298,29 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                 />
                 <p className="text-muted-foreground text-xs">
                   PDV se prikazuje u mesecu ovog datuma, nezavisno od datuma fakture.
+                </p>
+              </Field>
+            ) : null}
+            {!isCash ? (
+              <Field
+                id="invoice-due-date"
+                label="Rok plaćanja (nije obavezno)"
+                error={errors.dueDate?.message}
+              >
+                <Controller
+                  control={form.control}
+                  name="dueDate"
+                  render={({ field }) => (
+                    <DateField
+                      id="invoice-due-date"
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      disabled={invoiceMutation.isPending}
+                    />
+                  )}
+                />
+                <p className="text-muted-foreground text-xs">
+                  Prazno: datum fakture + broj dana iz Podešavanja (rok plaćanja za SEF).
                 </p>
               </Field>
             ) : null}
@@ -608,6 +632,7 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                         form.setValue('billSeriesMonth', false);
                         form.setValue('priceIncludesVat', false);
                         form.setValue('supplyDate', '');
+                        form.setValue('dueDate', '');
                       } else if (!form.getValues('supplyDate')) {
                         form.setValue('supplyDate', defaultInvoiceSupplyDate(trip));
                       }

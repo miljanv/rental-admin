@@ -25,6 +25,7 @@ import { MonthlyIncomeExpenseChart } from '@/features/transactions/components/mo
 import { OpenItemsSummary } from '@/features/transactions/components/open-items-summary';
 import { PaymentMethodBreakdown } from '@/features/transactions/components/payment-method-breakdown';
 import { ProfitTable } from '@/features/transactions/components/profit-table';
+import { ReceivablesAgingCard } from '@/features/transactions/components/receivables-aging-card';
 import { UnsettledAdvancesCard } from '@/features/transactions/components/unsettled-advances-card';
 import { useFinanceReport } from '@/features/transactions/hooks/use-finance-report';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
@@ -108,6 +109,8 @@ export function FinanceOverview({ onSettleAdvance }: FinanceOverviewProps) {
           </div>
 
           <OpenItemsSummary />
+
+          <ReceivablesAgingCard />
 
           <FinanceReconciliationCard />
 

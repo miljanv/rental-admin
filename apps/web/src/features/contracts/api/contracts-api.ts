@@ -29,6 +29,17 @@ export const fetchContracts = async (
   return { contracts: response.data.data, pagination: response.data.pagination };
 };
 
+/** Every contract, newest first, for pickers (the paged list stops at 100). */
+export const fetchAllContracts = async (
+  signal?: AbortSignal,
+): Promise<{ contracts: ContractDto[] }> => {
+  const response = await apiClient.get<ApiResponse<ContractDto[]>>('/contracts/options', {
+    signal,
+  });
+
+  return { contracts: unwrap(response.data) };
+};
+
 export const fetchContract = async (id: string, signal?: AbortSignal): Promise<ContractDto> => {
   const response = await apiClient.get<ApiResponse<ContractDto>>(`/contracts/${id}`, { signal });
 

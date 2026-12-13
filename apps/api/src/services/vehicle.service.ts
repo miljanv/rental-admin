@@ -1,6 +1,7 @@
 import type {
   DeleteVehicleResult,
   ListVehiclesQuery,
+  VehicleOptionsQuery,
   PaginationMeta,
   SortOrder,
   VehicleDto,
@@ -88,26 +89,29 @@ const throwOnConflict = (error: unknown): never => {
   throw error;
 };
 
+const vehicleWhere = (
+  query: Partial<Pick<ListVehiclesQuery, 'status' | 'type' | 'enabled' | 'search'>>,
+) => ({
+  ...(query.status ? { status: query.status } : {}),
+  ...(query.type ? { type: query.type } : {}),
+  ...(query.enabled !== undefined ? { isEnabled: query.enabled } : {}),
+  ...(query.search
+    ? {
+        OR: [
+          { make: { contains: query.search, mode: 'insensitive' as const } },
+          { model: { contains: query.search, mode: 'insensitive' as const } },
+          { licensePlate: { contains: query.search, mode: 'insensitive' as const } },
+          { vin: { contains: query.search, mode: 'insensitive' as const } },
+        ],
+      }
+    : {}),
+});
+
 export const listVehicles = async (
   query: ListVehiclesQuery,
 ): Promise<{ vehicles: VehicleDto[]; pagination: PaginationMeta }> => {
   const orderBy: VehicleOrderBy = { [query.sortBy]: query.sortOrder };
-
-  const where = {
-    ...(query.status ? { status: query.status } : {}),
-    ...(query.type ? { type: query.type } : {}),
-    ...(query.enabled !== undefined ? { isEnabled: query.enabled } : {}),
-    ...(query.search
-      ? {
-          OR: [
-            { make: { contains: query.search, mode: 'insensitive' as const } },
-            { model: { contains: query.search, mode: 'insensitive' as const } },
-            { licensePlate: { contains: query.search, mode: 'insensitive' as const } },
-            { vin: { contains: query.search, mode: 'insensitive' as const } },
-          ],
-        }
-      : {}),
-  };
+  const where = vehicleWhere(query);
 
   const [total, records] = await Promise.all([
     prisma.vehicle.count({ where }),
@@ -123,6 +127,20 @@ export const listVehicles = async (
     vehicles: records.map((record: VehicleRecord) => toVehicleDto(record)),
     pagination: buildPaginationMeta({ page: query.page, limit: query.limit, total }),
   };
+};
+
+/** Safety cap for picker lists; far above any firm's fleet. */
+const OPTIONS_MAX = 5_000;
+
+/** Every vehicle (optionally only enabled or disabled ones), for pickers. */
+export const listVehicleOptions = async (query: VehicleOptionsQuery): Promise<VehicleDto[]> => {
+  const records = await prisma.vehicle.findMany({
+    where: vehicleWhere(query),
+    orderBy: [{ make: 'asc' }, { licensePlate: 'asc' }],
+    take: OPTIONS_MAX,
+  });
+
+  return records.map((record: VehicleRecord) => toVehicleDto(record));
 };
 
 export const getVehicle = async (id: string): Promise<VehicleDto> => {

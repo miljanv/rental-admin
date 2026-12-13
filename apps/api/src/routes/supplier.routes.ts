@@ -24,6 +24,9 @@ supplierRouter.post(
   asyncHandler(supplierController.createSupplier),
 );
 
+// Before '/:id', or "options" would be read as an id.
+supplierRouter.get('/options', asyncHandler(supplierController.listSupplierOptions));
+
 supplierRouter.get(
   '/:id/ledger',
   validateRequest({ params: supplierIdParamsSchema, query: supplierLedgerQuerySchema }),

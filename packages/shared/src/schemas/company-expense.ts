@@ -135,11 +135,18 @@ export const refineCompanyExpenseClassification = (
 
 export const companyExpenseDescriptionSchema = requiredText('Opis troška', 500);
 
+const optionalDueDate = z
+  .union([isoDateSchema, z.literal(''), z.null()])
+  .optional()
+  .transform((value) => (value ? value : null));
+
 export const companyExpenseWriteSchema = z
   .object({
     issuedAt: isoDateSchema,
     supplyDate: isoDateSchema,
     invoiceNumber: optionalText(80),
+    /** When the bill must be paid; optional. */
+    dueDate: optionalDueDate,
     supplier: requiredText('Dobavljač', 120),
     description: companyExpenseDescriptionSchema,
     amountWithoutVat: moneyAmount('Iznos bez PDV-a', 'positive'),
@@ -147,7 +154,16 @@ export const companyExpenseWriteSchema = z
     amountWithVat: moneyAmount('Ukupno sa PDV-om', 'positive'),
     ...companyExpenseClassificationShape,
   })
-  .superRefine(refineCompanyExpenseClassification);
+  .superRefine(refineCompanyExpenseClassification)
+  .superRefine((value, ctx) => {
+    if (value.dueDate && value.dueDate < value.issuedAt) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dueDate'],
+        message: 'Rok plaćanja ne može biti pre datuma računa.',
+      });
+    }
+  });
 
 export type CompanyExpenseWriteInput = z.input<typeof companyExpenseWriteSchema>;
 export type CompanyExpenseWriteRequest = z.output<typeof companyExpenseWriteSchema>;

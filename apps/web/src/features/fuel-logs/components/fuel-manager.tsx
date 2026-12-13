@@ -23,7 +23,7 @@ import { FuelLogForm } from '@/features/fuel-logs/components/fuel-log-form';
 import { FuelLogsTable } from '@/features/fuel-logs/components/fuel-logs-table';
 import { FuelSupplierField } from '@/features/fuel-logs/components/fuel-supplier-field';
 import { useFuelLogs } from '@/features/fuel-logs/hooks/use-fuel-logs';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -40,12 +40,7 @@ export function FuelManager() {
   const [editing, setEditing] = useState<FuelLogDto | undefined>(undefined);
   const [logToDelete, setLogToDelete] = useState<FuelLogDto | null>(null);
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const vehiclesQuery = useAllVehicles();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
 
   const query = useFuelLogs({
@@ -124,7 +119,11 @@ export function FuelManager() {
         </div>
       </div>
 
-      {formMode === 'bulk' ? <div className="mb-6"><FuelBulkForm onDone={closeForm} /></div> : null}
+      {formMode === 'bulk' ? (
+        <div className="mb-6">
+          <FuelBulkForm onDone={closeForm} />
+        </div>
+      ) : null}
       {formMode === 'single' || editing ? (
         <div className="mb-6">
           <FuelLogForm
@@ -148,7 +147,8 @@ export function FuelManager() {
           <CardHeader>
             <CardTitle>Sva sipanja</CardTitle>
             <CardDescription>
-              Filteri važe za sva vozila. Potrošnja se računa po vozilu, u odnosu na prethodno stanje km.
+              Filteri važe za sva vozila. Potrošnja se računa po vozilu, u odnosu na prethodno
+              stanje km.
             </CardDescription>
           </CardHeader>
           <CardContent className="px-0">

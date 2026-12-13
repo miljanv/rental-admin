@@ -34,7 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { DeleteTripExpenseDialog } from '@/features/trips/components/delete-trip-expense-dialog';
 import { TripExpenseForm } from '@/features/trips/components/trip-expense-form';
 import { TripExpensesTable } from '@/features/trips/components/trip-expenses-table';
@@ -156,7 +156,7 @@ function SettlementSummary({
 export function TripSettlementSection({ tripId }: TripSettlementSectionProps) {
   const query = useTripSettlement(tripId);
   const saveMutation = useUpdateTripSettlement(tripId);
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const partnersQuery = useAllPartners();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editing, setEditing] = useState<TripExpenseDto | undefined>(undefined);
   const [expenseToDelete, setExpenseToDelete] = useState<TripExpenseDto | null>(null);

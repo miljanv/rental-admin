@@ -47,7 +47,7 @@ import {
   useDriverToolMutation,
   useDriverTools,
 } from '@/features/driver-workplace/hooks/use-driver-workplace';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { formatDate, localTodayIso } from '@/lib/format';
 
 const NO_VEHICLE = '__none__';
@@ -86,13 +86,7 @@ function ToolDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const mutation = useDriverToolMutation(driverId);
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-    enabled: true,
-  });
+  const vehiclesQuery = useAllVehicles({ enabled: 'true' });
   const form = useForm<DriverToolWriteInput, unknown, DriverToolWriteRequest>({
     resolver: zodResolver(driverToolWriteSchema),
     values: toolValues(tool),

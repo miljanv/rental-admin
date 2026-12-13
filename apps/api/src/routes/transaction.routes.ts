@@ -90,6 +90,11 @@ transactionRouter.get(
 );
 
 transactionRouter.get(
+  '/reports/receivables-aging',
+  asyncHandler(transactionController.getReceivablesAging),
+);
+
+transactionRouter.get(
   '/reports/reconciliation',
   asyncHandler(transactionController.getFinanceReconciliation),
 );

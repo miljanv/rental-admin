@@ -52,6 +52,7 @@ import {
   listVehiclesQuerySchema,
   vehicleEnabledWriteSchema,
   vehicleIdParamsSchema,
+  vehicleOptionsQuerySchema,
   vehicleWriteSchema,
 } from '../schemas/vehicle.schema';
 import { asyncHandler } from '../utils/async-handler';
@@ -62,6 +63,13 @@ vehicleRouter.get(
   '/',
   validateRequest({ query: listVehiclesQuerySchema }),
   asyncHandler(vehicleController.listVehicles),
+);
+
+// Before '/:id', or "options" would be read as an id.
+vehicleRouter.get(
+  '/options',
+  validateRequest({ query: vehicleOptionsQuerySchema }),
+  asyncHandler(vehicleController.listVehicleOptions),
 );
 
 vehicleRouter.post(

@@ -2,6 +2,7 @@ import type {
   ListVehiclesQuery,
   VehicleEnabledWriteRequest,
   VehicleIdParams,
+  VehicleOptionsQuery,
   VehicleWriteRequest,
 } from '@rental-admin/shared';
 import type { Request, Response } from 'express';
@@ -15,6 +16,12 @@ export const listVehicles = async (req: Request, res: Response): Promise<void> =
   const { vehicles, pagination } = await vehicleService.listVehicles(query);
 
   sendPaginated(res, vehicles, pagination);
+};
+
+export const listVehicleOptions = async (req: Request, res: Response): Promise<void> => {
+  const query = validated<VehicleOptionsQuery>(req, 'query');
+
+  sendSuccess(res, await vehicleService.listVehicleOptions(query));
 };
 
 export const getVehicle = async (req: Request, res: Response): Promise<void> => {

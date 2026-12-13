@@ -37,7 +37,7 @@ import {
 } from '@/features/company-expenses/schemas/company-expense-form-schema';
 import { PaymentMethodSelect } from '@/features/transactions/components/payment-method-select';
 import { SupplierNameInput } from '@/features/suppliers/components/supplier-name-input';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatMoney } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
@@ -99,12 +99,7 @@ export function CompanyExpenseForm({
     input?.focus({ preventScroll: true });
   }, [supplyDateFocusRequest]);
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const vehiclesQuery = useAllVehicles();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
 
   const form = useForm<CompanyExpenseFormValues>({
@@ -218,8 +213,48 @@ export function CompanyExpenseForm({
                 disabled={isPending}
                 ariaInvalid={Boolean(errors.supplier)}
                 value={supplier}
+            <Field
+              id="dueDate"
+              label="Rok plaćanja (nije obavezno)"
+              error={errors.dueDate?.message}
+            >
+              <Controller
+                control={form.control}
+                name="dueDate"
+                render={({ field }) => (
+                  <DateField
+                    id="dueDate"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.dueDate)}
+                  />
+                )}
+              />
+            </Field>
+
                 onChange={(value) => form.setValue('supplier', value, { shouldValidate: true })}
                 onBlur={() => form.trigger('supplier')}
+              />
+            </Field>
+
+            <Field
+              id="dueDate"
+              label="Rok plaćanja (nije obavezno)"
+              error={errors.dueDate?.message}
+            >
+              <Controller
+                control={form.control}
+                name="dueDate"
+                render={({ field }) => (
+                  <DateField
+                    id="dueDate"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.dueDate)}
+                  />
+                )}
               />
             </Field>
 

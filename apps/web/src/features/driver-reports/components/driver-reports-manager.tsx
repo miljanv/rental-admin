@@ -36,7 +36,7 @@ import { DriverReportReviewSheet } from '@/features/driver-reports/components/dr
 import { MissingDriverReportsCard } from '@/features/driver-reports/components/missing-driver-reports-card';
 import { useDriverReports } from '@/features/driver-reports/hooks/use-driver-reports';
 import { driverReportKm, formatReportKm } from '@/features/driver-reports/lib/driver-report';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 
 const ALL = 'all';
@@ -61,13 +61,7 @@ export function DriverReportsManager() {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    kind: 'employees',
-  });
+  const driversQuery = useAllDrivers({ kind: 'employees' });
   const query = useDriverReports({
     page,
     limit: PAGE_SIZE,

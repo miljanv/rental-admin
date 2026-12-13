@@ -122,4 +122,32 @@ describe('tripInvoiceWriteSchema currency', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('keeps a typed due date and clears an empty one', () => {
+    const base = {
+      domesticPrice: 1_000,
+      paymentMethod: 'ACCOUNT',
+      invoicedAt: '2026-12-01',
+      supplyDate: '2026-12-01',
+    };
+
+    expect(tripInvoiceWriteSchema.parse({ ...base, dueDate: '2026-12-31' }).dueDate).toBe(
+      '2026-12-31',
+    );
+    expect(tripInvoiceWriteSchema.parse({ ...base, dueDate: '' }).dueDate).toBeNull();
+    expect(tripInvoiceWriteSchema.parse(base).dueDate).toBeNull();
+  });
+
+  it('refuses a due date before the invoice date', () => {
+    const result = tripInvoiceWriteSchema.safeParse({
+      domesticPrice: 1_000,
+      paymentMethod: 'ACCOUNT',
+      invoicedAt: '2026-12-01',
+      supplyDate: '2026-12-01',
+      dueDate: '2026-11-30',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(['dueDate']);
+  });
 });

@@ -511,6 +511,9 @@ export const createExpenseFromSefPurchaseInvoice = async (
         issuedAt,
         supplyDate: document.supplyDate ?? issuedAt,
         invoiceNumber: document.documentNumber.slice(0, 80) || null,
+        dueDate: /^\d{4}-\d{2}-\d{2}/.test(document.dueDate ?? '')
+          ? (document.dueDate ?? '').slice(0, 10)
+          : null,
         supplier: supplier.name,
         description: input.description,
         amountWithoutVat: document.netAmount,
@@ -521,13 +524,7 @@ export const createExpenseFromSefPurchaseInvoice = async (
         vehicleId: input.vehicleId,
         odometerKm: input.odometerKm,
       },
-      {
-        sefPurchaseInvoiceId: invoiceId,
-        sefPurchaseStatus: status,
-        dueDate: /^\d{4}-\d{2}-\d{2}/.test(document.dueDate ?? '')
-          ? (document.dueDate ?? '').slice(0, 10)
-          : null,
-      },
+      { sefPurchaseInvoiceId: invoiceId, sefPurchaseStatus: status },
     );
 
     logger.info('Expense created from SEF purchase invoice', {

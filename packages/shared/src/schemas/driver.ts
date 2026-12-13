@@ -175,3 +175,9 @@ export const listDriversQuerySchema = z.object({
 
 export type ListDriversQuery = z.output<typeof listDriversQuerySchema>;
 export type ListDriversQueryInput = z.input<typeof listDriversQuerySchema>;
+
+/** Filters for the unpaged picker list (`GET /drivers/options`). */
+export const driverOptionsQuerySchema = listDriversQuerySchema.pick({ status: true, kind: true });
+
+export type DriverOptionsQuery = z.output<typeof driverOptionsQuerySchema>;
+export type DriverOptionsQueryInput = z.input<typeof driverOptionsQuerySchema>;

@@ -29,6 +29,17 @@ export const fetchSuppliers = async (
   return { suppliers: response.data.data, pagination: response.data.pagination };
 };
 
+/** Every supplier, for pickers (the paged list stops at 100). */
+export const fetchAllSuppliers = async (
+  signal?: AbortSignal,
+): Promise<{ suppliers: SupplierDto[] }> => {
+  const response = await apiClient.get<ApiResponse<SupplierDto[]>>('/suppliers/options', {
+    signal,
+  });
+
+  return { suppliers: unwrap(response.data) };
+};
+
 export const fetchSupplier = async (id: string, signal?: AbortSignal): Promise<SupplierDto> => {
   const response = await apiClient.get<ApiResponse<SupplierDto>>(`/suppliers/${id}`, { signal });
 

@@ -263,6 +263,14 @@ export const tripInvoiceWriteSchema = z
       .union([isoDateSchema, z.literal(''), z.null()])
       .optional()
       .transform((value) => (value ? value : null)),
+    /**
+     * Payment due date of an account invoice. Empty: the invoice date plus the firm's payment
+     * days (Podešavanja → SEF).
+     */
+    dueDate: z
+      .union([isoDateSchema, z.literal(''), z.null()])
+      .optional()
+      .transform((value) => (value ? value : null)),
     description: optionalText(2000),
     /**
      * Domestic fare. Daily amount when `billSeriesMonth` is set.
@@ -340,6 +348,14 @@ export const tripInvoiceWriteSchema = z
         code: 'custom',
         path: ['supplyDate'],
         message: 'Datum prometa je obavezan za fakturu.',
+      });
+    }
+
+    if (value.dueDate && value.dueDate < value.invoicedAt) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dueDate'],
+        message: 'Rok plaćanja ne može biti pre datuma fakture.',
       });
     }
 

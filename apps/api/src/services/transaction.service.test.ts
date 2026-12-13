@@ -48,6 +48,9 @@ vi.mock('../utils/tenant-context', () => ({
   requireOrganizationId: () => 'org-test',
   getTenantContext: () => ({ userId: 'user-test' }),
 }));
+vi.mock('./payment-terms.service', () => ({
+  getInvoicePaymentDays: vi.fn(async () => 15),
+}));
 vi.mock('./supplier.service', () => ({
   findSupplierByBankAccount: vi.fn(),
   findSupplierIdByName: vi.fn(),

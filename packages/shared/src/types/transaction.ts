@@ -319,6 +319,8 @@ export interface SettlementTargetDto {
   label: string;
   counterparty: string;
   issuedAt: string;
+  /** When the document falls due; null when it has no due date (opening balances, older bills). */
+  dueDate: string | null;
   totalAmount: number;
   allocatedAmount: number;
   remainingAmount: number;

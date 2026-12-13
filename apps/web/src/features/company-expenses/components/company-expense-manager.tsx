@@ -28,7 +28,7 @@ import { CompanyExpensesTable } from '@/features/company-expenses/components/com
 import { DeleteCompanyExpenseDialog } from '@/features/company-expenses/components/delete-company-expense-dialog';
 import { useCompanyExpenseSummary } from '@/features/company-expenses/hooks/use-company-expense-summary';
 import { useCompanyExpenses } from '@/features/company-expenses/hooks/use-company-expenses';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatMoney } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
@@ -52,12 +52,7 @@ export function CompanyExpenseManager() {
   const [supplyDateFocusRequest, setSupplyDateFocusRequest] = useState(0);
   const [expenseToDelete, setExpenseToDelete] = useState<CompanyExpenseDto | null>(null);
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const vehiclesQuery = useAllVehicles();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
 
   const params = {

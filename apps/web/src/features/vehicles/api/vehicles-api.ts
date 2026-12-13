@@ -4,6 +4,7 @@ import type {
   DeleteVehicleResult,
   PaginationMeta,
   VehicleDto,
+  VehicleOptionsQueryInput,
   VehicleWriteRequest,
 } from '@rental-admin/shared';
 
@@ -27,6 +28,19 @@ export const fetchVehicles = async (
   return { vehicles: response.data.data, pagination: response.data.pagination };
 };
 
+/** Every vehicle, for pickers (the paged list stops at 100). */
+export const fetchAllVehicles = async (
+  params: VehicleOptionsQueryInput = {},
+  signal?: AbortSignal,
+): Promise<{ vehicles: VehicleDto[] }> => {
+  const response = await apiClient.get<ApiResponse<VehicleDto[]>>('/vehicles/options', {
+    params,
+    signal,
+  });
+
+  return { vehicles: unwrap(response.data) };
+};
+
 export const fetchVehicle = async (id: string, signal?: AbortSignal): Promise<VehicleDto> => {
   const response = await apiClient.get<ApiResponse<VehicleDto>>(`/vehicles/${id}`, { signal });
 
@@ -39,10 +53,7 @@ export const createVehicle = async (body: VehicleWriteRequest): Promise<VehicleD
   return unwrap(response.data);
 };
 
-export const updateVehicle = async (
-  id: string,
-  body: VehicleWriteRequest,
-): Promise<VehicleDto> => {
+export const updateVehicle = async (id: string, body: VehicleWriteRequest): Promise<VehicleDto> => {
   const response = await apiClient.patch<ApiResponse<VehicleDto>>(`/vehicles/${id}`, body);
 
   return unwrap(response.data);

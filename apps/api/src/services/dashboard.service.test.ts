@@ -9,6 +9,7 @@ import {
 } from './dashboard.service';
 
 const dinarTarget = {
+  dueDate: null,
   currency: 'RSD',
   exchangeRate: null,
   currencyTotalAmount: null,

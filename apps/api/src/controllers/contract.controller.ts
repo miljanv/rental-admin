@@ -18,6 +18,10 @@ export const listContracts = async (req: Request, res: Response): Promise<void> 
   sendPaginated(res, contracts, pagination);
 };
 
+export const listContractOptions = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await contractService.listContractOptions());
+};
+
 export const getContract = async (req: Request, res: Response): Promise<void> => {
   const { id } = validated<ContractIdParams>(req, 'params');
   const contract = await contractService.getContract(id);

@@ -7,6 +7,7 @@ import type {
   CashTripPaymentStatus,
   ContractStatus,
   DriverListKind,
+  DriverOptionsQueryInput,
   DriverReportStatus,
   DriverSortField,
   DriverStatus,
@@ -35,6 +36,7 @@ import type {
   VehicleSortField,
   VehicleStatus,
   VehicleType,
+  VehicleOptionsQueryInput,
 } from '@rental-admin/shared';
 
 export interface TransportPermitListQueryParams {
@@ -375,6 +377,7 @@ export const queryKeys = {
   drivers: {
     all: ['drivers'] as const,
     list: (params: DriverListQueryParams) => ['drivers', 'list', params] as const,
+    options: (params: DriverOptionsQueryInput) => ['drivers', 'options', params] as const,
     detail: (id: string) => ['drivers', 'detail', id] as const,
     documents: (driverId: string) => ['drivers', driverId, 'documents'] as const,
     absenceAttestations: (driverId: string) =>
@@ -392,6 +395,7 @@ export const queryKeys = {
   vehicles: {
     all: ['vehicles'] as const,
     list: (params: VehicleListQueryParams) => ['vehicles', 'list', params] as const,
+    options: (params: VehicleOptionsQueryInput) => ['vehicles', 'options', params] as const,
     detail: (id: string) => ['vehicles', 'detail', id] as const,
     inspections: (vehicleId: string) => ['vehicles', vehicleId, 'inspections'] as const,
     expiringInspections: (days: number) => ['vehicles', 'expiring-inspections', days] as const,
@@ -414,12 +418,14 @@ export const queryKeys = {
   partners: {
     all: ['partners'] as const,
     list: (params: PartnerListQueryParams) => ['partners', 'list', params] as const,
+    options: () => ['partners', 'options'] as const,
     detail: (id: string) => ['partners', 'detail', id] as const,
     ledger: (id: string, params: PartnerLedgerQuery) => ['partners', 'ledger', id, params] as const,
   },
   suppliers: {
     all: ['suppliers'] as const,
     list: (params: SupplierListQueryParams) => ['suppliers', 'list', params] as const,
+    options: () => ['suppliers', 'options'] as const,
     detail: (id: string) => ['suppliers', 'detail', id] as const,
     ledger: (id: string, params: SupplierLedgerQuery) =>
       ['suppliers', 'ledger', id, params] as const,
@@ -427,6 +433,7 @@ export const queryKeys = {
   contracts: {
     all: ['contracts'] as const,
     list: (params: ContractListQueryParams) => ['contracts', 'list', params] as const,
+    options: () => ['contracts', 'options'] as const,
     detail: (id: string) => ['contracts', 'detail', id] as const,
     documents: (contractId: string) => ['contracts', contractId, 'documents'] as const,
     passengerLists: (contractId: string) => ['contracts', contractId, 'passenger-lists'] as const,
@@ -451,6 +458,7 @@ export const queryKeys = {
       ['transactions', 'reports', from, to, paymentMethod] as const,
     vatReport: (from?: string, to?: string) => ['transactions', 'vat-report', from, to] as const,
     openItems: ['transactions', 'open-items'] as const,
+    receivablesAging: ['transactions', 'receivables-aging'] as const,
     reconciliation: ['transactions', 'reconciliation'] as const,
     missingSupplyDates: ['transactions', 'missing-supply-dates'] as const,
   },

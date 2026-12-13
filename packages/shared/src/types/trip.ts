@@ -285,6 +285,8 @@ export interface TripDto {
   invoicedAt: string | null;
   /** Date when the invoiced transport service was supplied. */
   invoiceSupplyDate: string | null;
+  /** Payment due date as saved with the invoice; null on invoices issued before it existed. */
+  invoiceDueDate: string | null;
   startKm: number | null;
   endKm: number | null;
   fuelLiters: number | null;

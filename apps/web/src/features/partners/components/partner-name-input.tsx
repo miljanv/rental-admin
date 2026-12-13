@@ -4,7 +4,7 @@ import { partnerSelectLabel, type PartnerDto } from '@rental-admin/shared';
 import { useMemo } from 'react';
 
 import { Input } from '@/components/ui/input';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { sortAlphabetically } from '@/lib/sort-options';
 
 interface PartnerNameInputProps {
@@ -63,7 +63,7 @@ export function PartnerNameInput({
   listId = `${id}-partner-options`,
   onPartnerIdChange,
 }: PartnerNameInputProps) {
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const partnersQuery = useAllPartners();
   const options = useMemo(
     () => partnerNameOptions(partnersQuery.data?.partners ?? []),
     [partnersQuery.data?.partners],

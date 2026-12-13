@@ -18,6 +18,10 @@ export const listPartners = async (req: Request, res: Response): Promise<void> =
   sendPaginated(res, partners, pagination);
 };
 
+export const listPartnerOptions = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await partnerService.listPartnerOptions());
+};
+
 export const getPartner = async (req: Request, res: Response): Promise<void> => {
   const { id } = validated<PartnerIdParams>(req, 'params');
   const partner = await partnerService.getPartner(id);

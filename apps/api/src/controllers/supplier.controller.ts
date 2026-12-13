@@ -17,6 +17,10 @@ export const listSuppliers = async (req: Request, res: Response): Promise<void> 
   sendPaginated(res, suppliers, pagination);
 };
 
+export const listSupplierOptions = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await supplierService.listSupplierOptions());
+};
+
 export const getSupplier = async (req: Request, res: Response): Promise<void> => {
   const { id } = validated<SupplierIdParams>(req, 'params');
   const supplier = await supplierService.getSupplier(id);

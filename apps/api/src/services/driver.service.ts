@@ -8,6 +8,7 @@ import {
   type DriverSortField,
   type DriverStatusOverviewDto,
   type DriverWriteRequest,
+  type DriverOptionsQuery,
   type ListDriversQuery,
   type PaginationMeta,
   type SortOrder,
@@ -56,11 +57,7 @@ const isJmbgConflict = (error: unknown): boolean => {
   return (error as { code: unknown }).code === 'P2002';
 };
 
-export const listDrivers = async (
-  query: ListDriversQuery,
-): Promise<{ drivers: DriverDto[]; pagination: PaginationMeta }> => {
-  const orderBy: DriverOrderBy = { [query.sortBy]: query.sortOrder };
-
+const driverWhere = (query: Partial<Pick<ListDriversQuery, 'kind' | 'status' | 'search'>>) => {
   const mechanicTitle = { contains: MECHANIC_JOB_TITLE, mode: 'insensitive' as const };
   const drivingTitle = { contains: 'Vozač', mode: 'insensitive' as const };
   const kindWhere =
@@ -86,6 +83,15 @@ export const listDrivers = async (
       : {}),
   };
 
+  return where;
+};
+
+export const listDrivers = async (
+  query: ListDriversQuery,
+): Promise<{ drivers: DriverDto[]; pagination: PaginationMeta }> => {
+  const orderBy: DriverOrderBy = { [query.sortBy]: query.sortOrder };
+  const where = driverWhere(query);
+
   const [total, records] = await Promise.all([
     prisma.driver.count({ where }),
     prisma.driver.findMany({
@@ -100,6 +106,20 @@ export const listDrivers = async (
     drivers: records.map((record: DriverRecord) => toDriverDto(record)),
     pagination: buildPaginationMeta({ page: query.page, limit: query.limit, total }),
   };
+};
+
+/** Safety cap for picker lists; far above any firm's staff. */
+const OPTIONS_MAX = 5_000;
+
+/** Every driver matching kind/status, for pickers (paged lists stop at 100). */
+export const listDriverOptions = async (query: DriverOptionsQuery): Promise<DriverDto[]> => {
+  const records = await prisma.driver.findMany({
+    where: driverWhere(query),
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    take: OPTIONS_MAX,
+  });
+
+  return records.map((record: DriverRecord) => toDriverDto(record));
 };
 
 const utcTodayIso = (): string => new Date().toISOString().slice(0, 10);

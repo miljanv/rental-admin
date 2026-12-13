@@ -38,7 +38,7 @@ import {
   useSefPurchaseExpenseDraft,
 } from '@/features/sef/hooks/use-sef-purchase-invoices';
 import { PaymentMethodSelect } from '@/features/transactions/components/payment-method-select';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatDate, formatMoney } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
@@ -60,7 +60,7 @@ interface SefPurchaseExpenseDialogProps {
 export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpenseDialogProps) {
   const draft = useSefPurchaseExpenseDraft(invoice?.id ?? null);
   const create = useCreateExpenseFromSefPurchaseInvoice();
-  const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
+  const vehiclesQuery = useAllVehicles();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
   const form = useForm<SefPurchaseInvoiceExpenseInput, unknown, SefPurchaseInvoiceExpenseRequest>({
     resolver: zodResolver(sefPurchaseInvoiceExpenseSchema),

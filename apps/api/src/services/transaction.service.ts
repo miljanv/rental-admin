@@ -33,6 +33,7 @@ import type {
   TransactionWriteRequest,
   UnsettledAdvanceGroupDto,
   UnsettledAdvancesDto,
+  ReceivablesAgingDto,
   UnsettledAdvancesQuery,
 } from '@rental-admin/shared';
 import {
@@ -40,6 +41,7 @@ import {
   bankStatementXmlImportSchema,
   companyExpenseFinanceCategory,
   defaultFinanceReportRange,
+  invoiceDueDate,
   isUnallocatableCategory,
   toDinars,
 } from '@rental-admin/shared';
@@ -66,7 +68,9 @@ import {
   toTransactionDto,
   type FinanceTransactionRecord,
 } from '../utils/transaction-mapper';
+import { belgradeToday, buildReceivablesAging } from '../utils/receivables-aging';
 import { requireOrganizationId } from '../utils/tenant-context';
+import { getInvoicePaymentDays } from './payment-terms.service';
 import {
   FINANCE_EXPORT_LEDGER_LIMIT,
   buildFinanceExportDocument,
@@ -1749,6 +1753,7 @@ const listVatReturnTargets = async (
         label: vatReturnLabel(record),
         counterparty: 'Poreska uprava',
         issuedAt: toIsoDate(record.filedAt ?? vatReturnPeriodEnd(record)),
+        dueDate: null,
         totalAmount: record.amount,
         allocatedAmount,
         remainingAmount: roundMoney(record.amount - allocatedAmount),
@@ -1912,6 +1917,7 @@ const listCompanyExpenseSettlementTargets = async (
           .join(' · '),
         counterparty: record.supplier,
         issuedAt: toIsoDate(record.issuedAt),
+        dueDate: record.dueDate ? toIsoDate(record.dueDate) : null,
         totalAmount: record.amountWithVat,
         allocatedAmount,
         remainingAmount,
@@ -1965,6 +1971,17 @@ const tripLabel = (record: {
     .filter(Boolean)
     .join(' · ');
 };
+
+/** Saved due date of a trip invoice, or its invoice date plus the firm's payment days. */
+const tripInvoiceDueDate = (
+  trip: { invoicedAt: Date | null; invoiceDueDate: Date | null; departureDate: Date },
+  paymentDays: number,
+): string =>
+  invoiceDueDate(
+    toIsoDate(trip.invoicedAt ?? trip.departureDate),
+    trip.invoiceDueDate ? toIsoDate(trip.invoiceDueDate) : null,
+    paymentDays,
+  );
 
 const listTripInvoiceSettlementTargets = async (
   query: ListSettlementTargetsQuery,
@@ -2032,6 +2049,7 @@ const listTripInvoiceSettlementTargets = async (
     seriesGroups.set(trip.invoiceGroupId, group);
   }
 
+  const paymentDays = await getInvoicePaymentDays();
   const standaloneAllocated = await allocatedByTarget(
     'TRIP_INVOICE',
     standalone.map((trip) => trip.id),
@@ -2054,6 +2072,7 @@ const listTripInvoiceSettlementTargets = async (
       label: tripLabel(trip),
       counterparty: tripCounterparty(trip),
       issuedAt: toIsoDate(trip.invoicedAt ?? trip.departureDate),
+      dueDate: tripInvoiceDueDate(trip, paymentDays),
       totalAmount,
       allocatedAmount,
       remainingAmount: roundMoney(totalAmount - allocatedAmount),
@@ -2075,6 +2094,7 @@ const listTripInvoiceSettlementTargets = async (
       recommended: first
         ? matchesPreferredCounterparty(first.partnerId, tripCounterparty(first), preferred)
         : false,
+      dueDate: first ? tripInvoiceDueDate(first, paymentDays) : null,
       label: first
         ? `${tripLabel(first)} · serija ${group.length} dana`
         : `Serijska faktura ${groupId}`,
@@ -2180,6 +2200,10 @@ export const getOpenItemsTotals = async (): Promise<OpenItemsTotalsDto> => {
 
   return { receivables: openItemsTotal(receivables), payables: openItemsTotal(payables) };
 };
+
+/** Open customer invoices by buyer and by days past due, as of today. */
+export const getReceivablesAging = async (): Promise<ReceivablesAgingDto> =>
+  buildReceivablesAging(await listAllSettlementTargets('INCOME'), belgradeToday());
 
 const listOpeningDebtTargets = async (
   type: TransactionType,
@@ -2302,6 +2326,7 @@ export const getSettlementTarget = async (
       label: vatReturnLabel(record),
       counterparty: 'Poreska uprava',
       issuedAt: toIsoDate(record.filedAt ?? vatReturnPeriodEnd(record)),
+      dueDate: null,
       totalAmount: record.amount,
       allocatedAmount,
       remainingAmount: roundMoney(record.amount - allocatedAmount),
@@ -2325,6 +2350,7 @@ export const getSettlementTarget = async (
       label: 'Početni dug',
       counterparty: record.partner ? partnerDisplayName(record.partner) : record.supplier!.name,
       issuedAt: toIsoDate(record.asOfDate),
+      dueDate: null,
       totalAmount: record.amount,
       allocatedAmount,
       remainingAmount: roundMoney(record.amount - allocatedAmount),
@@ -2356,6 +2382,7 @@ export const getSettlementTarget = async (
         .join(' · '),
       counterparty: record.supplier,
       issuedAt: toIsoDate(record.issuedAt),
+      dueDate: record.dueDate ? toIsoDate(record.dueDate) : null,
       totalAmount: record.amountWithVat,
       allocatedAmount,
       remainingAmount: roundMoney(record.amountWithVat - allocatedAmount),
@@ -2396,6 +2423,7 @@ export const getSettlementTarget = async (
       label: tripLabel(record),
       counterparty: tripCounterparty(record),
       issuedAt: toIsoDate(record.invoicedAt),
+      dueDate: tripInvoiceDueDate(record, await getInvoicePaymentDays()),
       totalAmount,
       allocatedAmount,
       remainingAmount: roundMoney(totalAmount - allocatedAmount),
@@ -2430,6 +2458,7 @@ export const getSettlementTarget = async (
     label: `${tripLabel(first)} · serija ${rows.length} dana`,
     counterparty: tripCounterparty(first),
     issuedAt: toIsoDate(first.invoicedAt ?? first.departureDate),
+    dueDate: tripInvoiceDueDate(first, await getInvoicePaymentDays()),
     totalAmount,
     allocatedAmount,
     remainingAmount: roundMoney(totalAmount - allocatedAmount),

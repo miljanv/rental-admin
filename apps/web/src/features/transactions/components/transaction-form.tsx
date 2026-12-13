@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { PartnerNameInput } from '@/features/partners/components/partner-name-input';
 import { PaymentMethodSelect } from '@/features/transactions/components/payment-method-select';
 import { SupplierNameInput } from '@/features/transactions/components/supplier-name-input';
@@ -40,7 +40,7 @@ import {
   transactionFormSchema,
   type TransactionFormValues,
 } from '@/features/transactions/schemas/transaction-form-schema';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatMoney } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
@@ -88,18 +88,8 @@ export function TransactionForm({
   const updateMutation = useUpdateTransaction();
   const isPending = createMutation.isPending || updateMutation.isPending;
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
   const drivers = sortAlphabetically(
     driversQuery.data?.drivers ?? [],

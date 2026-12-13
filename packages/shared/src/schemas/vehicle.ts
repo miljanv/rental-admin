@@ -48,7 +48,11 @@ const toNullableNumber = (value: unknown): unknown => {
 const optionalNonNegativeNumber = (label: string, max: number) =>
   z.preprocess(
     toNullableNumber,
-    z.number().min(0, `${label} ne može biti negativno.`).max(max, `${label} nije ispravno.`).nullable(),
+    z
+      .number()
+      .min(0, `${label} ne može biti negativno.`)
+      .max(max, `${label} nije ispravno.`)
+      .nullable(),
   );
 
 const optionalNonNegativeInt = (label: string, max: number) =>
@@ -154,3 +158,9 @@ export const vehicleEnabledWriteSchema = z.object({ isEnabled: z.boolean() });
 
 export type VehicleEnabledWriteRequest = z.infer<typeof vehicleEnabledWriteSchema>;
 export type ListVehiclesQueryInput = z.input<typeof listVehiclesQuerySchema>;
+
+/** Filters for the unpaged picker list (`GET /vehicles/options`). */
+export const vehicleOptionsQuerySchema = listVehiclesQuerySchema.pick({ enabled: true });
+
+export type VehicleOptionsQuery = z.output<typeof vehicleOptionsQuerySchema>;
+export type VehicleOptionsQueryInput = z.input<typeof vehicleOptionsQuerySchema>;

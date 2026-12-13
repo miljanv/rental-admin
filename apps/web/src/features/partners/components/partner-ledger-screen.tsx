@@ -237,7 +237,14 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
             <TableCell className="max-w-[320px]">
               <span className="line-clamp-2">{entry.description}</span>
             </TableCell>
-            <TableCell>{formatDate(entry.dueDate)}</TableCell>
+            <TableCell>
+              {formatDate(entry.dueDate)}
+              {entry.daysOverdue ? (
+                <span className="text-destructive block text-xs">
+                  kasni {entry.daysOverdue} {entry.daysOverdue === 1 ? 'dan' : 'dana'}
+                </span>
+              ) : null}
+            </TableCell>
             <TableCell className="text-right">{formatMoney(entry.remainingAmount)}</TableCell>
             <TableCell className="text-right">
               {entry.debit ? formatMoney(entry.debit) : '—'}

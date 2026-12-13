@@ -10,14 +10,16 @@ import type {
   PartnerWriteRequest,
   SortOrder,
 } from '@rental-admin/shared';
-import { partnerSelectLabel } from '@rental-admin/shared';
+import { invoiceDueDate, partnerSelectLabel } from '@rental-admin/shared';
 
 import { openingLedgerEntries } from './opening-balance.service';
+import { getInvoicePaymentDays } from './payment-terms.service';
 import { prisma } from '../config/prisma';
 import { conflict, notFound } from '../utils/app-error';
 import { buildPaginationMeta } from '../utils/api-response';
 import { logger } from '../utils/logger';
 import { toPartnerDto, type PartnerRecord } from '../utils/partner-mapper';
+import { belgradeToday } from '../utils/receivables-aging';
 import { paymentSideAmount } from '../utils/transaction-mapper';
 import { requireOrganizationId } from '../utils/tenant-context';
 
@@ -100,7 +102,7 @@ const daysOverdue = (dueDate: string | null, now = new Date()): number | null =>
   }
 
   const due = parseDate(dueDate);
-  const today = parseDate(toIsoDate(now));
+  const today = parseDate(belgradeToday(now));
   const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000);
 
   return days > 0 ? days : 0;
@@ -152,6 +154,23 @@ export const listPartners = async (
     partners: records.map((record: PartnerRecord) => toPartnerDto(record)),
     pagination: buildPaginationMeta({ page: query.page, limit: query.limit, total }),
   };
+};
+
+/** Safety cap for picker lists; far above any firm's partner register. */
+const OPTIONS_MAX = 5_000;
+
+/**
+ * Every partner for pickers (trip, contract), favorites first. Paged lists stop at 100, so a
+ * partner past the first page could not be picked and was typed as free text instead.
+ */
+export const listPartnerOptions = async (): Promise<PartnerDto[]> => {
+  const records = await prisma.partner.findMany({
+    include: partnerInclude,
+    orderBy: [{ isFavorite: 'desc' }, { type: 'asc' }, { companyName: 'asc' }, { lastName: 'asc' }],
+    take: OPTIONS_MAX,
+  });
+
+  return records.map((record: PartnerRecord) => toPartnerDto(record));
 };
 
 export const setPartnerFavorite = async (id: string, isFavorite: boolean): Promise<PartnerDto> => {
@@ -237,12 +256,20 @@ export const getPartnerLedger = async (
       price: true,
       invoicedAt: true,
       invoiceSupplyDate: true,
+      invoiceDueDate: true,
       invoiceDescription: true,
       invoiceGrossAmount: true,
       invoiceGroupId: true,
     },
     orderBy: [{ invoicedAt: 'asc' }, { departureDate: 'asc' }],
   });
+  const paymentDays = await getInvoicePaymentDays();
+  const tripDueDate = (trip: { invoicedAt: Date; invoiceDueDate: Date | null }): string =>
+    invoiceDueDate(
+      toIsoDate(trip.invoicedAt),
+      trip.invoiceDueDate ? toIsoDate(trip.invoiceDueDate) : null,
+      paymentDays,
+    );
 
   const groupedTrips = new Map<string, typeof trips>();
   const standaloneTrips: typeof trips = [];
@@ -279,7 +306,7 @@ export const getPartnerLedger = async (
         documentNumber: trip.referenceNumber,
         externalDocumentNumber: null,
         description: tripInvoiceDescription(trip),
-        dueDate: null,
+        dueDate: tripDueDate({ ...trip, invoicedAt: trip.invoicedAt }),
         remainingAmount: amount,
         daysOverdue: null,
         debit: amount,
@@ -319,7 +346,7 @@ export const getPartnerLedger = async (
       description: first.invoiceDescription?.trim()
         ? `${first.invoiceDescription.trim()} · ${group.length} vožnji`
         : `${first.origin} - ${first.destination} · ${group.length} vožnji`,
-      dueDate: null,
+      dueDate: tripDueDate({ ...first, invoicedAt: first.invoicedAt }),
       remainingAmount: amount,
       daysOverdue: null,
       debit: amount,
@@ -425,7 +452,9 @@ export const getPartnerLedger = async (
     const allocatedAmount =
       allocatedByTarget.get(invoiceTargetKey(invoice.targetType, invoice.targetId)) ?? 0;
     invoice.remainingAmount = Math.max(0, roundMoney(invoice.debit - allocatedAmount));
-    invoice.daysOverdue = daysOverdue(invoice.dueDate);
+    // A paid invoice is not late, whatever its due date was.
+    invoice.daysOverdue =
+      invoice.remainingAmount > MONEY_EPSILON ? daysOverdue(invoice.dueDate) : null;
   }
 
   const paymentDrafts: PaymentLedgerDraft[] = payments

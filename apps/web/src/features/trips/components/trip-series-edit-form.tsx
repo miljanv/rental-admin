@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { ExistingPartnerHint } from '@/features/partners/components/existing-partner-hint';
 import { PartnerNameInput } from '@/features/partners/components/partner-name-input';
 import {
@@ -38,11 +38,11 @@ import {
   partnerPickerLabel,
   sortPartnersForPicker,
 } from '@/features/partners/lib/partner';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { TripAssignmentFields } from '@/features/trips/components/trip-assignment-fields';
 import { useEditTripSeries } from '@/features/trips/hooks/use-edit-trip-series';
 import { revealTripFormErrors } from '@/features/trips/lib/trip-form-errors';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles, vehicleSelectLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -132,14 +132,9 @@ export function TripSeriesEditForm({
   const driverIds = useWatch({ control: form.control, name: 'driverIds' }) ?? [];
   const clientName = useWatch({ control: form.control, name: 'clientName' });
 
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'licensePlate',
-    sortOrder: 'asc',
-  });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers();
+  const partnersQuery = useAllPartners();
 
   const vehicleOptions = sortAlphabetically(
     selectableVehicles(

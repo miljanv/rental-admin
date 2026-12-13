@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/select';
 import { QuickCreatePartnerSheet } from '@/features/contracts/components/quick-create-partner-sheet';
 import type { ContractFormValues } from '@/features/contracts/schemas/contract-form-schema';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { partnerPickerLabel, sortPartnersForPicker } from '@/features/partners/lib/partner';
 
 interface FieldProps {
@@ -82,7 +82,7 @@ export function WizardStepPartner() {
   const clientPersonalId = useWatch({ control: form.control, name: 'clientPersonalId' });
   const isLegalEntity = isLegalEntityPartnerType(clientType);
 
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const partnersQuery = useAllPartners();
   const partners = sortPartnersForPicker(partnersQuery.data?.partners ?? []);
 
   return (

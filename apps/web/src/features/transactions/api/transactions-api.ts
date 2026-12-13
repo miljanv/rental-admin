@@ -5,6 +5,7 @@ import type {
   BankStatementPreviewResult,
   MissingSupplyDatesDto,
   OpenItemsTotalsDto,
+  ReceivablesAgingDto,
   BankStatementXmlImportInput,
   BankStatementEntryWriteRequest,
   CreatePaymentAllocationResult,
@@ -209,6 +210,15 @@ export const fetchMissingSupplyDates = async (
 export const fetchOpenItemsTotals = async (signal?: AbortSignal): Promise<OpenItemsTotalsDto> => {
   const response = await apiClient.get<ApiResponse<OpenItemsTotalsDto>>(
     '/transactions/reports/open-items',
+    { signal },
+  );
+
+  return unwrap(response.data);
+};
+
+export const fetchReceivablesAging = async (signal?: AbortSignal): Promise<ReceivablesAgingDto> => {
+  const response = await apiClient.get<ApiResponse<ReceivablesAgingDto>>(
+    '/transactions/reports/receivables-aging',
     { signal },
   );
 

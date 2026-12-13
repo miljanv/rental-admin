@@ -9,6 +9,7 @@ const base = {
   issuedAt: '2026-09-26',
   supplyDate: '2026-09-25',
   invoiceNumber: 'R-1',
+  dueDate: '',
   supplier: 'Auto delovi',
   description: 'Filter ulja',
   paymentMethod: 'CASH' as const,
@@ -69,5 +70,32 @@ describe('toCompanyExpenseWriteRequest', () => {
     expect(
       toCompanyExpenseWriteRequest({ ...base, scope: 'BANK', amount: 500, vatRate: 0 }),
     ).toMatchObject({ scope: 'BANK', vehicleId: null, odometerKm: null });
+  });
+});
+
+describe('due date', () => {
+  it('is optional and sent as null when empty', () => {
+    expect(toCompanyExpenseWriteRequest({ ...base, amount: 1_000, vatRate: 0 }).dueDate).toBeNull();
+    expect(
+      toCompanyExpenseWriteRequest({ ...base, dueDate: '2026-10-26', amount: 1_000, vatRate: 0 })
+        .dueDate,
+    ).toBe('2026-10-26');
+  });
+
+  it('cannot fall before the invoice date', () => {
+    const result = companyExpenseFormSchema.safeParse({
+      ...base,
+      dueDate: '2026-09-01',
+      amount: 1_000,
+      vatRate: 0,
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]).toMatchObject({
+        path: ['dueDate'],
+        message: 'Rok plaćanja ne može biti pre datuma računa.',
+      });
+    }
   });
 });

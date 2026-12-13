@@ -5,14 +5,13 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { createDriver, updateDriver } from '@/features/drivers/api/drivers-api';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { driverFullName } from '@/features/drivers/lib/driver';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { queryKeys } from '@/lib/query-keys';
 
 /** Everyone with the mechanic's job title; a workshop has a handful, so one page is enough. */
-export const useMechanics = () =>
-  useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc', kind: 'mechanics' });
+export const useMechanics = () => useAllDrivers({ kind: 'mechanics' });
 
 /** Creates or updates a mechanic and opens their page in the Majstori tab. */
 export const useSaveMechanic = (mechanicId: string | null) => {

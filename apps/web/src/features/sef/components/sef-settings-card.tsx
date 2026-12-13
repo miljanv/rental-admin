@@ -176,7 +176,8 @@ function SefSettingsForm({ settings }: { settings: SefSettingsDto }) {
             <p className="text-destructive text-xs">{errors.paymentDays.message}</p>
           ) : (
             <p className="text-muted-foreground text-xs">
-              Datum dospeća = dan slanja na SEF + ovaj broj dana.
+              Datum dospeća = dan slanja na SEF + ovaj broj dana. Isti rok važi za fakture vožnji
+              kojima rok nije upisan ručno.
             </p>
           )}
         </div>

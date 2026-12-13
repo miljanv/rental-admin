@@ -1,7 +1,13 @@
 import {
   driverIdParamsSchema,
+  driverOptionsQuerySchema,
   driverWriteSchema,
   listDriversQuerySchema,
 } from '@rental-admin/shared';
 
-export { driverIdParamsSchema, driverWriteSchema, listDriversQuerySchema };
+export {
+  driverIdParamsSchema,
+  driverOptionsQuerySchema,
+  driverWriteSchema,
+  listDriversQuerySchema,
+};

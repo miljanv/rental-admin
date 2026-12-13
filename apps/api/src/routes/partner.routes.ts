@@ -19,6 +19,9 @@ partnerRouter.get(
   asyncHandler(partnerController.listPartners),
 );
 
+// Before '/:id', or "options" would be read as an id.
+partnerRouter.get('/options', asyncHandler(partnerController.listPartnerOptions));
+
 partnerRouter.post(
   '/',
   validateRequest({ body: partnerWriteSchema }),

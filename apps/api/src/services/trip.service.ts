@@ -1,4 +1,5 @@
 import {
+  addIsoDays,
   buildTripStats,
   computeCurrencyTransportFare,
   defaultTripStatsRange,
@@ -31,6 +32,7 @@ import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
 import { deleteAttachedFile } from './file-attachment.service';
 import { deleteOperationalPosting } from './finance-posting.service';
+import { getInvoicePaymentDays } from './payment-terms.service';
 import { assertNoActiveSefInvoice } from './sef-invoice-lock';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
@@ -228,6 +230,7 @@ const invoiceColumns = (
   input: TripInvoiceWriteRequest,
   fare: TransportVatResult,
   groupId: string | null,
+  dueDate: string | null,
 ) => {
   const common = {
     price: fare.grossAmount,
@@ -244,6 +247,7 @@ const invoiceColumns = (
       ...common,
       invoicedAt: null,
       invoiceSupplyDate: null,
+      invoiceDueDate: null,
       invoiceDescription: null,
       priceIncludesVat: null,
       invoiceDomesticAmount: null,
@@ -265,6 +269,7 @@ const invoiceColumns = (
     ...common,
     invoicedAt: parseDate(input.invoicedAt),
     invoiceSupplyDate: input.supplyDate ? parseDate(input.supplyDate) : null,
+    invoiceDueDate: dueDate ? parseDate(dueDate) : null,
     invoiceDescription: input.description,
     priceIncludesVat: input.priceIncludesVat,
     invoiceDomesticAmount: input.domesticPrice,
@@ -492,6 +497,17 @@ export const updateTrip = async (id: string, input: TripWriteRequest): Promise<T
   return trip;
 };
 
+/** The typed due date, or the invoice date plus the firm's payment days. Cash has none. */
+export const resolveInvoiceDueDate = async (
+  input: TripInvoiceWriteRequest,
+): Promise<string | null> => {
+  if (input.paymentMethod !== 'ACCOUNT') {
+    return null;
+  }
+
+  return input.dueDate ?? addIsoDays(input.invoicedAt, await getInvoicePaymentDays());
+};
+
 const invoiceSeriesMonth = async (
   trip: TripDto,
   input: TripInvoiceWriteRequest,
@@ -536,7 +552,7 @@ const invoiceSeriesMonth = async (
   await prisma.trip.updateMany({
     where: { id: { in: records.map((row) => row.id) } },
     data: {
-      ...invoiceColumns(input, dayFare, groupId),
+      ...invoiceColumns(input, dayFare, groupId, await resolveInvoiceDueDate(input)),
       invoiceDescription: input.description
         ? input.description
         : `Prevoz radnika ${bounds.from} – ${bounds.to}, ${records.length} dana`,
@@ -630,7 +646,7 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
   const record = await prisma.trip.update({
     where: { id },
     data: {
-      ...invoiceColumns(input, fare, null),
+      ...invoiceColumns(input, fare, null, await resolveInvoiceDueDate(input)),
       ...(input.paymentMethod === 'CASH'
         ? {
             paidAt: cashCollected + 0.005 >= fare.grossAmount ? current.paidAt : null,

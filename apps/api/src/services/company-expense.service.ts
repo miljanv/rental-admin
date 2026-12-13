@@ -11,7 +11,7 @@ import {
 import { assertDocumentHasNoAllocations } from '../utils/settled-document';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { prisma } from '../config/prisma';
-import { badRequest, notFound } from '../utils/app-error';
+import { badRequest, conflict, notFound } from '../utils/app-error';
 import { toCompanyExpenseDto, type CompanyExpenseRecord } from '../utils/company-expense-mapper';
 import { logger } from '../utils/logger';
 import { requireOrganizationId } from '../utils/tenant-context';
@@ -53,6 +53,7 @@ const toWriteData = async (input: CompanyExpenseWriteRequest) => {
     supplyDate: parseDate(input.supplyDate),
     paidAt: null,
     invoiceNumber: input.invoiceNumber,
+    dueDate: input.dueDate ? parseDate(input.dueDate) : null,
     supplier: input.supplier,
     supplierId,
     description: input.description,
@@ -65,6 +66,39 @@ const toWriteData = async (input: CompanyExpenseWriteRequest) => {
     vehicleId: input.vehicleId,
     odometerKm: input.odometerKm,
   };
+};
+
+/**
+ * The same supplier's invoice number twice in one year is the same bill entered again (a supplier
+ * may restart numbering each year, so other years do not count). Comparison ignores case and
+ * spaces at the ends; a bill without a number is never checked.
+ */
+const assertNotDuplicateInvoice = async (
+  input: Pick<CompanyExpenseWriteRequest, 'invoiceNumber' | 'supplier' | 'issuedAt'>,
+  exceptId?: string,
+): Promise<void> => {
+  const invoiceNumber = input.invoiceNumber?.trim();
+  if (!invoiceNumber) return;
+
+  const supplierId = await findSupplierIdByName(input.supplier);
+  const year = input.issuedAt.slice(0, 4);
+  const duplicate = await prisma.companyExpense.findFirst({
+    where: {
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+      invoiceNumber: { equals: invoiceNumber, mode: 'insensitive' },
+      issuedAt: { gte: parseDate(`${year}-01-01`), lte: parseDate(`${year}-12-31`) },
+      ...(supplierId
+        ? { supplierId }
+        : { supplier: { equals: input.supplier.trim(), mode: 'insensitive' } }),
+    },
+    select: { issuedAt: true, supplier: true },
+  });
+
+  if (duplicate) {
+    throw conflict(
+      `Račun broj ${invoiceNumber} dobavljača ${duplicate.supplier} je već unet (datum računa ${duplicate.issuedAt.toISOString().slice(0, 10)}).`,
+    );
+  }
 };
 
 const expensePeriodWhere = (query: ListCompanyExpensesQuery | CompanyExpenseSummaryQuery) => {
@@ -148,13 +182,13 @@ export const getCompanyExpense = async (
 
 export const createCompanyExpense = async (
   input: CompanyExpenseWriteRequest,
-  /** The incoming SEF invoice the expense is made from, if any, with its status and due date. */
+  /** The incoming SEF invoice the expense is made from, if any, with its status. */
   source: {
     sefPurchaseInvoiceId: string;
     sefPurchaseStatus: string;
-    dueDate: string | null;
   } | null = null,
 ): Promise<CompanyExpenseDto> => {
+  await assertNotDuplicateInvoice(input);
   await assertVehicleExists(input.vehicleId);
 
   const record = await prisma.companyExpense.create({
@@ -164,7 +198,6 @@ export const createCompanyExpense = async (
       sefPurchaseInvoiceId: source?.sefPurchaseInvoiceId ?? null,
       sefPurchaseStatus: source?.sefPurchaseStatus ?? null,
       sefStatusCheckedAt: source ? new Date() : null,
-      dueDate: source?.dueDate ? new Date(`${source.dueDate}T00:00:00.000Z`) : null,
     },
     include: companyExpenseInclude,
   });
@@ -197,6 +230,15 @@ export const updateCompanyExpense = async (
   }
   await assertDocumentHasNoAllocations([{ targetType: 'COMPANY_EXPENSE', targetId: expenseId }]);
 
+  // Only a changed number or supplier is checked, so editing an old duplicate pair stays possible.
+  if (
+    (input.invoiceNumber ?? '').trim().toLowerCase() !==
+      (existing.invoiceNumber ?? '').trim().toLowerCase() ||
+    input.supplier.trim().toLowerCase() !== existing.supplier.trim().toLowerCase() ||
+    input.issuedAt.slice(0, 4) !== existing.issuedAt.toISOString().slice(0, 4)
+  ) {
+    await assertNotDuplicateInvoice(input, expenseId);
+  }
   await assertVehicleExists(input.vehicleId);
 
   const record = await prisma.companyExpense.update({

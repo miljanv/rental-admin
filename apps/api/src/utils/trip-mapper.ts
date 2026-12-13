@@ -118,6 +118,7 @@ export interface TripRecord {
   paidAt: Date | null;
   invoicedAt: Date | null;
   invoiceSupplyDate: Date | null;
+  invoiceDueDate: Date | null;
   startKm: number | null;
   endKm: number | null;
   fuelLiters: number | null;
@@ -188,6 +189,7 @@ export const toTripDto = (record: TripRecord): TripDto => ({
   paidAt: record.paidAt ? toIsoDate(record.paidAt) : null,
   invoicedAt: record.invoicedAt ? toIsoDate(record.invoicedAt) : null,
   invoiceSupplyDate: record.invoiceSupplyDate ? toIsoDate(record.invoiceSupplyDate) : null,
+  invoiceDueDate: record.invoiceDueDate ? toIsoDate(record.invoiceDueDate) : null,
   startKm: record.startKm,
   endKm: record.endKm,
   fuelLiters: record.fuelLiters,

@@ -183,6 +183,7 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
         issuedAt: '2026-12-09',
         supplyDate: '2026-11-30',
         invoiceNumber: '8916420086',
+        dueDate: '2026-12-30',
         supplier: 'OMV',
         description: 'Gorivo, novembar',
         amountWithoutVat: 1000,
@@ -193,7 +194,7 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
         vehicleId: null,
         odometerKm: null,
       },
-      { sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'SEEN', dueDate: '2026-12-30' },
+      { sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'SEEN' },
     );
   });
 

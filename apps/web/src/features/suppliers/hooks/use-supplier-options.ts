@@ -4,16 +4,11 @@ import { useMemo } from 'react';
 
 import { useCompanyExpenseSuppliers } from '@/features/company-expenses/hooks/use-company-expense-suppliers';
 import { useFuelSuppliers } from '@/features/fuel-logs/hooks/use-fuel-suppliers';
-import { useSuppliers } from '@/features/suppliers/hooks/use-suppliers';
+import { useAllSuppliers } from '@/features/suppliers/hooks/use-all-suppliers';
 import { sortAlphabetically } from '@/lib/sort-options';
 
 export const useSupplierOptions = () => {
-  const suppliersQuery = useSuppliers({
-    page: 1,
-    limit: 100,
-    sortBy: 'name',
-    sortOrder: 'asc',
-  });
+  const suppliersQuery = useAllSuppliers();
   const companySuppliersQuery = useCompanyExpenseSuppliers();
   const fuelSuppliersQuery = useFuelSuppliers();
 

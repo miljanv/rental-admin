@@ -29,6 +29,15 @@ export const fetchPartners = async (
   return { partners: response.data.data, pagination: response.data.pagination };
 };
 
+/** Every partner, for pickers (the paged list stops at 100). */
+export const fetchAllPartners = async (
+  signal?: AbortSignal,
+): Promise<{ partners: PartnerDto[] }> => {
+  const response = await apiClient.get<ApiResponse<PartnerDto[]>>('/partners/options', { signal });
+
+  return { partners: unwrap(response.data) };
+};
+
 export const fetchPartner = async (id: string, signal?: AbortSignal): Promise<PartnerDto> => {
   const response = await apiClient.get<ApiResponse<PartnerDto>>(`/partners/${id}`, { signal });
 

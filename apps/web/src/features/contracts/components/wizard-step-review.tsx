@@ -12,9 +12,9 @@ import { useFormContext, useWatch, type UseFormReturn } from 'react-hook-form';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import type { ContractFormValues } from '@/features/contracts/schemas/contract-form-schema';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { driverFullName } from '@/features/drivers/lib/driver';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatDate, formatMoney } from '@/lib/format';
 
@@ -38,14 +38,8 @@ export function WizardStepReview() {
   const form = useFormContext<ContractFormValues>() as ContractForm;
   const values = useWatch({ control: form.control });
 
-  const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    kind: 'employees',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers({ kind: 'employees' });
   const vehicle = vehiclesQuery.data?.vehicles.find((item) => item.id === values.vehicleId);
   const driver = driversQuery.data?.drivers.find((item) => item.id === values.driverId);
 

@@ -56,20 +56,29 @@ const toWriteData = (input: ContractWriteRequest) => ({
  * the parent), so each referenced id is checked up front and reported with a field-specific message rather
  * than surfacing an opaque foreign-key-violation error from Postgres. */
 const assertReferencesExist = async (input: ContractWriteRequest): Promise<void> => {
-  const partner = await prisma.partner.findUnique({ where: { id: input.partnerId }, select: { id: true } });
+  const partner = await prisma.partner.findUnique({
+    where: { id: input.partnerId },
+    select: { id: true },
+  });
   if (!partner) {
     throw badRequest('Izabrani partner ne postoji.');
   }
 
   if (input.vehicleId) {
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: input.vehicleId }, select: { id: true } });
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { id: input.vehicleId },
+      select: { id: true },
+    });
     if (!vehicle) {
       throw badRequest('Izabrano vozilo ne postoji.');
     }
   }
 
   if (input.driverId) {
-    const driver = await prisma.driver.findUnique({ where: { id: input.driverId }, select: { id: true } });
+    const driver = await prisma.driver.findUnique({
+      where: { id: input.driverId },
+      select: { id: true },
+    });
     if (!driver) {
       throw badRequest('Izabrani vozač ne postoji.');
     }
@@ -114,6 +123,19 @@ export const listContracts = async (
     contracts: records.map((record: ContractRecord) => toContractDto(record)),
     pagination: buildPaginationMeta({ page: query.page, limit: query.limit, total }),
   };
+};
+
+/** Safety cap for picker lists. */
+const OPTIONS_MAX = 5_000;
+
+/** Every contract, newest first, for the trip forms (paged lists stop at 100). */
+export const listContractOptions = async (): Promise<ContractDto[]> => {
+  const records = await prisma.contract.findMany({
+    orderBy: { createdAt: 'desc' },
+    take: OPTIONS_MAX,
+  });
+
+  return records.map((record: ContractRecord) => toContractDto(record));
 };
 
 export const getContract = async (id: string): Promise<ContractDto> => {

@@ -26,6 +26,7 @@ import {
 } from '../schemas/driver-document.schema';
 import {
   driverIdParamsSchema,
+  driverOptionsQuerySchema,
   driverWriteSchema,
   listDriversQuerySchema,
 } from '../schemas/driver.schema';
@@ -48,6 +49,13 @@ driverRouter.get(
   '/',
   validateRequest({ query: listDriversQuerySchema }),
   asyncHandler(driverController.listDrivers),
+);
+
+// Before '/:id', or "options" would be read as an id.
+driverRouter.get(
+  '/options',
+  validateRequest({ query: driverOptionsQuerySchema }),
+  asyncHandler(driverController.listDriverOptions),
 );
 
 driverRouter.post(

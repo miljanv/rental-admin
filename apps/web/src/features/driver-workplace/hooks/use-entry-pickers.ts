@@ -1,7 +1,7 @@
 'use client';
 
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles, vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -18,14 +18,8 @@ export const useEntryPickers = (current: {
   vehicle: { id: string; licensePlate: string; make: string; model: string };
   driver: { id: string; name: string } | null;
 }): { vehicles: PickerOption[]; drivers: PickerOption[]; isPending: boolean } => {
-  const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    status: 'ACTIVE',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers({ status: 'ACTIVE' });
 
   const vehicles = sortAlphabetically(
     selectableVehicles(vehiclesQuery.data?.vehicles ?? [], [current.vehicle.id]),

@@ -64,6 +64,10 @@ export const getOpenItemsTotals = async (_req: Request, res: Response): Promise<
   sendSuccess(res, await transactionService.getOpenItemsTotals());
 };
 
+export const getReceivablesAging = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await transactionService.getReceivablesAging());
+};
+
 export const getFinanceReconciliation = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await reconciliationService.getFinanceReconciliation());
 };

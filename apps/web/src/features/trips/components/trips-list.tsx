@@ -32,9 +32,9 @@ import {
 import { DeleteTripDialog } from '@/features/trips/components/delete-trip-dialog';
 import { TripsTable } from '@/features/trips/components/trips-table';
 import { useTrips } from '@/features/trips/hooks/use-trips';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
-import { usePartners } from '@/features/partners/hooks/use-partners';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { localTodayIso } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
 import { cn } from '@/lib/utils';
@@ -81,9 +81,9 @@ export function TripsList() {
     return () => clearTimeout(timeout);
   }, [searchInput]);
 
-  const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers();
+  const partnersQuery = useAllPartners();
   const vehicles = sortAlphabetically(
     vehiclesQuery.data?.vehicles ?? [],
     (vehicle) => vehicle.licensePlate,

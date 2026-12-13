@@ -1213,6 +1213,9 @@ model Trip {
   invoicedAt                 DateTime?      @db.Date
   /// Date when the invoiced transport service was supplied; used for VAT reporting.
   invoiceSupplyDate          DateTime?      @db.Date
+  /// Payment due date of an account invoice. Null on invoices issued before it existed: those
+  /// fall due `Organization.sefPaymentDays` after `invoicedAt`.
+  invoiceDueDate             DateTime?      @db.Date
   /// Free text printed with the invoice (route, period, what was carried).
   invoiceDescription         String?
   /// Whether the typed domestic fare already included 10% VAT. The foreign fare is never taxed.

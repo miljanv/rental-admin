@@ -30,7 +30,7 @@ import {
 import { ContractsTable } from '@/features/contracts/components/contracts-table';
 import { DeleteContractDialog } from '@/features/contracts/components/delete-contract-dialog';
 import { useContracts } from '@/features/contracts/hooks/use-contracts';
-import { usePartners } from '@/features/partners/hooks/use-partners';
+import { useAllPartners } from '@/features/partners/hooks/use-all-partners';
 import { sortAlphabetically } from '@/lib/sort-options';
 import { cn } from '@/lib/utils';
 
@@ -74,7 +74,7 @@ export function ContractsList() {
     return () => clearTimeout(timeout);
   }, [searchInput]);
 
-  const partnersQuery = usePartners({ page: 1, limit: 100, sortBy: 'type', sortOrder: 'asc' });
+  const partnersQuery = useAllPartners();
   const partners = sortAlphabetically(partnersQuery.data?.partners ?? [], partnerSelectLabel);
 
   const query = useContracts({
@@ -94,7 +94,11 @@ export function ContractsList() {
   const totalPages = pagination?.totalPages ?? 0;
   const total = pagination?.total ?? 0;
   const hasFilters =
-    search.length > 0 || Boolean(status) || Boolean(partnerId) || Boolean(periodFrom) || Boolean(periodTo);
+    search.length > 0 ||
+    Boolean(status) ||
+    Boolean(partnerId) ||
+    Boolean(periodFrom) ||
+    Boolean(periodTo);
 
   return (
     <>
@@ -115,7 +119,9 @@ export function ContractsList() {
         <CardHeader>
           <CardTitle>Svi ugovori</CardTitle>
           <CardDescription>
-            {total === 0 ? 'Još nema unetih ugovora.' : `${total} ${total === 1 ? 'ugovor' : 'ugovora'}.`}
+            {total === 0
+              ? 'Još nema unetih ugovora.'
+              : `${total} ${total === 1 ? 'ugovor' : 'ugovora'}.`}
           </CardDescription>
         </CardHeader>
 

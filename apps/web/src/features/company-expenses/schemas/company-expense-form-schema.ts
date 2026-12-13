@@ -15,6 +15,8 @@ export interface CompanyExpenseFormValues {
   issuedAt: string;
   supplyDate: string;
   invoiceNumber: string;
+  /** Empty when the bill has no due date. */
+  dueDate: string;
   supplier: string;
   description: string;
   amount: number | '';
@@ -54,11 +56,15 @@ export const companyExpenseFormSchema = z
     issuedAt: isoDateSchema,
     supplyDate: isoDateSchema,
     invoiceNumber: z.string(),
+    dueDate: z.union([isoDateSchema, z.literal('')]),
     supplier: z.string().trim().min(1, 'Dobavljač je obavezan.').max(120),
     description: z.string().trim().min(1, 'Opis troška je obavezan.').max(500),
     amount: z.preprocess(
       toNumberOrUndefined,
-      z.number().positive('Iznos mora biti veći od nule.').max(100_000_000_000, 'Iznos nije ispravan.'),
+      z
+        .number()
+        .positive('Iznos mora biti veći od nule.')
+        .max(100_000_000_000, 'Iznos nije ispravan.'),
     ),
     vatRate: z.union([z.literal(0), z.literal(10), z.literal(20)]),
     paymentMethod: companyExpenseWriteSchema.shape.paymentMethod,
@@ -75,6 +81,14 @@ export const companyExpenseFormSchema = z
     ),
   })
   .superRefine((value, ctx) => {
+    if (value.dueDate && value.dueDate < value.issuedAt) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dueDate'],
+        message: 'Rok plaćanja ne može biti pre datuma računa.',
+      });
+    }
+
     if (value.scope === 'VEHICLE' && !value.vehicleId) {
       ctx.addIssue({
         code: 'custom',
@@ -109,6 +123,7 @@ export const toCompanyExpenseWriteRequest = (
     issuedAt: values.issuedAt,
     supplyDate: values.supplyDate,
     invoiceNumber: values.invoiceNumber,
+    dueDate: values.dueDate,
     supplier: values.supplier,
     description: values.description,
     paymentMethod: values.paymentMethod,
@@ -123,6 +138,7 @@ export const EMPTY_COMPANY_EXPENSE_FORM: CompanyExpenseFormValues = {
   issuedAt: '',
   supplyDate: '',
   invoiceNumber: '',
+  dueDate: '',
   supplier: '',
   description: '',
   amount: '',
@@ -139,6 +155,7 @@ export const toCompanyExpenseFormValues = (
   issuedAt: expense.issuedAt,
   supplyDate: expense.supplyDate ?? expense.issuedAt,
   invoiceNumber: expense.invoiceNumber ?? '',
+  dueDate: expense.dueDate ?? '',
   supplier: expense.supplier,
   description: expense.description,
   amount: expense.amountWithVat,

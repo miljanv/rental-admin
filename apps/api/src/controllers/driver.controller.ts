@@ -1,4 +1,9 @@
-import type { DriverIdParams, DriverWriteRequest, ListDriversQuery } from '@rental-admin/shared';
+import type {
+  DriverIdParams,
+  DriverOptionsQuery,
+  DriverWriteRequest,
+  ListDriversQuery,
+} from '@rental-admin/shared';
 import type { Request, Response } from 'express';
 
 import { validated } from '../middleware/validate-request';
@@ -10,6 +15,12 @@ export const listDrivers = async (req: Request, res: Response): Promise<void> =>
   const { drivers, pagination } = await driverService.listDrivers(query);
 
   sendPaginated(res, drivers, pagination);
+};
+
+export const listDriverOptions = async (req: Request, res: Response): Promise<void> => {
+  const query = validated<DriverOptionsQuery>(req, 'query');
+
+  sendSuccess(res, await driverService.listDriverOptions(query));
 };
 
 export const getDriverStatusOverview = async (req: Request, res: Response): Promise<void> => {

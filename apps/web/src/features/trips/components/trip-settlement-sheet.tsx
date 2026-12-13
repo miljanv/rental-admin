@@ -37,7 +37,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { useCreateTripExpense } from '@/features/trips/hooks/use-create-trip-expense';
 import { useDeleteTripExpense } from '@/features/trips/hooks/use-delete-trip-expense';
 import {
@@ -94,7 +94,7 @@ export function TripSettlementSheet({ trip, onOpenChange }: TripSettlementSheetP
   const saveMutation = useUpdateTripSettlement(tripId);
   const createExpense = useCreateTripExpense(tripId);
   const deleteExpense = useDeleteTripExpense(tripId);
-  const driversQuery = useDrivers({ page: 1, limit: 100, sortBy: 'lastName', sortOrder: 'asc' });
+  const driversQuery = useAllDrivers();
   const settlement = query.data;
   const [expenseCategory, setExpenseCategory] = useState<TripExpenseCategory>('TOLL');
   const [expenseAmount, setExpenseAmount] = useState('');

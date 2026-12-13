@@ -45,3 +45,4 @@ export * from './vat-return';
 export * from './workshop';
 export * from './company-profile';
 export * from './sef';
+export * from './receivables-aging';

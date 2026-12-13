@@ -16,9 +16,9 @@ import {
 import { useContractAvailability } from '@/features/contracts/hooks/use-contract-availability';
 import type { ContractFormValues } from '@/features/contracts/schemas/contract-form-schema';
 import { driverFullName } from '@/features/drivers/lib/driver';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { selectableVehicles, vehicleLabel } from '@/features/vehicles/lib/vehicle';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { sortAlphabetically } from '@/lib/sort-options';
 
 interface FieldProps {
@@ -55,14 +55,8 @@ export function WizardStepResources({ excludeContractId }: WizardStepResourcesPr
   const serviceStartDate = useWatch({ control: form.control, name: 'serviceStartDate' });
   const serviceEndDate = useWatch({ control: form.control, name: 'serviceEndDate' });
 
-  const vehiclesQuery = useVehicles({ page: 1, limit: 100, sortBy: 'make', sortOrder: 'asc' });
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    kind: 'employees',
-  });
+  const vehiclesQuery = useAllVehicles();
+  const driversQuery = useAllDrivers({ kind: 'employees' });
   const vehicles = sortAlphabetically(
     selectableVehicles(vehiclesQuery.data?.vehicles ?? [], [
       form.formState.defaultValues?.vehicleId,

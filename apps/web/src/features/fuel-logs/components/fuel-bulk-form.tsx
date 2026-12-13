@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useDrivers } from '@/features/drivers/hooks/use-drivers';
+import { useAllDrivers } from '@/features/drivers/hooks/use-all-drivers';
 import { FuelSupplierField } from '@/features/fuel-logs/components/fuel-supplier-field';
 import { useCreateFuelLogsBulk } from '@/features/fuel-logs/hooks/use-create-fuel-logs-bulk';
 import {
@@ -29,7 +29,7 @@ import {
   EMPTY_BULK_ROW,
   type FuelLogBulkRowValues,
 } from '@/features/fuel-logs/schemas/fuel-log-bulk-form-schema';
-import { useVehicles } from '@/features/vehicles/hooks/use-vehicles';
+import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { selectableVehicles } from '@/features/vehicles/lib/vehicle';
 import { sortAlphabetically } from '@/lib/sort-options';
 
@@ -48,19 +48,8 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
   const [values, setValues] = useState(EMPTY_BULK_FORM);
   const [error, setError] = useState<string | null>(null);
 
-  const driversQuery = useDrivers({
-    page: 1,
-    limit: 100,
-    sortBy: 'lastName',
-    sortOrder: 'asc',
-    status: 'ACTIVE',
-  });
-  const vehiclesQuery = useVehicles({
-    page: 1,
-    limit: 100,
-    sortBy: 'make',
-    sortOrder: 'asc',
-  });
+  const driversQuery = useAllDrivers({ status: 'ACTIVE' });
+  const vehiclesQuery = useAllVehicles();
   const drivers = sortAlphabetically(
     driversQuery.data?.drivers ?? [],
     (driver) => `${driver.firstName} ${driver.lastName}`,
@@ -197,11 +186,16 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
                       <Select
                         value={row.vehicleId || UNSET_VEHICLE}
                         onValueChange={(vehicleId) =>
-                          updateRow(index, { vehicleId: vehicleId === UNSET_VEHICLE ? '' : vehicleId })
+                          updateRow(index, {
+                            vehicleId: vehicleId === UNSET_VEHICLE ? '' : vehicleId,
+                          })
                         }
                         disabled={mutation.isPending || vehiclesQuery.isPending}
                       >
-                        <SelectTrigger className="w-full min-w-40" aria-label={`Vozilo red ${index + 1}`}>
+                        <SelectTrigger
+                          className="w-full min-w-40"
+                          aria-label={`Vozilo red ${index + 1}`}
+                        >
                           <SelectValue placeholder="Registracija" />
                         </SelectTrigger>
                         <SelectContent>
@@ -223,7 +217,8 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
                         value={row.litersFilled}
                         onChange={(event) =>
                           updateRow(index, {
-                            litersFilled: event.target.value === '' ? '' : Number(event.target.value),
+                            litersFilled:
+                              event.target.value === '' ? '' : Number(event.target.value),
                           })
                         }
                         disabled={mutation.isPending}
@@ -253,7 +248,10 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
                         }
                         disabled={mutation.isPending || driversQuery.isPending}
                       >
-                        <SelectTrigger className="w-full min-w-36" aria-label={`Vozač red ${index + 1}`}>
+                        <SelectTrigger
+                          className="w-full min-w-36"
+                          aria-label={`Vozač red ${index + 1}`}
+                        >
                           <SelectValue placeholder="Vozač" />
                         </SelectTrigger>
                         <SelectContent>
@@ -276,7 +274,10 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
                         }
                         disabled={mutation.isPending}
                       >
-                        <SelectTrigger className="w-full min-w-28" aria-label={`Tip goriva red ${index + 1}`}>
+                        <SelectTrigger
+                          className="w-full min-w-28"
+                          aria-label={`Tip goriva red ${index + 1}`}
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -307,7 +308,13 @@ export function FuelBulkForm({ onDone }: FuelBulkFormProps) {
             </table>
           </div>
 
-          <Button type="button" variant="outline" size="sm" onClick={addRow} disabled={mutation.isPending}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={addRow}
+            disabled={mutation.isPending}
+          >
             <Plus className="size-4" aria-hidden />
             Dodaj red
           </Button>
