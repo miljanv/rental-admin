@@ -213,26 +213,6 @@ export function CompanyExpenseForm({
                 disabled={isPending}
                 ariaInvalid={Boolean(errors.supplier)}
                 value={supplier}
-            <Field
-              id="dueDate"
-              label="Rok plaćanja (nije obavezno)"
-              error={errors.dueDate?.message}
-            >
-              <Controller
-                control={form.control}
-                name="dueDate"
-                render={({ field }) => (
-                  <DateField
-                    id="dueDate"
-                    value={field.value}
-                    onChange={field.onChange}
-                    disabled={isPending}
-                    aria-invalid={Boolean(errors.dueDate)}
-                  />
-                )}
-              />
-            </Field>
-
                 onChange={(value) => form.setValue('supplier', value, { shouldValidate: true })}
                 onBlur={() => form.trigger('supplier')}
               />
