@@ -11,6 +11,7 @@ import {
   type UnsettledAdvanceGroupDto,
 } from '@rental-admin/shared';
 import { Plus, RefreshCw } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { DateField } from '@/components/common/date-field';
@@ -39,6 +40,7 @@ import { TransactionForm } from '@/features/transactions/components/transaction-
 import { TransactionsTable } from '@/features/transactions/components/transactions-table';
 import { UnsettledAdvancesCard } from '@/features/transactions/components/unsettled-advances-card';
 import { VatReportCard } from '@/features/transactions/components/vat-report-card';
+import { useTransaction } from '@/features/transactions/hooks/use-transaction';
 import { useTransactions } from '@/features/transactions/hooks/use-transactions';
 import { formatDate, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -81,6 +83,26 @@ export function FinanceManager() {
   const [transactionToAllocate, setTransactionToAllocate] = useState<TransactionDto | null>(null);
   const [groupToSettle, setGroupToSettle] = useState<UnsettledAdvanceGroupDto | null>(null);
   const [activeTab, setActiveTab] = useState<FinanceTabId>('overview');
+  const router = useRouter();
+  // "/finance?payment=<id>": a payment opened from a partner's ledger, shown with its links.
+  const linkedPaymentId = useSearchParams().get('payment');
+  const linkedPayment = useTransaction(linkedPaymentId);
+  const [openedPaymentId, setOpenedPaymentId] = useState<string | null>(null);
+
+  if (!linkedPaymentId && openedPaymentId) {
+    // The link was handled and cleared; the same payment may be opened from the ledger again.
+    setOpenedPaymentId(null);
+  } else if (linkedPayment.data && openedPaymentId !== linkedPayment.data.id) {
+    setOpenedPaymentId(linkedPayment.data.id);
+    setActiveTab(linkedPayment.data.sourceType === 'BANK_STATEMENT' ? 'statements' : 'ledger');
+    setTransactionToAllocate(linkedPayment.data);
+  }
+
+  useEffect(() => {
+    if (openedPaymentId) {
+      router.replace('/finance', { scroll: false });
+    }
+  }, [openedPaymentId, router]);
 
   const type = typeFilter === ALL ? undefined : typeFilter;
   const category = categoryFilter === ALL ? undefined : categoryFilter;
@@ -288,6 +310,16 @@ export function FinanceManager() {
           </button>
         ))}
       </div>
+
+      {linkedPayment.isError ? (
+        <div className="mb-6">
+          <ErrorState
+            error={linkedPayment.error}
+            title="Uplata sa kartice nije učitana"
+            onRetry={() => void linkedPayment.refetch()}
+          />
+        </div>
+      ) : null}
 
       {unresolvedQuery.isError ? (
         <ErrorState

@@ -5,6 +5,7 @@ import type {
   PartnerDto,
   PartnerLedgerDto,
   PartnerLedgerEntryDto,
+  PartnerLedgerSettlementDto,
   PartnerLedgerQuery,
   PartnerSortField,
   PartnerWriteRequest,
@@ -387,6 +388,7 @@ export const getPartnerLedger = async (
 
   const allocationsByTransaction = new Map<string, typeof allocations>();
   const allocatedByTarget = new Map<string, number>();
+  const settlementsByTarget = new Map<string, PartnerLedgerSettlementDto[]>();
 
   for (const allocation of allocations) {
     const transactionDate = toIsoDate(allocation.transaction.occurredAt);
@@ -398,6 +400,14 @@ export const getPartnerLedger = async (
 
     if (countsForPeriodEnd) {
       allocatedByTarget.set(key, (allocatedByTarget.get(key) ?? 0) + allocation.amount);
+      settlementsByTarget.set(key, [
+        ...(settlementsByTarget.get(key) ?? []),
+        {
+          transactionId: allocation.transactionId,
+          occurredAt: transactionDate,
+          amount: allocation.amount,
+        },
+      ]);
     }
 
     const group = allocationsByTransaction.get(allocation.transactionId) ?? [];
@@ -452,6 +462,13 @@ export const getPartnerLedger = async (
     const allocatedAmount =
       allocatedByTarget.get(invoiceTargetKey(invoice.targetType, invoice.targetId)) ?? 0;
     invoice.remainingAmount = Math.max(0, roundMoney(invoice.debit - allocatedAmount));
+    invoice.settledBy = (
+      settlementsByTarget.get(invoiceTargetKey(invoice.targetType, invoice.targetId)) ?? []
+    ).sort(
+      (left, right) =>
+        left.occurredAt.localeCompare(right.occurredAt) ||
+        left.transactionId.localeCompare(right.transactionId),
+    );
     // A paid invoice is not late, whatever its due date was.
     invoice.daysOverdue =
       invoice.remainingAmount > MONEY_EPSILON ? daysOverdue(invoice.dueDate) : null;

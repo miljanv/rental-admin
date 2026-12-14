@@ -93,6 +93,13 @@ export const PARTNER_LEDGER_ENTRY_TYPE_LABELS: Record<PartnerLedgerEntryType, st
   EXCHANGE_DIFFERENCE: 'Kursna razlika',
 };
 
+/** One payment that closed (part of) an invoice on the partner ledger. */
+export interface PartnerLedgerSettlementDto {
+  transactionId: string;
+  occurredAt: string;
+  amount: number;
+}
+
 export interface PartnerLedgerEntryDto {
   id: string;
   type: PartnerLedgerEntryType;
@@ -109,6 +116,8 @@ export interface PartnerLedgerEntryDto {
   balance: number;
   sourceType: 'TRIP_INVOICE' | 'TRIP_SERIES_INVOICE' | 'FINANCE_TRANSACTION' | 'OPENING';
   sourceId: string | null;
+  /** Invoices only: the payments linked to it, oldest first, so a wrong link can be found. */
+  settledBy?: PartnerLedgerSettlementDto[];
 }
 
 export interface PartnerLedgerSummaryDto {
