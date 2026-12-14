@@ -175,6 +175,7 @@ beforeEach(() => {
   vi.mocked(prisma.openingBalance.findMany).mockResolvedValue([]);
   vi.mocked(prisma.vatReturn.findMany).mockResolvedValue([]);
   vi.mocked(prisma.tripBillingDocument.findMany).mockResolvedValue([]);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
   rows = [];
   allocations = [];
   vi.mocked(prisma.$transaction).mockImplementation((callback) => {
@@ -587,6 +588,27 @@ describe('bank statement posting', () => {
     });
     expect(result).toMatchObject({ allocated: 1, unallocated: 1 });
     expect(result.transactions[0]).toMatchObject({ allocatedAmount: 100, unallocatedAmount: 40 });
+  });
+  it('does not pay the oldest bill while an earlier payment of the supplier is unlinked', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'earlier-payment' }]);
+    const preview = await previewBankStatementXml({ xml: xml() });
+    expect(preview.rows[0]).toMatchObject({ status: 'UNALLOCATED', allocatedAmount: 0 });
+    expect(preview.rows[0]?.matchReason).toContain('povežite je ručno');
+    const result = await importBankStatementXml({
+      xml: xml(),
+      rememberMatchedAccounts: false,
+    });
+    expect(result).toMatchObject({ allocated: 0, unallocated: 1 });
+    expect(allocations).toHaveLength(0);
+  });
+  it('still pays the quoted bill while an earlier payment of the supplier is unlinked', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'earlier-payment' }]);
+    const result = await importBankStatementXml({
+      xml: xml({ reference: '123/26' }),
+      rememberMatchedAccounts: false,
+    });
+    expect(result.unallocated).toBe(0);
+    expect(allocations[0]).toMatchObject({ targetId: expense.id, amount: 100 });
   });
   it('keeps unknown counterparties as paid, unallocated transactions', async () => {
     vi.mocked(findSupplierByBankAccount).mockResolvedValue(null);

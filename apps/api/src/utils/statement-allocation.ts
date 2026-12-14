@@ -84,15 +84,24 @@ const referencedTargets = (
   return loose.length === 1 ? loose : [];
 };
 
-/** An explicit reference must never silently pay a different invoice. */
+/** Whether the payment quotes something to match on; without it, bills are paid oldest first. */
+export const hasPaymentReference = (reference: string | null): boolean =>
+  Boolean(reference && referenceKey(reference));
+
+/**
+ * An explicit reference must never silently pay a different invoice. `oldestFirst: false` leaves a
+ * payment without a reference unallocated instead of paying the oldest open bills.
+ */
 export const planStatementAllocations = (
   available: number,
   targets: StatementAllocationTarget[],
   reference: string | null,
+  { oldestFirst = true }: { oldestFirst?: boolean } = {},
 ): Array<StatementAllocationTarget & { amount: number }> => {
   const open = targets.filter((target) => target.remainingAmount > 0.005);
-  const candidates =
-    reference && referenceKey(reference) ? referencedTargets(open, reference) : open;
+  const referenced = reference && hasPaymentReference(reference) ? reference : null;
+  if (!referenced && !oldestFirst) return [];
+  const candidates = referenced ? referencedTargets(open, referenced) : open;
   candidates.sort(
     (left, right) =>
       left.issuedAt.getTime() - right.issuedAt.getTime() ||

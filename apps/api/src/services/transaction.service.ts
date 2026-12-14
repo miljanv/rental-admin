@@ -51,6 +51,7 @@ import { financeWrite } from '../utils/finance-write';
 import { assertAfterOpeningCutover } from '../utils/opening-cutover';
 import { recordFinanceAudit } from '../utils/finance-audit';
 import {
+  hasPaymentReference,
   planStatementAllocations,
   type StatementAllocationTarget,
 } from '../utils/statement-allocation';
@@ -1198,6 +1199,41 @@ export const loadStatementAllocationTargets = async (
   return targets;
 };
 
+/**
+ * Whether the customer or supplier has an earlier statement payment that is still not fully
+ * linked. A later payment without a reference must then not pay the oldest bill on its own: that
+ * bill may be the one the earlier payment was for.
+ */
+const hasOlderUnallocatedPayment = async (
+  tx: TransactionClient,
+  input: {
+    id?: string;
+    type: TransactionType;
+    supplierId: string | null;
+    partnerId: string | null;
+    occurredAt: Date;
+  },
+): Promise<boolean> => {
+  const counterpartyId = input.type === 'INCOME' ? input.partnerId : input.supplierId;
+  if (!counterpartyId) return false;
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT t.id FROM transactions t
+    LEFT JOIN payment_allocations a ON a."transactionId" = t.id
+    WHERE t."organizationId" = ${requireOrganizationId()}
+      AND t."sourceType" = 'BANK_STATEMENT'
+      AND t.type::text = ${input.type}
+      AND t.currency::text = 'RSD'
+      AND t.category::text NOT IN ('TRANSFER', 'VAT')
+      AND (t."partnerId" = ${counterpartyId} OR t."supplierId" = ${counterpartyId})
+      AND t."occurredAt" < ${input.occurredAt}
+      AND t.id <> ${input.id ?? ''}
+    GROUP BY t.id
+    HAVING t.amount - COALESCE(SUM(a.amount + COALESCE(a."exchangeDifference", 0)), 0) > 0.005
+    LIMIT 1
+  `;
+  return rows.length > 0;
+};
+
 const reconcileStatement = async (
   tx: TransactionClient,
   transaction: FinanceTransactionRecord,
@@ -1206,7 +1242,11 @@ const reconcileStatement = async (
   const available = toTransactionDto(transaction).unallocatedAmount;
   if (available <= MONEY_EPSILON) return;
   const targets = await loadStatementAllocationTargets(tx, transaction);
-  for (const allocation of planStatementAllocations(available, targets, reference)) {
+  const oldestFirst =
+    hasPaymentReference(reference) || !(await hasOlderUnallocatedPayment(tx, transaction));
+  for (const allocation of planStatementAllocations(available, targets, reference, {
+    oldestFirst,
+  })) {
     await tx.paymentAllocation.upsert({
       where: {
         transactionId_targetType_targetId: {
@@ -1271,6 +1311,8 @@ export const previewBankStatementXml = async (
   const occurrences = new Map<string, number>();
   const seenSourceIds = new Set<string>();
   const plannedByTarget = new Map<string, number>();
+  // Earliest date of a row in this statement left not fully linked, per customer or supplier.
+  const leftUnallocatedSince = new Map<string, number>();
 
   for (const [index, entry] of parsed.entries.entries()) {
     const accountNumber = normalizeBankAccount(entry.payeeAccountNumber);
@@ -1391,10 +1433,24 @@ export const previewBankStatementXml = async (
           (plannedByTarget.get(`${target.targetType}:${target.targetId}`) ?? 0),
       ),
     }));
+    const occurredAt = parseDate(entry.occurredAt);
+    const counterpartyKey = `${entry.type}:${counterpartyId ?? ''}`;
+    const oldestFirst =
+      hasPaymentReference(entry.payeeReferenceNumber) ||
+      !(
+        (leftUnallocatedSince.get(counterpartyKey) ?? Infinity) < occurredAt.getTime() ||
+        (await hasOlderUnallocatedPayment(prisma, {
+          type: entry.type,
+          supplierId: entry.type === 'EXPENSE' ? counterpartyId : null,
+          partnerId: entry.type === 'INCOME' ? counterpartyId : null,
+          occurredAt,
+        }))
+      );
     const plan = planStatementAllocations(
       entry.amount,
       adjustedTargets,
       entry.payeeReferenceNumber,
+      { oldestFirst },
     );
     const allocations = [];
 
@@ -1415,6 +1471,12 @@ export const previewBankStatementXml = async (
       allocations.reduce((sum, allocation) => sum + allocation.amount, 0),
     );
     const unallocatedAmount = roundMoney(entry.amount - allocatedAmount);
+    if (counterpartyId && unallocatedAmount > MONEY_EPSILON) {
+      leftUnallocatedSince.set(
+        counterpartyKey,
+        Math.min(leftUnallocatedSince.get(counterpartyKey) ?? Infinity, occurredAt.getTime()),
+      );
+    }
     const status = conflictReason
       ? 'REVIEW'
       : allocatedAmount <= MONEY_EPSILON
@@ -1426,13 +1488,17 @@ export const previewBankStatementXml = async (
             : 'READY';
     // Preview never promises to learn a name match. The user confirms account learning per row.
     const canRememberAccount = false;
-    const matchReason = conflictReason
+    const counterpartyReason = conflictReason
       ? conflictReason
       : matchMethod === 'BANK_ACCOUNT'
         ? 'Partner je pronađen po bankovnom računu.'
         : matchMethod === 'NAME'
           ? 'Partner je pronađen samo po nazivu.'
           : 'Partner ili dobavljač nije pronađen.';
+    const matchReason =
+      !conflictReason && !oldestFirst && allocatedAmount <= MONEY_EPSILON
+        ? `${counterpartyReason} Uplata nema poziv na broj, a ranija uplata iste stranke još nije povezana: povežite je ručno.`
+        : counterpartyReason;
 
     rows.push({
       id: sourceId,

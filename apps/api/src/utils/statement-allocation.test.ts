@@ -50,6 +50,17 @@ describe('statement allocation policy', () => {
     expect(plan).toHaveLength(1);
     expect(plan[0]).toMatchObject({ targetId: 'chosen', amount: 40 });
   });
+  it('leaves a payment without a reference unallocated when oldest-first is off', () => {
+    const targets = [invoice('old', 80, '2026-10-01', '1/26'), invoice('new', 50, '2026-10-02')];
+    expect(planStatementAllocations(50, targets, null, { oldestFirst: false })).toEqual([]);
+    expect(planStatementAllocations(50, targets, '  ', { oldestFirst: false })).toEqual([]);
+    // A quoted invoice number is still matched.
+    expect(
+      planStatementAllocations(50, targets, '1/26', { oldestFirst: false }).map(
+        (item) => item.targetId,
+      ),
+    ).toEqual(['old']);
+  });
   it('keeps unknown or ambiguous references for manual review', () => {
     const targets = [
       invoice('a', 100, '2026-10-01', '123'),
