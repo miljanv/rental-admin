@@ -29,6 +29,7 @@ const record = (overrides: Record<string, unknown> = {}) => ({
   sefApiKeyUpdatedAt: null,
   sefBankAccount: null,
   sefPaymentDays: 15,
+  sefInvoiceSeries: null,
   ...overrides,
 });
 
@@ -54,6 +55,7 @@ describe('getSefSettings', () => {
       apiKeyUpdatedAt: '2026-12-11T10:00:00.000Z',
       bankAccount: null,
       paymentDays: 15,
+      invoiceSeries: null,
     });
     expect(JSON.stringify(dto)).not.toContain(KEY);
   });
@@ -72,6 +74,7 @@ describe('updateSefSettings', () => {
         apiKey: KEY,
         bankAccount: null,
         paymentDays: 15,
+        invoiceSeries: null,
       }),
     );
 
@@ -91,13 +94,20 @@ describe('updateSefSettings', () => {
     prismaMock.organization.update.mockResolvedValue(record());
 
     await asFirm(() =>
-      updateSefSettings({ environment: 'DEMO', apiKey: null, bankAccount: null, paymentDays: 15 }),
+      updateSefSettings({
+        environment: 'DEMO',
+        apiKey: null,
+        bankAccount: null,
+        paymentDays: 15,
+        invoiceSeries: null,
+      }),
     );
 
     expect(prismaMock.organization.update.mock.calls[0]![0].data).toEqual({
       sefEnvironment: 'DEMO',
       sefBankAccount: null,
       sefPaymentDays: 15,
+      sefInvoiceSeries: null,
     });
     expect(recordAuditEvent).not.toHaveBeenCalled();
   });

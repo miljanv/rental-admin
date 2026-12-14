@@ -22,7 +22,26 @@ export interface SefSettingsDto {
   bankAccount: string | null;
   /** Days from the invoice date to the due date. */
   paymentDays: number;
+  /** Invoice series, e.g. "RN002" for 26-RN002000424. Null: the app's RC-GGGG-NNNN numbers. */
+  invoiceSeries: string | null;
 }
+
+/**
+ * The SEF invoice number in a firm's own series: two-digit year, the series and a six-digit
+ * number that restarts each year, e.g. 26-RN002000424.
+ */
+export const formatSefSeriesNumber = (series: string, year: number, sequence: number): string =>
+  `${String(year % 100).padStart(2, '0')}-${series}${String(sequence).padStart(6, '0')}`;
+
+/** The year and number of an invoice number in this series, or null when it is not one. */
+export const parseSefSeriesNumber = (
+  series: string,
+  value: string | null | undefined,
+): { year: number; sequence: number } | null => {
+  const match = value?.trim().match(/^(\d{2})-([A-Z0-9]+?)(\d{6})$/);
+  if (!match || match[2] !== series) return null;
+  return { year: 2000 + Number(match[1]), sequence: Number(match[3]) };
+};
 
 /** Result of calling SEF with the saved key. `ok: false` is an answer, not an API error. */
 export interface SefConnectionTestDto {

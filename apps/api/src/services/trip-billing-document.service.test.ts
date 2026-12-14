@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { prismaMock, txMock } = vi.hoisted(() => {
+const { prismaMock, txMock, unscopedMock } = vi.hoisted(() => {
   const txMock = {
     $queryRaw: vi.fn(),
-    tripBillingDocument: { create: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    tripBillingDocument: {
+      create: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+    },
+    trip: { findUnique: vi.fn(), update: vi.fn() },
   };
 
   return {
@@ -12,10 +18,11 @@ const { prismaMock, txMock } = vi.hoisted(() => {
       $transaction: vi.fn(async (run: (tx: typeof txMock) => unknown) => run(txMock)),
       tripBillingDocument: { findFirst: vi.fn() },
     },
+    unscopedMock: { organization: { findUnique: vi.fn() } },
   };
 });
 
-vi.mock('../config/prisma', () => ({ prisma: prismaMock }));
+vi.mock('../config/prisma', () => ({ prisma: prismaMock, prismaUnscoped: unscopedMock }));
 vi.mock('../utils/tenant-context', () => ({ requireOrganizationId: () => 'org-test' }));
 vi.mock('./audit.service', () => ({ recordAuditEvent: vi.fn() }));
 vi.mock('./company-profile.service', () => ({ loadCompanyIdentity: vi.fn() }));
@@ -29,6 +36,7 @@ const issuedAt = new Date('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.tripBillingDocument.findFirst.mockResolvedValue(null);
+  unscopedMock.organization.findUnique.mockResolvedValue({ sefInvoiceSeries: null });
 });
 
 describe('ensureRacunNumber', () => {
@@ -74,6 +82,73 @@ describe('ensureRacunNumber', () => {
       .mockResolvedValueOnce({ id: 'doc-other', documentNumber: 'RC-2026-0009' });
 
     await expect(ensureRacunNumber('trip-1', issuedAt)).resolves.toBe('RC-2026-0009');
+  });
+});
+
+describe('ensureRacunNumber with a firm invoice series', () => {
+  const createdNumber = () =>
+    (txMock.tripBillingDocument.create.mock.calls[0]![0] as { data: { documentNumber: string } })
+      .data.documentNumber;
+
+  beforeEach(() => {
+    unscopedMock.organization.findUnique.mockResolvedValue({ sefInvoiceSeries: 'RN002' });
+    txMock.tripBillingDocument.create.mockImplementation(async ({ data }) => ({
+      id: 'doc-new',
+      documentNumber: data.documentNumber,
+    }));
+  });
+
+  it('uses the series number the office typed as RN broj', async () => {
+    txMock.trip.findUnique.mockResolvedValue({ referenceNumber: '26-RN002000423' });
+    txMock.tripBillingDocument.findFirst.mockResolvedValue(null);
+
+    await expect(ensureRacunNumber('trip-1', issuedAt)).resolves.toBe('26-RN002000423');
+    expect(txMock.$queryRaw).not.toHaveBeenCalled();
+    expect(txMock.trip.update).not.toHaveBeenCalled();
+  });
+
+  it('continues after the highest number in use and writes it as RN broj', async () => {
+    txMock.trip.findUnique.mockResolvedValue({ referenceNumber: null });
+    txMock.$queryRaw
+      .mockResolvedValueOnce([{ highest: 423 }])
+      .mockResolvedValueOnce([{ lastNumber: 424 }]);
+
+    await expect(ensureRacunNumber('trip-1', issuedAt)).resolves.toBe('26-RN002000424');
+    expect(createdNumber()).toBe('26-RN002000424');
+    // Only this year's numbers of the series count; the counter never goes below them.
+    const [, ...highestValues] = txMock.$queryRaw.mock.calls[0] as [TemplateStringsArray];
+    expect(highestValues).toContain('^26-RN002([0-9]{6})$');
+    const [counterSql, ...counterValues] = txMock.$queryRaw.mock.calls[1] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    expect(counterSql.join('?')).toContain('GREATEST');
+    expect(counterValues).toEqual(['org-test', 2026, 424]);
+    expect(txMock.trip.update).toHaveBeenCalledWith({
+      where: { id: 'trip-1' },
+      data: { referenceNumber: '26-RN002000424' },
+    });
+  });
+
+  it('keeps an RN broj outside the series and does not reuse a number another document has', async () => {
+    txMock.trip.findUnique.mockResolvedValue({ referenceNumber: '358-2026' });
+    txMock.$queryRaw
+      .mockResolvedValueOnce([{ highest: null }])
+      .mockResolvedValueOnce([{ lastNumber: 1 }]);
+
+    await expect(ensureRacunNumber('trip-1', issuedAt)).resolves.toBe('26-RN002000001');
+    expect(txMock.trip.update).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    unscopedMock.organization.findUnique.mockResolvedValue({ sefInvoiceSeries: 'RN002' });
+    prismaMock.tripBillingDocument.findFirst.mockResolvedValue(null);
+    txMock.trip.findUnique.mockResolvedValue({ referenceNumber: '26-RN002000423' });
+    txMock.tripBillingDocument.findFirst.mockResolvedValue({ id: 'doc-other' });
+    txMock.$queryRaw
+      .mockResolvedValueOnce([{ highest: 423 }])
+      .mockResolvedValueOnce([{ lastNumber: 424 }]);
+
+    await expect(ensureRacunNumber('trip-1', issuedAt)).resolves.toBe('26-RN002000424');
   });
 });
 

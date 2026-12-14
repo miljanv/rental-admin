@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { formatSefSeriesNumber, parseSefSeriesNumber } from '../types/sef';
 import { sefSalesInvoiceListQuerySchema, sefSettingsWriteSchema } from './sef';
 
 const KEY = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
@@ -11,6 +12,7 @@ describe('sefSettingsWriteSchema', () => {
       apiKey: KEY,
       bankAccount: null,
       paymentDays: 15,
+      invoiceSeries: null,
     });
   });
 
@@ -58,6 +60,34 @@ describe('SEF bank account and payment days', () => {
 
   it('defaults the payment term to 15 days', () => {
     expect(sefSettingsWriteSchema.parse({ environment: 'DEMO' }).paymentDays).toBe(15);
+  });
+});
+
+describe('SEF invoice series', () => {
+  it('normalizes the series and leaves it empty by default', () => {
+    expect(
+      sefSettingsWriteSchema.parse({ environment: 'DEMO', invoiceSeries: ' rn002 ' }).invoiceSeries,
+    ).toBe('RN002');
+    expect(sefSettingsWriteSchema.parse({ environment: 'DEMO' }).invoiceSeries).toBe(null);
+    expect(
+      sefSettingsWriteSchema.parse({ environment: 'DEMO', invoiceSeries: '' }).invoiceSeries,
+    ).toBe(null);
+    expect(
+      sefSettingsWriteSchema.safeParse({ environment: 'DEMO', invoiceSeries: '26-RN' }).success,
+    ).toBe(false);
+  });
+
+  it('formats and reads back numbers like 26-RN002000424', () => {
+    expect(formatSefSeriesNumber('RN002', 2026, 424)).toBe('26-RN002000424');
+    expect(formatSefSeriesNumber('RN002', 2027, 1)).toBe('27-RN002000001');
+    expect(parseSefSeriesNumber('RN002', ' 26-RN002000423 ')).toEqual({
+      year: 2026,
+      sequence: 423,
+    });
+    expect(parseSefSeriesNumber('RN002', '358-2026')).toBeNull();
+    expect(parseSefSeriesNumber('RN002', '26-RN001000423')).toBeNull();
+    expect(parseSefSeriesNumber('RN002', 'RC-2026-0004')).toBeNull();
+    expect(parseSefSeriesNumber('RN002', null)).toBeNull();
   });
 });
 

@@ -233,6 +233,9 @@ model Organization {
   sefBankAccount     String?
   /// Days from the invoice date to the due date on SEF invoices.
   sefPaymentDays     Int            @default(15)
+  /// Invoice series for SEF invoices, e.g. "RN002" numbers them 26-RN002000424 (year, series,
+  /// six-digit number restarting each year). Null keeps the app's own RC-GGGG-NNNN numbers.
+  sefInvoiceSeries   String?
   /// PIB (9 digits) and matični broj (8 digits).
   taxId              String?
   registrationNumber String?

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   prisma: {
-    trip: { findUnique: vi.fn(), findMany: vi.fn() },
+    $transaction: vi.fn(),
+    trip: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
     partner: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     tripBillingDocument: { findFirst: vi.fn() },
     sefInvoice: {
@@ -26,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   loadSefConfiguration: vi.fn(),
   getCompanyProfile: vi.fn(),
   ensureRacunNumber: vi.fn(),
+  takeSeriesNumber: vi.fn(),
+  peekSeriesNumber: vi.fn(),
 }));
 
 vi.mock('../config/prisma', () => ({ prisma: mocks.prisma, prismaUnscoped: mocks.prisma }));
@@ -33,7 +36,11 @@ vi.mock('./audit.service', () => ({ recordAuditEvent: vi.fn() }));
 vi.mock('./sef.service', () => ({ loadSefConfiguration: mocks.loadSefConfiguration }));
 vi.mock('./company-profile.service', () => ({ getCompanyProfile: mocks.getCompanyProfile }));
 vi.mock('./sef-budget-register', () => ({ findJbkjs: mocks.findJbkjs }));
-vi.mock('./trip-billing-document.service', () => ({ ensureRacunNumber: mocks.ensureRacunNumber }));
+vi.mock('./trip-billing-document.service', () => ({
+  ensureRacunNumber: mocks.ensureRacunNumber,
+  takeSeriesNumber: mocks.takeSeriesNumber,
+  peekSeriesNumber: mocks.peekSeriesNumber,
+}));
 vi.mock('./sef-client', async (importOriginal) => ({
   ...(await importOriginal<typeof SefClientModule>()),
   ...mocks.client,
@@ -301,6 +308,95 @@ describe('sendTripSefInvoice', () => {
     expect(mocks.client.uploadSalesInvoiceUbl.mock.calls[0]![1].xml).toContain(
       '<cbc:PaymentID>2026-0007</cbc:PaymentID>',
     );
+  });
+});
+
+describe('sendTripSefInvoice with a firm invoice series', () => {
+  const withReferenceNumber = (referenceNumber: string | null) =>
+    mocks.prisma.trip.findUnique.mockImplementation(({ select }) =>
+      Promise.resolve(
+        select?.referenceNumber ? { referenceNumber } : { id: 'trip-1', invoiceGroupId: null },
+      ),
+    );
+  const sentNumber = () => mocks.prisma.sefInvoice.create.mock.calls[0]![0].data.invoiceNumber;
+
+  beforeEach(() => {
+    mocks.loadSefConfiguration.mockResolvedValue({
+      environment: 'DEMO',
+      apiKey: 'key-1',
+      keyProblem: null,
+      bankAccount: '160-0000000123456-78',
+      paymentDays: 15,
+      invoiceSeries: 'RN002',
+    });
+    mocks.prisma.$transaction.mockImplementation((run: (tx: unknown) => unknown) =>
+      run(mocks.prisma),
+    );
+    mocks.takeSeriesNumber.mockResolvedValue('26-RN002000424');
+    mocks.peekSeriesNumber.mockResolvedValue('26-RN002000424');
+  });
+
+  it("sends under the trip's RN broj when it is a number of the series, quoted as poziv na broj", async () => {
+    withReferenceNumber('26-RN002000423');
+
+    await asFirm(() => sendTripSefInvoice('trip-1', noReferences));
+
+    expect(sentNumber()).toBe('26-RN002000423');
+    expect(mocks.takeSeriesNumber).not.toHaveBeenCalled();
+    expect(mocks.client.uploadSalesInvoiceUbl.mock.calls[0]![1].xml).toContain(
+      '<cbc:PaymentID>26-RN002000423</cbc:PaymentID>',
+    );
+  });
+
+  it('gives a stornoed RC invoice the next series number and writes it as RN broj', async () => {
+    withReferenceNumber(null);
+    mocks.ensureRacunNumber.mockResolvedValue('RC-2026-0004');
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      row({ status: 'STORNO', invoiceNumber: 'RC-2026-0004' }),
+    ]);
+
+    await asFirm(() => sendTripSefInvoice('trip-1', noReferences));
+
+    expect(sentNumber()).toBe('26-RN002000424');
+    expect(mocks.prisma.trip.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ['trip-1'] },
+        OR: [
+          { referenceNumber: null },
+          { referenceNumber: '' },
+          { referenceNumber: { in: ['RC-2026-0004'] } },
+        ],
+      },
+      data: { referenceNumber: '26-RN002000424' },
+    });
+  });
+
+  it('never sends a cancelled series number again, nor one another invoice used', async () => {
+    withReferenceNumber('26-RN002000423');
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      row({ status: 'CANCELLED', invoiceNumber: '26-RN002000423' }),
+    ]);
+
+    await asFirm(() => sendTripSefInvoice('trip-1', noReferences));
+    expect(sentNumber()).toBe('26-RN002000424');
+
+    vi.mocked(mocks.prisma.sefInvoice.create).mockClear();
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([]);
+    mocks.prisma.sefInvoice.findFirst.mockResolvedValue({ id: 'sef-other' });
+
+    await asFirm(() => sendTripSefInvoice('trip-1', noReferences));
+    expect(sentNumber()).toBe('26-RN002000424');
+  });
+
+  it('shows the next series number in the preview without taking it', async () => {
+    withReferenceNumber(null);
+    mocks.prisma.tripBillingDocument.findFirst.mockResolvedValue(null);
+
+    const preview = await asFirm(() => previewTripSefInvoice('trip-1'));
+
+    expect(preview.invoiceNumber).toBe('26-RN002000424');
+    expect(mocks.peekSeriesNumber).toHaveBeenCalled();
+    expect(mocks.takeSeriesNumber).not.toHaveBeenCalled();
   });
 });
 

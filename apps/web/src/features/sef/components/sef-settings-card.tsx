@@ -41,6 +41,7 @@ const toFormValues = (settings: SefSettingsDto): SefSettingsWriteInput => ({
   apiKey: '',
   bankAccount: settings.bankAccount ?? '',
   paymentDays: settings.paymentDays,
+  invoiceSeries: settings.invoiceSeries ?? '',
 });
 
 function SefSettingsForm({ settings }: { settings: SefSettingsDto }) {
@@ -181,6 +182,27 @@ function SefSettingsForm({ settings }: { settings: SefSettingsDto }) {
             </p>
           )}
         </div>
+      </div>
+
+      <div className="space-y-1.5 sm:max-w-[calc(50%-0.5rem)]">
+        <Label htmlFor="sef-invoice-series">Serija računa</Label>
+        <Input
+          id="sef-invoice-series"
+          autoComplete="off"
+          placeholder="RN002"
+          disabled={isPending}
+          aria-invalid={Boolean(errors.invoiceSeries)}
+          {...form.register('invoiceSeries')}
+        />
+        {errors.invoiceSeries ? (
+          <p className="text-destructive text-xs">{errors.invoiceSeries.message}</p>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            Sa serijom RN002 računi dobijaju brojeve 26-RN002000424, redom, od 1 svake godine.
+            Aplikacija nastavlja od najvećeg broja te serije upisanog kao RN broj vožnje. Prazno:
+            brojevi RC-GGGG-NNNN.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">

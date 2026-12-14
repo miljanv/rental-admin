@@ -9,6 +9,7 @@ import {
   SEF_INVOICE_STATUSES,
   SEF_SALES_INVOICE_FILTER_STATUSES,
   SEF_INVOICE_STORNO_STATUSES,
+  parseSefSeriesNumber,
   type SefInvoiceDto,
   type SefInvoicePreviewDto,
   type SefInvoiceReferences,
@@ -47,7 +48,11 @@ import {
   type SefDraftSupplier,
 } from './sef-invoice-draft';
 import { loadSefConfiguration, type SefConfiguration } from './sef.service';
-import { ensureRacunNumber } from './trip-billing-document.service';
+import {
+  ensureRacunNumber,
+  peekSeriesNumber,
+  takeSeriesNumber,
+} from './trip-billing-document.service';
 
 const tripSelect = {
   id: true,
@@ -71,6 +76,7 @@ const tripSelect = {
   invoiceCurrency: true,
   invoiceGroupId: true,
   partnerId: true,
+  referenceNumber: true,
 } as const;
 
 const sefInvoiceInclude = { sentBy: { select: { username: true } } } as const;
@@ -337,6 +343,44 @@ const lastReferences = async (partnerId: string | null): Promise<SefInvoiceRefer
 const nextInvoiceNumber = (baseNumber: string, closedAttempts: number): string =>
   closedAttempts === 0 ? baseNumber : `${baseNumber}-${closedAttempts + 1}`;
 
+/**
+ * The invoice number in the firm's series: the first candidate (the trip's RN broj, its Račun
+ * number) that is a number of the series no SEF invoice has used yet, else the next number of the
+ * series, taken only when `reserve` (the preview just shows it). A cancelled or storno number is
+ * never sent again: the resend gets a new one.
+ */
+const seriesInvoiceNumber = async (
+  series: string,
+  target: Target,
+  invoices: SefInvoiceRecord[],
+  candidates: Array<string | null>,
+  issuedAt: Date,
+  reserve: boolean,
+): Promise<string> => {
+  const tried = new Set(invoices.map((invoice) => invoice.invoiceNumber));
+
+  for (const candidate of candidates) {
+    const number = candidate?.trim();
+
+    if (!number || !parseSefSeriesNumber(series, number) || tried.has(number)) {
+      continue;
+    }
+
+    const usedElsewhere = await prisma.sefInvoice.findFirst({
+      where: { invoiceNumber: number, NOT: { targetType: target.type, targetId: target.id } },
+      select: { id: true },
+    });
+
+    if (!usedElsewhere) {
+      return number;
+    }
+  }
+
+  return reserve
+    ? prisma.$transaction((tx) => takeSeriesNumber(tx, series, issuedAt))
+    : peekSeriesNumber(series, issuedAt);
+};
+
 const existingRacunNumber = async (tripId: string): Promise<string | null> =>
   (
     await prisma.tripBillingDocument.findFirst({
@@ -593,19 +637,29 @@ export const listSefSalesInvoices = async (
 export const previewTripSefInvoice = async (tripId: string): Promise<SefInvoicePreviewDto> => {
   const prepared = await prepareDraft(tripId, 'PREVIEW', null);
   const { draft, target, configuration, retryable, closedAttempts } = prepared;
-  const firstTripId = target.trips[0]?.id;
-  const baseNumber = firstTripId ? await existingRacunNumber(firstTripId) : null;
+  const firstTrip = target.trips[0];
+  const baseNumber = firstTrip ? await existingRacunNumber(firstTrip.id) : null;
   const calculation = calculateSefInvoice(draft.ubl.lines);
   const active = activeInvoice(prepared.invoices);
+  const series = configuration.invoiceSeries;
 
   return {
     targetType: target.type,
     tripCount: target.trips.length,
     invoiceNumber: retryable
       ? retryable.invoiceNumber
-      : baseNumber
-        ? nextInvoiceNumber(baseNumber, closedAttempts)
-        : null,
+      : series && firstTrip?.invoicedAt
+        ? await seriesInvoiceNumber(
+            series,
+            target,
+            prepared.invoices,
+            [firstTrip.referenceNumber, baseNumber],
+            firstTrip.invoicedAt,
+            false,
+          )
+        : baseNumber
+          ? nextInvoiceNumber(baseNumber, closedAttempts)
+          : null,
     environment: configuration.environment,
     issueDate: draft.issueDate,
     supplyDate: draft.supplyDate,
@@ -725,11 +779,35 @@ const sendTargetSefInvoice = async (
   }
 
   const racunNumber = await ensureRacunNumber(firstTrip.id, firstTrip.invoicedAt);
-  const invoiceNumber = retryable?.invoiceNumber ?? nextInvoiceNumber(racunNumber, closedAttempts);
+  const series = configuration.invoiceSeries;
+  const invoiceNumber =
+    retryable?.invoiceNumber ??
+    (series
+      ? await seriesInvoiceNumber(
+          series,
+          target,
+          invoices,
+          [
+            // Read again: numbering the Račun may have just filled it in.
+            (
+              await prisma.trip.findUnique({
+                where: { id: firstTrip.id },
+                select: { referenceNumber: true },
+              })
+            )?.referenceNumber ?? null,
+            racunNumber,
+          ],
+          firstTrip.invoicedAt,
+          true,
+        )
+      : nextInvoiceNumber(racunNumber, closedAttempts));
+  const inSeries = series !== null && parseSefSeriesNumber(series, invoiceNumber) !== null;
   const { xml, calculation } = buildSefUbl({
     ...probe.draft.ubl,
     invoiceNumber,
     paymentReferenceNumber: racunNumber,
+    // Buyers already pay quoting the series number itself.
+    ...(inSeries ? { paymentId: invoiceNumber } : {}),
   });
   // An unanswered send keeps its requestId; a refused one never reached SEF, so it gets a new one.
   const requestId =
@@ -763,6 +841,22 @@ const sendTargetSefInvoice = async (
           targetId: target.id,
         },
       });
+
+  if (inSeries) {
+    // The trips' RN broj is the number buyers pay against and statements match on. A number of
+    // an earlier, cancelled attempt is replaced; anything else the office typed is kept.
+    await prisma.trip.updateMany({
+      where: {
+        id: { in: target.trips.map((trip) => trip.id) },
+        OR: [
+          { referenceNumber: null },
+          { referenceNumber: '' },
+          { referenceNumber: { in: invoices.map((invoice) => invoice.invoiceNumber) } },
+        ],
+      },
+      data: { referenceNumber: invoiceNumber },
+    });
+  }
 
   let upload;
 

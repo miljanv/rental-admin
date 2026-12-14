@@ -19,6 +19,7 @@ const settingsSelect = {
   sefApiKeyUpdatedAt: true,
   sefBankAccount: true,
   sefPaymentDays: true,
+  sefInvoiceSeries: true,
 } as const;
 
 interface SettingsRecord {
@@ -27,6 +28,7 @@ interface SettingsRecord {
   sefApiKeyUpdatedAt: Date | null;
   sefBankAccount: string | null;
   sefPaymentDays: number;
+  sefInvoiceSeries: string | null;
 }
 
 const loadSettings = (organizationId: string): Promise<SettingsRecord> =>
@@ -48,6 +50,7 @@ const toSefSettingsDto = (record: SettingsRecord, organizationId: string): SefSe
     apiKeyUpdatedAt: record.sefApiKeyUpdatedAt?.toISOString() ?? null,
     bankAccount: record.sefBankAccount,
     paymentDays: record.sefPaymentDays,
+    invoiceSeries: record.sefInvoiceSeries,
   };
 };
 
@@ -70,6 +73,7 @@ export const updateSefSettings = async (
       sefEnvironment: input.environment,
       sefBankAccount: input.bankAccount,
       sefPaymentDays: input.paymentDays,
+      sefInvoiceSeries: input.invoiceSeries,
       ...(input.apiKey
         ? {
             sefApiKeyEncrypted: encryptSefApiKey(input.apiKey, organizationId),
@@ -83,8 +87,9 @@ export const updateSefSettings = async (
   const environmentChanged = before.sefEnvironment !== input.environment;
   const paymentChanged =
     before.sefBankAccount !== input.bankAccount || before.sefPaymentDays !== input.paymentDays;
+  const seriesChanged = before.sefInvoiceSeries !== input.invoiceSeries;
 
-  if (environmentChanged || paymentChanged || input.apiKey) {
+  if (environmentChanged || paymentChanged || seriesChanged || input.apiKey) {
     logger.info('SEF settings updated', {
       organizationId,
       environment: input.environment,
@@ -101,6 +106,9 @@ export const updateSefSettings = async (
         ...(input.apiKey ? { keyReplaced: true } : {}),
         ...(paymentChanged
           ? { bankAccount: input.bankAccount, paymentDays: input.paymentDays }
+          : {}),
+        ...(seriesChanged
+          ? { invoiceSeries: { from: before.sefInvoiceSeries, to: input.invoiceSeries } }
           : {}),
       },
     });
@@ -153,6 +161,7 @@ export interface SefConfiguration {
   keyProblem: string | null;
   bankAccount: string | null;
   paymentDays: number;
+  invoiceSeries: string | null;
 }
 
 /** Everything a SEF invoice needs from the firm's settings, without throwing. */
@@ -173,6 +182,7 @@ export const loadSefConfiguration = async (): Promise<SefConfiguration> => {
         : 'Sačuvani SEF API ključ više ne može da se pročita. Unesite ga ponovo u Podešavanja → SEF.',
     bankAccount: record.sefBankAccount,
     paymentDays: record.sefPaymentDays,
+    invoiceSeries: record.sefInvoiceSeries,
   };
 };
 

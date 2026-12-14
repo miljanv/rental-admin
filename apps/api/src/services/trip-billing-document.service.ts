@@ -1,4 +1,6 @@
 import {
+  formatSefSeriesNumber,
+  parseSefSeriesNumber,
   partnerDisplayName,
   partnerFullAddress,
   type GeneratedTripBillingDocumentResult,
@@ -6,7 +8,7 @@ import {
   type TripBillingDocumentType,
 } from '@rental-admin/shared';
 
-import { prisma, type TransactionClient } from '../config/prisma';
+import { prisma, prismaUnscoped, type TransactionClient } from '../config/prisma';
 import { notFound } from '../utils/app-error';
 import {
   toTripBillingDocumentDto,
@@ -91,8 +93,124 @@ const takeDocumentNumber = async (
   return formatDocumentNumber(type, year, sequence);
 };
 
+/** The firm's SEF invoice series ("RN002"), or null when it numbers invoices RC-GGGG-NNNN. */
+export const loadInvoiceSeries = async (): Promise<string | null> =>
+  (
+    await prismaUnscoped.organization.findUnique({
+      where: { id: requireOrganizationId() },
+      select: { sefInvoiceSeries: true },
+    })
+  )?.sefInvoiceSeries ?? null;
+
+/**
+ * Highest number of the series in this year already in use anywhere: a trip's RN broj (also the
+ * numbers issued before the app), a Račun document or a SEF invoice.
+ */
+const highestSeriesNumber = async (
+  tx: TransactionClient,
+  series: string,
+  year: number,
+): Promise<number> => {
+  const organizationId = requireOrganizationId();
+  const pattern = `^${formatSefSeriesNumber(series, year, 0).slice(0, -6)}([0-9]{6})$`;
+  const rows = await tx.$queryRaw<{ highest: number | null }[]>`
+    SELECT MAX(used.n)::INTEGER AS highest FROM (
+      SELECT substring("referenceNumber" from ${pattern})::INTEGER AS n FROM "trips"
+      WHERE "organizationId" = ${organizationId} AND "referenceNumber" ~ ${pattern}
+      UNION ALL
+      SELECT substring("documentNumber" from ${pattern})::INTEGER FROM "trip_billing_documents"
+      WHERE "organizationId" = ${organizationId} AND "documentNumber" ~ ${pattern}
+      UNION ALL
+      SELECT substring("invoiceNumber" from ${pattern})::INTEGER FROM "sef_invoices"
+      WHERE "organizationId" = ${organizationId} AND "invoiceNumber" ~ ${pattern}
+    ) used
+  `;
+
+  return rows[0]?.highest ?? 0;
+};
+
+/**
+ * Takes the next number of the firm's series for the year of `issuedAt`, inside `tx`: one past
+ * both the counter and the highest number already in use, so it continues the numbers the firm
+ * issued before the app and never repeats one.
+ */
+export const takeSeriesNumber = async (
+  tx: TransactionClient,
+  series: string,
+  issuedAt: Date,
+): Promise<string> => {
+  const year = issuedAt.getUTCFullYear();
+  const next = (await highestSeriesNumber(tx, series, year)) + 1;
+  const rows = await tx.$queryRaw<{ lastNumber: number }[]>`
+    INSERT INTO "document_number_sequences" ("organizationId", "type", "year", "lastNumber", "updatedAt")
+    VALUES (${requireOrganizationId()}, 'RACUN'::"TripBillingDocumentType", ${year}, ${next}, NOW())
+    ON CONFLICT ("organizationId", "type", "year")
+    DO UPDATE SET
+      "lastNumber" = GREATEST("document_number_sequences"."lastNumber" + 1, EXCLUDED."lastNumber"),
+      "updatedAt" = NOW()
+    RETURNING "lastNumber"
+  `;
+  const sequence = rows[0]?.lastNumber;
+
+  if (!sequence) {
+    throw new Error('Document number counter returned no value.');
+  }
+
+  return formatSefSeriesNumber(series, year, sequence);
+};
+
+/** The number `takeSeriesNumber` would hand out now, without taking it (SEF preview). */
+export const peekSeriesNumber = async (series: string, issuedAt: Date): Promise<string> => {
+  const year = issuedAt.getUTCFullYear();
+  const counter = await prisma.documentNumberSequence.findUnique({
+    where: {
+      organizationId_type_year: { organizationId: requireOrganizationId(), type: 'RACUN', year },
+    },
+    select: { lastNumber: true },
+  });
+  const highest = await highestSeriesNumber(prisma, series, year);
+
+  return formatSefSeriesNumber(series, year, Math.max(counter?.lastNumber ?? 0, highest) + 1);
+};
+
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+
+/**
+ * A Račun number in the firm's series: the trip's RN broj when it already is an unused number of
+ * the series (typed by the office, or issued before the app), else the next one, which then also
+ * becomes the trip's RN broj when that is empty.
+ */
+const takeRacunSeriesNumber = async (
+  tx: TransactionClient,
+  series: string,
+  tripId: string,
+  issuedAt: Date,
+): Promise<string> => {
+  const trip = await tx.trip.findUnique({
+    where: { id: tripId },
+    select: { referenceNumber: true },
+  });
+  const own = trip?.referenceNumber?.trim() ?? '';
+
+  if (
+    parseSefSeriesNumber(series, own) &&
+    !(await tx.tripBillingDocument.findFirst({
+      where: { documentNumber: own },
+      select: { id: true },
+    }))
+  ) {
+    return own;
+  }
+
+  const documentNumber = await takeSeriesNumber(tx, series, issuedAt);
+
+  if (!own) {
+    await tx.trip.update({ where: { id: tripId }, data: { referenceNumber: documentNumber } });
+  }
+
+  return documentNumber;
+};
 
 /**
  * The trip's document of this type, numbered now when it has none. The number and the row commit
@@ -111,9 +229,13 @@ const ensureNumberedDocument = async (
     return { ...existing, created: false };
   }
 
+  const series = type === 'RACUN' ? await loadInvoiceSeries() : null;
+
   try {
     const created = await prisma.$transaction(async (tx) => {
-      const documentNumber = await takeDocumentNumber(tx, type, issuedAt);
+      const documentNumber = series
+        ? await takeRacunSeriesNumber(tx, series, tripId, issuedAt)
+        : await takeDocumentNumber(tx, type, issuedAt);
 
       return tx.tripBillingDocument.create({
         data: { organizationId: requireOrganizationId(), tripId, type, documentNumber, issuedAt },

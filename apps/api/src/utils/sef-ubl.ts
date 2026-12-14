@@ -59,6 +59,11 @@ export interface SefUblInvoiceInput {
    * suffix ("RC-2026-0007-2"); the buyer should still pay against RC-2026-0007.
    */
   paymentReferenceNumber?: string;
+  /**
+   * The "poziv na broj" as is, e.g. a series number 26-RN002000424 that buyers already quote.
+   * Overrides the one made from `paymentReferenceNumber`.
+   */
+  paymentId?: string;
 }
 
 interface TaxSubtotal {
@@ -202,7 +207,8 @@ export const buildSefUbl = (
 ): { xml: string; calculation: SefInvoiceCalculation } => {
   const calculation = calculateSefInvoice(input.lines);
   const { totals } = calculation;
-  const paymentReference = sefPaymentReference(input.paymentReferenceNumber ?? input.invoiceNumber);
+  const paymentReference =
+    input.paymentId ?? sefPaymentReference(input.paymentReferenceNumber ?? input.invoiceNumber);
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',

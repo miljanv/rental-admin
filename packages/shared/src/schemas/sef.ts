@@ -61,6 +61,19 @@ export const sefSettingsWriteSchema = z.object({
     .min(0, 'Rok ne može biti negativan.')
     .max(365, 'Rok može biti najviše 365 dana.')
     .default(15),
+  invoiceSeries: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(
+        /^[A-Z]{1,6}\d{0,4}$/,
+        'Seriju upišite kao slova pa brojeve, npr. RN002 (broj računa 26-RN002000424).',
+      )
+      .nullable()
+      .default(null),
+  ),
 });
 
 export type SefSettingsWriteInput = z.input<typeof sefSettingsWriteSchema>;
