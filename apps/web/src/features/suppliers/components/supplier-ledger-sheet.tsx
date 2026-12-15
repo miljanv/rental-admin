@@ -199,6 +199,10 @@ function SupplierLedgerSummary({ ledger }: { ledger: SupplierLedgerDto }) {
   );
 }
 
+/** Finance opens this payment with its links, where a wrong one can be undone. */
+const paymentHref = (transactionId: string): string =>
+  `/finance?payment=${encodeURIComponent(transactionId)}`;
+
 function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
   if (ledger.entries.length === 0) {
     return (
@@ -229,6 +233,30 @@ function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
             <TableCell>{entry.documentNumber ?? '—'}</TableCell>
             <TableCell className="max-w-[360px]">
               <span className="line-clamp-2">{entry.description}</span>
+              {entry.settledBy?.length ? (
+                <span className="text-muted-foreground mt-1 block text-xs">
+                  Zatvoreno uplatom:{' '}
+                  {entry.settledBy.map((settlement, index) => (
+                    <span key={`${settlement.transactionId}:${index}`}>
+                      {index > 0 ? ', ' : null}
+                      <Link
+                        href={paymentHref(settlement.transactionId)}
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
+                      </Link>
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+              {entry.type === 'FINANCE_PAYMENT' ? (
+                <Link
+                  href={paymentHref(entry.sourceId)}
+                  className="text-primary mt-1 block text-xs underline-offset-2 hover:underline"
+                >
+                  Otvori uplatu i povezivanja
+                </Link>
+              ) : null}
             </TableCell>
             <TableCell className="text-right">
               {entry.debit ? formatMoney(entry.debit) : '—'}

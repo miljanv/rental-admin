@@ -46,6 +46,13 @@ export const SUPPLIER_LEDGER_ENTRY_TYPE_LABELS: Record<SupplierLedgerEntryType, 
   FINANCE_PAYMENT: 'Plaćanje',
 };
 
+/** One payment that closed (part of) a bill on the supplier ledger. */
+export interface SupplierLedgerSettlementDto {
+  transactionId: string;
+  occurredAt: string;
+  amount: number;
+}
+
 export interface SupplierLedgerEntryDto {
   id: string;
   type: SupplierLedgerEntryType;
@@ -56,6 +63,8 @@ export interface SupplierLedgerEntryDto {
   credit: number;
   balance: number;
   sourceId: string;
+  /** Supplier bills only: the payments linked to it, oldest first, so a wrong link can be found. */
+  settledBy?: SupplierLedgerSettlementDto[];
 }
 
 export interface SupplierLedgerSummaryDto {

@@ -7,6 +7,7 @@ import type {
   SupplierLedgerDto,
   SupplierLedgerEntryDto,
   SupplierLedgerQuery,
+  SupplierLedgerSettlementDto,
   SupplierLedgerEntryType,
   SupplierSortField,
   SupplierWriteRequest,
@@ -44,6 +45,7 @@ interface SupplierLedgerDraftEntry {
   debit: number;
   credit: number;
   sourceId: string;
+  settledBy?: SupplierLedgerSettlementDto[];
 }
 
 const toWriteData = (input: SupplierWriteRequest) => ({
@@ -223,6 +225,46 @@ export const getSupplier = async (id: string): Promise<SupplierDto> => {
   return toSupplierDto(record);
 };
 
+/** Payments linked to each bill up to the period end, oldest first. */
+const expenseSettlements = async (
+  expenseIds: string[],
+  toDate: Date,
+): Promise<Map<string, SupplierLedgerSettlementDto[]>> => {
+  const settlements = new Map<string, SupplierLedgerSettlementDto[]>();
+
+  if (expenseIds.length === 0) {
+    return settlements;
+  }
+
+  const allocations = await prisma.paymentAllocation.findMany({
+    where: {
+      targetType: 'COMPANY_EXPENSE',
+      targetId: { in: expenseIds },
+      transaction: { occurredAt: { lte: toDate } },
+    },
+    select: {
+      targetId: true,
+      transactionId: true,
+      amount: true,
+      transaction: { select: { occurredAt: true } },
+    },
+    orderBy: [{ transaction: { occurredAt: 'asc' } }, { transactionId: 'asc' }],
+  });
+
+  for (const allocation of allocations) {
+    settlements.set(allocation.targetId, [
+      ...(settlements.get(allocation.targetId) ?? []),
+      {
+        transactionId: allocation.transactionId,
+        occurredAt: toIsoDate(allocation.transaction.occurredAt),
+        amount: roundMoney(allocation.amount),
+      },
+    ]);
+  }
+
+  return settlements;
+};
+
 export const getSupplierLedger = async (
   id: string,
   query: SupplierLedgerQuery,
@@ -298,6 +340,10 @@ export const getSupplierLedger = async (
   const maintenanceRecords = allMaintenanceRecords.filter(
     (record) => !covered.has(`MAINTENANCE:${record.id}`),
   );
+  const settlementsByExpense = await expenseSettlements(
+    companyExpenses.map((expense) => expense.id),
+    toDate,
+  );
 
   const entries: SupplierLedgerDraftEntry[] = [
     ...(await openingLedgerEntries({ partyType: 'SUPPLIER', partyId: id })).map((row) => ({
@@ -314,6 +360,7 @@ export const getSupplierLedger = async (
       debit: expense.amountWithVat,
       credit: 0,
       sourceId: expense.id,
+      settledBy: settlementsByExpense.get(expense.id) ?? [],
     })),
     ...fuelLogs.map((log) => ({
       id: `fuel-log:${log.id}`,
