@@ -362,14 +362,8 @@ export const getPartnerLedger = async (
   const targetKeys = new Set(
     invoiceDrafts.map((invoice) => invoiceTargetKey(invoice.targetType, invoice.targetId)),
   );
-  const targetFilters = [...targetKeys].map((key) => {
-    const [targetType, targetId] = key.split(':') as [
-      'TRIP_INVOICE' | 'TRIP_SERIES_INVOICE',
-      string,
-    ];
-
-    return { targetType, targetId };
-  });
+  // A series invoice id ("series:<id>:2026-01") has colons of its own, so the key is not split.
+  const targetFilters = invoiceDrafts.map(({ targetType, targetId }) => ({ targetType, targetId }));
 
   const allocations =
     targetFilters.length > 0
