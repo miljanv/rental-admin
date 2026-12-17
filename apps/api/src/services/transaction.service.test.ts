@@ -195,13 +195,19 @@ beforeEach(() => {
   vi.mocked(prisma.trip.findMany).mockResolvedValue([trip] as never);
   vi.mocked(prisma.trip.findUnique).mockResolvedValue(trip as never);
   vi.mocked(prisma.financeTransaction.findFirst).mockImplementation((args) => {
-    const clauses = args?.where?.OR ?? [];
-    const row = rows.find((candidate) =>
-      clauses.some(
-        (clause) =>
-          candidate.sourceId === clause.sourceId &&
-          (!clause.bankReference || candidate.bankReference === clause.bankReference),
-      ),
+    const where = args?.where;
+    const clauses = where?.OR ?? (where?.sourceId !== undefined ? [where] : []);
+    const day = where?.occurredAt instanceof Date ? where.occurredAt.getTime() : null;
+    const row = rows.find(
+      (candidate) =>
+        clauses.some(
+          (clause) =>
+            candidate.sourceId === clause.sourceId &&
+            (!clause.bankReference || candidate.bankReference === clause.bankReference),
+        ) &&
+        (day === null || candidate.occurredAt.getTime() === day) &&
+        (typeof where?.amount !== 'object' ||
+          Math.abs(candidate.amount - ((where.amount as { gte: number }).gte + 0.005)) < 0.01),
     );
     return (row ? hydrate(row.id) : null) as never;
   });
@@ -711,6 +717,23 @@ describe('bank statement posting', () => {
     expect(repeat).toMatchObject({ imported: 0, duplicateSkipped: 1, unallocated: 0 });
     expect(rows).toHaveLength(1);
     expect(allocations).toHaveLength(1);
+  });
+  it('imports a later entry that reuses a bank FITID with another date and amount', async () => {
+    const first = { xml: xml({ fitId: 'ODK-1' }), rememberMatchedAccounts: false };
+    const later = {
+      xml: xml({ fitId: 'ODK-1', amount: 50 }).replace('2026-10-10', '2026-11-02'),
+      rememberMatchedAccounts: false,
+    };
+    await importBankStatementXml(first);
+
+    const preview = await previewBankStatementXml(later);
+    expect(preview.rows[0]?.status).not.toBe('DUPLICATE');
+    expect(await importBankStatementXml(later)).toMatchObject({ imported: 1, duplicateSkipped: 0 });
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.sourceId).toBe('bank:160000000000055501:ODK-1:2026-11-02:50.00');
+    expect(await importBankStatementXml(later)).toMatchObject({ imported: 0, duplicateSkipped: 1 });
+    expect(await importBankStatementXml(first)).toMatchObject({ imported: 0, duplicateSkipped: 1 });
+    expect(rows).toHaveLength(2);
   });
   it('reimport repairs previously unmatched entries without another cash movement', async () => {
     vi.mocked(findSupplierByBankAccount).mockResolvedValueOnce(null);

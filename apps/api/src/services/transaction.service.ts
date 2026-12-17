@@ -576,6 +576,53 @@ const statementEntryIdentity = (
   };
 };
 
+/**
+ * The row this statement entry was already imported as, if any. Banks reuse some FITIDs (Intesa
+ * books every overdraft interest as "801ODMKRSD000001"), so a FITID only marks a repeat when the
+ * date and amount match too; a new entry under a taken FITID gets a date/amount suffix instead.
+ */
+const findImportedStatementEntry = async (
+  tx: TransactionClient,
+  entry: ParsedStatementEntry,
+  sourceId: string,
+): Promise<{
+  existing: { id: string; partnerId: string | null; supplierId: string | null } | null;
+  storedSourceId: string;
+}> => {
+  const alternateSourceId = `${sourceId}:${entry.occurredAt}:${entry.amount.toFixed(2)}`;
+  const existing = await tx.financeTransaction.findFirst({
+    where: {
+      sourceType: 'BANK_STATEMENT',
+      OR: [
+        { sourceId },
+        { sourceId: alternateSourceId },
+        ...(entry.fitId
+          ? [{ sourceId: entry.fitId }, { sourceId: null, bankReference: entry.fitId }]
+          : []),
+      ],
+      // Without a FITID the source id already hashes the whole entry.
+      ...(entry.fitId
+        ? {
+            occurredAt: parseDate(entry.occurredAt),
+            amount: { gte: entry.amount - MONEY_EPSILON, lte: entry.amount + MONEY_EPSILON },
+          }
+        : {}),
+    },
+    select: { id: true, partnerId: true, supplierId: true },
+  });
+
+  if (existing || !entry.fitId) {
+    return { existing, storedSourceId: sourceId };
+  }
+
+  const taken = await tx.financeTransaction.findFirst({
+    where: { sourceType: 'BANK_STATEMENT', sourceId },
+    select: { id: true },
+  });
+
+  return { existing: null, storedSourceId: taken ? alternateSourceId : sourceId };
+};
+
 const assertVehicleExists = async (vehicleId: string | null): Promise<void> => {
   if (!vehicleId) {
     return;
@@ -925,18 +972,7 @@ export const importBankStatementXml = async (
         supplierId: matchedSupplier?.id,
         occurredAt: parseDate(entry.occurredAt),
       });
-      const existing = await tx.financeTransaction.findFirst({
-        where: {
-          sourceType: 'BANK_STATEMENT',
-          OR: [
-            { sourceId },
-            ...(entry.fitId
-              ? [{ sourceId: entry.fitId }, { sourceId: null, bankReference: entry.fitId }]
-              : []),
-          ],
-        },
-        select: { id: true, partnerId: true, supplierId: true },
-      });
+      const { existing, storedSourceId } = await findImportedStatementEntry(tx, entry, sourceId);
 
       if (existing) {
         if (isIncome && matchedPartner && !existing.partnerId) {
@@ -994,7 +1030,7 @@ export const importBankStatementXml = async (
           advanceType: null,
           status: 'SETTLED',
           sourceType: 'BANK_STATEMENT',
-          sourceId,
+          sourceId: storedSourceId,
           statementNumber: parsed.statementNumber,
           bankReference,
           linkedTransactionId: null,
@@ -1357,20 +1393,7 @@ export const previewBankStatementXml = async (
     const sourceId = `bank:${canonicalBankAccount(parsed.accountNumber)}:${bankReference}`;
     const duplicate =
       seenSourceIds.has(sourceId) ||
-      Boolean(
-        await prisma.financeTransaction.findFirst({
-          where: {
-            sourceType: 'BANK_STATEMENT',
-            OR: [
-              { sourceId },
-              ...(entry.fitId
-                ? [{ sourceId: entry.fitId }, { sourceId: null, bankReference: entry.fitId }]
-                : []),
-            ],
-          },
-          select: { id: true },
-        }),
-      );
+      Boolean((await findImportedStatementEntry(prisma, entry, sourceId)).existing);
     seenSourceIds.add(sourceId);
 
     let counterpartyId: string | null = null;
