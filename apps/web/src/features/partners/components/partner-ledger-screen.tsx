@@ -16,6 +16,7 @@ import { BankAccountsLine } from '@/components/common/bank-accounts-line';
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
 import { PageHeader } from '@/components/common/page-header';
+import { TruncatedList, splitCommaList } from '@/components/common/truncated-list';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   Table,
   TableBody,
@@ -233,90 +235,93 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[96px]">Datum</TableHead>
-          <TableHead className="w-[130px]">Vrsta</TableHead>
-          <TableHead className="min-w-[140px]">Broj dokumenta</TableHead>
-          <TableHead className="min-w-[220px]">Opis</TableHead>
-          <TableHead className="w-[110px]">Dospeće</TableHead>
-          <TableHead className="w-[120px] text-right">Preostalo</TableHead>
-          <TableHead className="w-[120px] text-right">Duguje</TableHead>
-          <TableHead className="w-[120px] text-right">Potražuje</TableHead>
-          <TableHead className="w-[120px] text-right">Saldo</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {ledger.entries.map((entry) => (
-          <TableRow key={entry.id}>
-            <TableCell>{formatDate(entry.postedAt)}</TableCell>
-            <TableCell>{PARTNER_LEDGER_ENTRY_TYPE_LABELS[entry.type]}</TableCell>
-            <TableCell>
-              <span className="block font-medium">{entry.documentNumber ?? '—'}</span>
-              {entry.externalDocumentNumber ? (
-                // A payment's reference can list a dozen invoice numbers; wrap it, or the column
-                // grows wide enough to push the amounts off screen.
-                <span className="text-muted-foreground block max-w-[220px] text-xs whitespace-normal">
-                  {entry.externalDocumentNumber}
-                </span>
-              ) : null}
-            </TableCell>
-            <TableCell className="max-w-[320px]">
-              <span className="line-clamp-2">{entry.description}</span>
-              {entry.settledBy?.length ? (
-                <span className="text-muted-foreground mt-1 block text-xs">
-                  Zatvoreno uplatom:{' '}
-                  {entry.settledBy.map((settlement, index) => (
-                    <span key={`${settlement.transactionId}:${index}`}>
-                      {index > 0 ? ', ' : null}
-                      <Link
-                        href={paymentHref(settlement.transactionId)}
-                        className="text-primary underline-offset-2 hover:underline"
-                      >
-                        {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
-                      </Link>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-              {entry.type === 'PAYMENT' && entry.sourceId ? (
-                <Link
-                  href={paymentHref(entry.sourceId)}
-                  className="text-primary mt-1 block text-xs underline-offset-2 hover:underline"
-                >
-                  Otvori uplatu i povezivanja
-                </Link>
-              ) : null}
-            </TableCell>
-            <TableCell>
-              {formatDate(entry.dueDate)}
-              {entry.daysOverdue ? (
-                <span className="text-destructive block text-xs">
-                  kasni {entry.daysOverdue} {entry.daysOverdue === 1 ? 'dan' : 'dana'}
-                </span>
-              ) : null}
-            </TableCell>
-            <TableCell className="text-right">{formatMoney(entry.remainingAmount)}</TableCell>
-            <TableCell className="text-right">
-              {entry.debit ? formatMoney(entry.debit) : '—'}
-            </TableCell>
-            <TableCell className="text-right">
-              {entry.credit ? formatMoney(entry.credit) : '—'}
-            </TableCell>
-            <TableCell
-              className={cn(
-                'text-right font-medium',
-                entry.balance > 0
-                  ? 'text-rose-700 dark:text-rose-300'
-                  : 'text-emerald-700 dark:text-emerald-300',
-              )}
-            >
-              {formatMoney(entry.balance)}
-            </TableCell>
+    <TooltipProvider delayDuration={250}>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[96px]">Datum</TableHead>
+            <TableHead className="w-[130px]">Vrsta</TableHead>
+            <TableHead className="min-w-[140px]">Broj dokumenta</TableHead>
+            <TableHead className="min-w-[220px]">Opis</TableHead>
+            <TableHead className="w-[110px]">Dospeće</TableHead>
+            <TableHead className="w-[120px] text-right">Preostalo</TableHead>
+            <TableHead className="w-[120px] text-right">Duguje</TableHead>
+            <TableHead className="w-[120px] text-right">Potražuje</TableHead>
+            <TableHead className="w-[120px] text-right">Saldo</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {ledger.entries.map((entry) => (
+            <TableRow key={entry.id}>
+              <TableCell>{formatDate(entry.postedAt)}</TableCell>
+              <TableCell>{PARTNER_LEDGER_ENTRY_TYPE_LABELS[entry.type]}</TableCell>
+              <TableCell>
+                <span className="block font-medium">{entry.documentNumber ?? '—'}</span>
+                {entry.externalDocumentNumber ? (
+                  // A payment's reference can list a dozen invoice numbers: the first one, the rest
+                  // on hover, or the column grows wide enough to push the amounts off screen.
+                  <TruncatedList
+                    items={splitCommaList(entry.externalDocumentNumber)}
+                    className="text-muted-foreground text-xs"
+                  />
+                ) : null}
+              </TableCell>
+              <TableCell className="max-w-[320px]">
+                <span className="line-clamp-2">{entry.description}</span>
+                {entry.settledBy?.length ? (
+                  <span className="text-muted-foreground mt-1 block text-xs">
+                    Zatvoreno uplatom:{' '}
+                    {entry.settledBy.map((settlement, index) => (
+                      <span key={`${settlement.transactionId}:${index}`}>
+                        {index > 0 ? ', ' : null}
+                        <Link
+                          href={paymentHref(settlement.transactionId)}
+                          className="text-primary underline-offset-2 hover:underline"
+                        >
+                          {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
+                        </Link>
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+                {entry.type === 'PAYMENT' && entry.sourceId ? (
+                  <Link
+                    href={paymentHref(entry.sourceId)}
+                    className="text-primary mt-1 block text-xs underline-offset-2 hover:underline"
+                  >
+                    Otvori uplatu i povezivanja
+                  </Link>
+                ) : null}
+              </TableCell>
+              <TableCell>
+                {formatDate(entry.dueDate)}
+                {entry.daysOverdue ? (
+                  <span className="text-destructive block text-xs">
+                    kasni {entry.daysOverdue} {entry.daysOverdue === 1 ? 'dan' : 'dana'}
+                  </span>
+                ) : null}
+              </TableCell>
+              <TableCell className="text-right">{formatMoney(entry.remainingAmount)}</TableCell>
+              <TableCell className="text-right">
+                {entry.debit ? formatMoney(entry.debit) : '—'}
+              </TableCell>
+              <TableCell className="text-right">
+                {entry.credit ? formatMoney(entry.credit) : '—'}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  'text-right font-medium',
+                  entry.balance > 0
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300',
+                )}
+              >
+                {formatMoney(entry.balance)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TooltipProvider>
   );
 }

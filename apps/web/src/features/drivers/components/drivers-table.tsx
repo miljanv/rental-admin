@@ -5,8 +5,8 @@ import { MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-react';
 import Link from 'next/link';
 
 import { EmptyState } from '@/components/common/empty-state';
+import { TruncatedList, splitCommaList } from '@/components/common/truncated-list';
 import { TableSkeleton } from '@/components/common/table-skeleton';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,18 +23,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { DriverStatusBadge } from '@/features/drivers/components/driver-status-badge';
 import { driverFullName } from '@/features/drivers/lib/driver';
-import { cn } from '@/lib/utils';
 
 const COLUMN_COUNT = 6;
-
-const splitCommaList = (value: string): string[] =>
-  value
-    .split(',')
-    .map((token) => token.trim())
-    .filter(Boolean);
 
 interface DriversTableProps {
   drivers: DriverDto[];
@@ -42,55 +35,6 @@ interface DriversTableProps {
   hasSearch: boolean;
   onRequestDelete: (driver: DriverDto) => void;
   emptyAction?: React.ReactNode;
-}
-
-function TruncatedHint({
-  items,
-  className,
-  mono,
-}: {
-  items: string[];
-  className?: string;
-  mono?: boolean;
-}) {
-  if (items.length === 0) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-
-  const first = items[0];
-  const rest = items.slice(1);
-
-  if (!first) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'flex max-w-full cursor-default items-center gap-1.5 bg-transparent p-0 text-left text-sm font-normal',
-            className,
-          )}
-        >
-          <span className={cn('min-w-0 truncate', mono && 'font-mono text-xs')}>{first}</span>
-          {rest.length > 0 ? (
-            <Badge variant="secondary" className="px-1.5 font-normal tabular-nums">
-              +{rest.length}
-            </Badge>
-          ) : null}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-sm flex-col items-start gap-1 py-2 text-left">
-        {items.map((item) => (
-          <span key={item} className={cn('block', mono && 'font-mono')}>
-            {item}
-          </span>
-        ))}
-      </TooltipContent>
-    </Tooltip>
-  );
 }
 
 export function DriversTable({
@@ -148,10 +92,10 @@ export function DriversTable({
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">{driver.phone}</TableCell>
                 <TableCell className="max-w-[240px] min-w-0">
-                  <TruncatedHint items={splitCommaList(driver.jobTitle)} />
+                  <TruncatedList items={splitCommaList(driver.jobTitle)} />
                 </TableCell>
                 <TableCell className="max-w-[140px] min-w-0">
-                  <TruncatedHint items={splitCommaList(driver.drivingLicenseCategory)} mono />
+                  <TruncatedList items={splitCommaList(driver.drivingLicenseCategory)} mono />
                 </TableCell>
                 <TableCell>
                   <DriverStatusBadge status={driver.status} />
