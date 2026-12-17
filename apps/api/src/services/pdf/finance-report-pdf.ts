@@ -4,6 +4,7 @@ import { createPdf, toBuffer } from './overlay';
 import { formatSerbianMoney } from './format';
 import {
   FINANCE_EXPORT_LEDGER_LIMIT,
+  exportHeaderLines,
   type FinanceExportDocument,
   type FinanceExportTable,
 } from '../finance-export-document';
@@ -115,22 +116,16 @@ const buildFinanceReportPdf = async (document: FinanceExportDocument): Promise<B
       color: BLACK,
     });
     y -= 14;
-    page.drawText(`Period: ${document.periodLabel}`, {
-      x: MARGIN,
-      y,
-      size: META_SIZE,
-      font: fonts.sans,
-      color: MUTED,
-    });
-    y -= 12;
-    page.drawText(`Filteri: ${document.filterSummary}`, {
-      x: MARGIN,
-      y,
-      size: META_SIZE,
-      font: fonts.sans,
-      color: MUTED,
-    });
-    y -= 12;
+    for (const line of exportHeaderLines(document)) {
+      page.drawText(line, {
+        x: MARGIN,
+        y,
+        size: META_SIZE,
+        font: fonts.sans,
+        color: MUTED,
+      });
+      y -= 12;
+    }
 
     if (document.truncated) {
       page.drawText(`Lista transakcija je skraćena na ${FINANCE_EXPORT_LEDGER_LIMIT} redova.`, {
@@ -167,17 +162,20 @@ const buildFinanceReportPdf = async (document: FinanceExportDocument): Promise<B
     });
     state.y -= 18;
 
-    const widths = columnWidths(table.headers.length);
-    const isNumeric = table.headers.map(
-      (header) =>
-        header === 'Iznos' ||
-        header === 'Prihod' ||
-        header === 'Rashod' ||
-        header === 'Profit' ||
-        header.endsWith('prihod') ||
-        header.endsWith('rashod') ||
-        header === 'Knjiženja' ||
-        header === 'Broj avansa',
+    const widths = table.columnShares
+      ? table.columnShares.map((share) => USABLE_WIDTH * share)
+      : columnWidths(table.headers.length);
+    const isNumeric = table.headers.map((header, index) =>
+      table.numericColumns
+        ? table.numericColumns.includes(index)
+        : header === 'Iznos' ||
+          header === 'Prihod' ||
+          header === 'Rashod' ||
+          header === 'Profit' ||
+          header.endsWith('prihod') ||
+          header.endsWith('rashod') ||
+          header === 'Knjiženja' ||
+          header === 'Broj avansa',
     );
 
     const drawRow = (
@@ -200,16 +198,17 @@ const buildFinanceReportPdf = async (document: FinanceExportDocument): Promise<B
 
       values.forEach((value, index) => {
         const width = widths[index] ?? 40;
-        const text = fitText(cellText(value), fonts.sans, CELL_SIZE, width - 6);
-        const numeric = isNumeric[index] === true && !options.header;
-        const textWidth = fonts.sans.widthOfTextAtSize(text, CELL_SIZE);
+        const font = options.header ? fonts.sansBold : fonts.sans;
+        const text = fitText(cellText(value), font, CELL_SIZE, width - 6);
+        const numeric = isNumeric[index] === true;
+        const textWidth = font.widthOfTextAtSize(text, CELL_SIZE);
         const textX = numeric ? x + width - 4 - textWidth : x + 3;
 
         state.page.drawText(text, {
           x: Math.max(x + 2, textX),
           y: state.y,
           size: CELL_SIZE,
-          font: options.header ? fonts.sansBold : fonts.sans,
+          font,
           color: BLACK,
         });
         x += width;

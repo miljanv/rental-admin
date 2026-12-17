@@ -28,6 +28,12 @@ supplierRouter.post(
 supplierRouter.get('/options', asyncHandler(supplierController.listSupplierOptions));
 
 supplierRouter.get(
+  '/:id/ledger/export',
+  validateRequest({ params: supplierIdParamsSchema, query: supplierLedgerQuerySchema }),
+  asyncHandler(supplierController.exportSupplierLedger),
+);
+
+supplierRouter.get(
   '/:id/ledger',
   validateRequest({ params: supplierIdParamsSchema, query: supplierLedgerQuerySchema }),
   asyncHandler(supplierController.getSupplierLedger),

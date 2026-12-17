@@ -10,6 +10,7 @@ import type {
 } from '@rental-admin/shared';
 
 import { apiClient, unwrap } from '@/lib/api-client';
+import { fileNameFromDisposition, readBlobError } from '@/lib/download';
 import type { SupplierListQueryParams } from '@/lib/query-keys';
 
 export interface SupplierListPage {
@@ -78,4 +79,28 @@ export const deleteSupplier = async (id: string): Promise<DeleteSupplierResult> 
   const response = await apiClient.delete<ApiResponse<DeleteSupplierResult>>(`/suppliers/${id}`);
 
   return unwrap(response.data);
+};
+
+/** The supplier card as a PDF file. */
+export const downloadSupplierLedgerExport = async (
+  id: string,
+  params: SupplierLedgerQuery,
+): Promise<{ blob: Blob; fileName: string }> => {
+  try {
+    const response = await apiClient.get<Blob>(`/suppliers/${id}/ledger/export`, {
+      params,
+      responseType: 'blob',
+      timeout: 60_000,
+    });
+
+    return {
+      blob: response.data,
+      fileName: fileNameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        'kartica-dobavljaca.pdf',
+      ),
+    };
+  } catch (error) {
+    throw await readBlobError(error);
+  }
 };

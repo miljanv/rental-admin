@@ -7,7 +7,7 @@ import {
   type SupplierDto,
   type SupplierLedgerDto,
 } from '@rental-admin/shared';
-import { Edit, RefreshCw } from 'lucide-react';
+import { Edit, FileDown, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -16,7 +16,14 @@ import { BankAccountsLine } from '@/components/common/bank-accounts-line';
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import {
   Sheet,
@@ -34,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useExportSupplierLedger } from '@/features/suppliers/hooks/use-export-supplier-ledger';
 import { useSupplierLedger } from '@/features/suppliers/hooks/use-supplier-ledger';
 import { formatDate, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -68,6 +76,7 @@ export function SupplierLedgerContent({ supplierId }: { supplierId: string }) {
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const query = useSupplierLedger(supplierId, { from, to });
+  const exportLedger = useExportSupplierLedger(supplierId);
   const ledger = query.data;
   const supplier = ledger?.supplier;
 
@@ -160,6 +169,19 @@ export function SupplierLedgerContent({ supplierId }: { supplierId: string }) {
           <CardDescription>
             Saldo se računa redom: zaduženja povećavaju dug, plaćanja ga smanjuju.
           </CardDescription>
+          <CardAction>
+            <Button
+              variant="outline"
+              disabled={exportLedger.isPending}
+              aria-label="Izvezi karticu dobavljača u PDF"
+              onClick={() =>
+                exportLedger.mutate({ ...(from ? { from } : {}), ...(to ? { to } : {}) })
+              }
+            >
+              <FileDown className="size-4" aria-hidden />
+              {exportLedger.isPending ? 'Izvoz…' : 'Izvezi PDF'}
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent className="px-0">
           <SupplierLedgerTable ledger={ledger} />

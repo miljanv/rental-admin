@@ -10,6 +10,7 @@ import type {
 } from '@rental-admin/shared';
 
 import { apiClient, unwrap } from '@/lib/api-client';
+import { fileNameFromDisposition, readBlobError } from '@/lib/download';
 import type { PartnerListQueryParams } from '@/lib/query-keys';
 
 export interface PartnerListPage {
@@ -81,4 +82,28 @@ export const deletePartner = async (id: string): Promise<DeletePartnerResult> =>
   const response = await apiClient.delete<ApiResponse<DeletePartnerResult>>(`/partners/${id}`);
 
   return unwrap(response.data);
+};
+
+/** The customer card as a PDF file. */
+export const downloadPartnerLedgerExport = async (
+  id: string,
+  params: PartnerLedgerQuery,
+): Promise<{ blob: Blob; fileName: string }> => {
+  try {
+    const response = await apiClient.get<Blob>(`/partners/${id}/ledger/export`, {
+      params,
+      responseType: 'blob',
+      timeout: 60_000,
+    });
+
+    return {
+      blob: response.data,
+      fileName: fileNameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        'kartica-kupca.pdf',
+      ),
+    };
+  } catch (error) {
+    throw await readBlobError(error);
+  }
 };

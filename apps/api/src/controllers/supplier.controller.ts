@@ -7,8 +7,10 @@ import type {
 import type { Request, Response } from 'express';
 
 import { validated } from '../middleware/validate-request';
+import * as ledgerExportService from '../services/ledger-export.service';
 import * as supplierService from '../services/supplier.service';
 import { sendPaginated, sendSuccess } from '../utils/api-response';
+import { sendFile } from '../utils/send-file';
 
 export const listSuppliers = async (req: Request, res: Response): Promise<void> => {
   const query = validated<ListSuppliersQuery>(req, 'query');
@@ -56,4 +58,10 @@ export const deleteSupplier = async (req: Request, res: Response): Promise<void>
   const result = await supplierService.deleteSupplier(id);
 
   sendSuccess(res, result);
+};
+
+export const exportSupplierLedger = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<SupplierIdParams>(req, 'params');
+  const query = validated<SupplierLedgerQuery>(req, 'query');
+  sendFile(res, await ledgerExportService.exportSupplierLedger(id, query));
 };
