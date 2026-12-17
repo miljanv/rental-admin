@@ -11,6 +11,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -66,6 +71,7 @@ export function FilesManager() {
     sortOrder,
     ...(search ? { search } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const downloadMutation = useDownloadFile();
 
@@ -116,8 +122,9 @@ export function FilesManager() {
                     value={searchInput}
                     onChange={(event) => setSearchInput(event.target.value)}
                     placeholder="Search by file name"
-                    className="pl-9"
+                    className="pr-9 pl-9"
                   />
+                  <SearchSpinner active={isSearching} />
                 </div>
               </div>
 
@@ -167,23 +174,25 @@ export function FilesManager() {
                 isRetrying={query.isFetching}
               />
             ) : (
-              <FilesTable
-                files={files}
-                isLoading={query.isPending}
-                hasSearch={search.length > 0}
-                downloadingId={
-                  downloadMutation.isPending ? (downloadMutation.variables?.id ?? null) : null
-                }
-                onDownload={(file) =>
-                  downloadMutation.mutate({ id: file.id, originalName: file.originalName })
-                }
-                onRequestDelete={setFileToDelete}
-                emptyAction={
-                  <Button size="sm" onClick={() => uploadCardRef.current?.openFilePicker()}>
-                    Choose a file
-                  </Button>
-                }
-              />
+              <RefreshingContent active={isSearching}>
+                <FilesTable
+                  files={files}
+                  isLoading={query.isPending}
+                  hasSearch={search.length > 0}
+                  downloadingId={
+                    downloadMutation.isPending ? (downloadMutation.variables?.id ?? null) : null
+                  }
+                  onDownload={(file) =>
+                    downloadMutation.mutate({ id: file.id, originalName: file.originalName })
+                  }
+                  onRequestDelete={setFileToDelete}
+                  emptyAction={
+                    <Button size="sm" onClick={() => uploadCardRef.current?.openFilePicker()}>
+                      Choose a file
+                    </Button>
+                  }
+                />
+              </RefreshingContent>
             )}
 
             {totalPages > 1 ? (

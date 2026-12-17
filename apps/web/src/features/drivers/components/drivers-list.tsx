@@ -19,6 +19,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -73,6 +78,7 @@ export function DriversList() {
     ...(search ? { search } : {}),
     ...(status ? { status } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const drivers = query.data?.drivers ?? [];
   const pagination = query.data?.pagination;
@@ -120,8 +126,9 @@ export function DriversList() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Ime, prezime, JMBG, telefon ili email"
-                  className="pl-9"
+                  className="pr-9 pl-9"
                 />
+                <SearchSpinner active={isSearching} />
               </div>
             </div>
 
@@ -195,17 +202,19 @@ export function DriversList() {
               isRetrying={query.isFetching}
             />
           ) : (
-            <DriversTable
-              drivers={drivers}
-              isLoading={query.isPending}
-              hasSearch={search.length > 0 || Boolean(status)}
-              onRequestDelete={setDriverToDelete}
-              emptyAction={
-                <Button size="sm" asChild>
-                  <Link href="/drivers/new">Dodaj zaposlenog</Link>
-                </Button>
-              }
-            />
+            <RefreshingContent active={isSearching}>
+              <DriversTable
+                drivers={drivers}
+                isLoading={query.isPending}
+                hasSearch={search.length > 0 || Boolean(status)}
+                onRequestDelete={setDriverToDelete}
+                emptyAction={
+                  <Button size="sm" asChild>
+                    <Link href="/drivers/new">Dodaj zaposlenog</Link>
+                  </Button>
+                }
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

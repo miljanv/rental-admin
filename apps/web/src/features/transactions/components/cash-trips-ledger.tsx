@@ -41,6 +41,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
 import { useCashTripLedger } from '@/features/trips/hooks/use-cash-trip-ledger';
 import { useCreateTripCashPayment } from '@/features/trips/hooks/use-create-trip-cash-payment';
 import { formatDate, formatMoney, localTodayIso } from '@/lib/format';
@@ -157,6 +162,7 @@ export function CashTripsLedger() {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
   });
+  const isSearching = isShowingStaleRows(query);
   const summary = query.data?.summary;
   const rows = query.data?.items ?? [];
   const pagination = query.data?.pagination;
@@ -205,15 +211,19 @@ export function CashTripsLedger() {
               <Label htmlFor="cash-trip-search" className="text-xs">
                 Pretraga
               </Label>
-              <Input
-                id="cash-trip-search"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Kupac, relacija ili osoba kod koje ide keš"
-              />
+              <div className="relative">
+                <Input
+                  id="cash-trip-search"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Kupac, relacija ili osoba kod koje ide keš"
+                  className="pr-9"
+                />
+                <SearchSpinner active={isSearching} />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Status naplate</Label>
@@ -288,71 +298,74 @@ export function CashTripsLedger() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Vožnja</TableHead>
-                    <TableHead>Kupac</TableHead>
-                    <TableHead>Keš ide kod</TableHead>
-                    <TableHead className="text-right">Zaduženje</TableHead>
-                    <TableHead className="text-right">Naplaćeno</TableHead>
-                    <TableHead className="text-right">Preostalo</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Akcija</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {query.isPending ? <TableSkeleton rows={5} columns={8} /> : null}
-                  {!query.isPending
-                    ? rows.map((row) => (
-                        <TableRow key={row.tripId}>
-                          <TableCell className="min-w-64 align-top">
-                            <p className="font-medium">{row.route}</p>
-                            <p className="text-muted-foreground text-xs">
-                          {formatDate(row.departureDate)} · evidentirano {formatDate(row.recordedAt)}
-                              {row.referenceNumber ? ` · ${row.referenceNumber}` : ''}
-                            </p>
-                            {row.payments.length > 0 ? (
-                              <div className="mt-2 space-y-1 border-l-2 pl-2">
-                                {row.payments.map((payment) => (
-                                  <p key={payment.id} className="text-muted-foreground text-xs">
-                                    {formatDate(payment.paidAt)} · {formatMoney(payment.amount)}
-                                    {payment.note ? ` · ${payment.note}` : ''}
-                                  </p>
-                                ))}
-                              </div>
-                            ) : null}
-                          </TableCell>
-                          <TableCell className="align-top">{row.customer}</TableCell>
-                          <TableCell className="align-top">{row.cashRecipient ?? '—'}</TableCell>
-                          <TableCell className="text-right align-top font-medium">
-                            {formatMoney(row.totalAmount)}
-                          </TableCell>
-                          <TableCell className="text-right align-top text-emerald-700 dark:text-emerald-300">
-                            {formatMoney(row.collectedAmount)}
-                          </TableCell>
-                          <TableCell className="text-right align-top font-semibold">
-                            {formatMoney(row.remainingAmount)}
-                          </TableCell>
-                          <TableCell className="align-top">
-                            <Badge variant="outline" className={statusClassName(row.status)}>
-                              {CASH_TRIP_PAYMENT_STATUS_LABELS[row.status]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right align-top">
-                            <Button
-                              size="sm"
-                              onClick={() => setPaymentTarget(row)}
-                              disabled={row.remainingAmount <= 0.005}
-                            >
-                              Evidentiraj naplatu
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    : null}
-                </TableBody>
-              </Table>
+              <RefreshingContent active={isSearching}>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Vožnja</TableHead>
+                      <TableHead>Kupac</TableHead>
+                      <TableHead>Keš ide kod</TableHead>
+                      <TableHead className="text-right">Zaduženje</TableHead>
+                      <TableHead className="text-right">Naplaćeno</TableHead>
+                      <TableHead className="text-right">Preostalo</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Akcija</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {query.isPending ? <TableSkeleton rows={5} columns={8} /> : null}
+                    {!query.isPending
+                      ? rows.map((row) => (
+                          <TableRow key={row.tripId}>
+                            <TableCell className="min-w-64 align-top">
+                              <p className="font-medium">{row.route}</p>
+                              <p className="text-muted-foreground text-xs">
+                                {formatDate(row.departureDate)} · evidentirano{' '}
+                                {formatDate(row.recordedAt)}
+                                {row.referenceNumber ? ` · ${row.referenceNumber}` : ''}
+                              </p>
+                              {row.payments.length > 0 ? (
+                                <div className="mt-2 space-y-1 border-l-2 pl-2">
+                                  {row.payments.map((payment) => (
+                                    <p key={payment.id} className="text-muted-foreground text-xs">
+                                      {formatDate(payment.paidAt)} · {formatMoney(payment.amount)}
+                                      {payment.note ? ` · ${payment.note}` : ''}
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : null}
+                            </TableCell>
+                            <TableCell className="align-top">{row.customer}</TableCell>
+                            <TableCell className="align-top">{row.cashRecipient ?? '—'}</TableCell>
+                            <TableCell className="text-right align-top font-medium">
+                              {formatMoney(row.totalAmount)}
+                            </TableCell>
+                            <TableCell className="text-right align-top text-emerald-700 dark:text-emerald-300">
+                              {formatMoney(row.collectedAmount)}
+                            </TableCell>
+                            <TableCell className="text-right align-top font-semibold">
+                              {formatMoney(row.remainingAmount)}
+                            </TableCell>
+                            <TableCell className="align-top">
+                              <Badge variant="outline" className={statusClassName(row.status)}>
+                                {CASH_TRIP_PAYMENT_STATUS_LABELS[row.status]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right align-top">
+                              <Button
+                                size="sm"
+                                onClick={() => setPaymentTarget(row)}
+                                disabled={row.remainingAmount <= 0.005}
+                              >
+                                Evidentiraj naplatu
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      : null}
+                  </TableBody>
+                </Table>
+              </RefreshingContent>
             </div>
           )}
 
