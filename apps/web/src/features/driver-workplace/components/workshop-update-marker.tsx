@@ -15,7 +15,7 @@ export function WorkshopUpdatesBadge() {
 
   return (
     <span
-      className="ml-auto rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white tabular-nums"
+      className="ml-auto rounded-md bg-[#ff6b7a] px-1.5 py-0.5 text-[11px] leading-none font-bold text-[#0a0e13] tabular-nums"
       aria-label={`${count} vozila sa novim promenama iz radionice`}
     >
       {count > 99 ? '99+' : count}

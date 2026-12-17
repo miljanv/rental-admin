@@ -1,69 +1,91 @@
 'use client';
 
-import { Building2, CalendarDays, CircleDollarSign, IdCard, Bus } from 'lucide-react';
+import { Building2, Bus, CalendarDays, CircleDollarSign, IdCard, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DashboardExpiryCard } from '@/features/dashboard/components/dashboard-expiry-card';
-import { DashboardFinanceCard } from '@/features/dashboard/components/dashboard-finance-card';
+import {
+  CLOSED_FINANCE_DIALOG,
+  DashboardFinanceDialog,
+  DashboardFinanceKpi,
+  DashboardFinanceTop,
+} from '@/features/dashboard/components/dashboard-finance-card';
 import { DashboardFuelCard } from '@/features/dashboard/components/dashboard-fuel-card';
-import { DashboardTodayTrips } from '@/features/dashboard/components/dashboard-today-trips';
+import {
+  DashboardTodayHero,
+  DashboardTodayTrips,
+} from '@/features/dashboard/components/dashboard-today-trips';
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats';
-import { formatDate } from '@/lib/format';
+import { formatWeekdayDate } from '@/lib/format';
 
-function DashboardSectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <h2 className="text-muted-foreground shrink-0 text-xs font-semibold tracking-[0.16em] uppercase">
-        {children}
-      </h2>
-      <span className="bg-border h-px flex-1" aria-hidden />
-    </div>
-  );
-}
+const RECEIVABLES_TITLE = 'Ukupno za naplatu';
+const PAYABLES_TITLE = 'Dugovanja prema dobavljačima';
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-3" aria-label="Učitavanje kontrolne table">
-      {Array.from({ length: 3 }).map((_, row) => (
-        <div key={row} className="grid gap-3 lg:grid-cols-2">
-          <Card className="h-60 p-4 shadow-sm">
+    <div className="space-y-3.5" aria-label="Učitavanje kontrolne table">
+      <div className="grid gap-3.5 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <Card key={index} className="h-40 rounded-2xl p-4">
             <Skeleton className="h-full w-full" />
           </Card>
-          <Card className="h-60 p-4 shadow-sm">
+        ))}
+      </div>
+      <Card className="h-72 rounded-2xl p-4">
+        <Skeleton className="h-full w-full" />
+      </Card>
+      <div className="grid gap-3.5 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, index) => (
+          <Card key={index} className="h-60 rounded-2xl p-4">
             <Skeleton className="h-full w-full" />
           </Card>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
 export function DashboardOverview() {
   const query = useDashboardStats();
+  const [receivablesDialog, setReceivablesDialog] = useState(CLOSED_FINANCE_DIALOG);
+  const [payablesDialog, setPayablesDialog] = useState(CLOSED_FINANCE_DIALOG);
 
   return (
     <>
-      <div className="mb-4 flex flex-col justify-between gap-2 border-b pb-3 sm:flex-row sm:items-end">
+      <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="font-heading text-2xl font-semibold tracking-[-0.03em]">
             Kontrolna tabla
           </h1>
           <p className="text-muted-foreground mt-0.5 text-sm">
-            Najvažniji podaci poslovanja na jednom mestu.
+            {query.data
+              ? `${formatWeekdayDate(query.data.today)}`
+              : 'Najvažniji podaci poslovanja na jednom mestu.'}
           </p>
         </div>
-        {query.data ? (
-          <div className="text-muted-foreground flex w-fit items-center gap-2 rounded-full bg-card px-3 py-1.5 text-xs shadow-sm ring-1 ring-foreground/10">
-            <CalendarDays className="text-accent size-3.5" aria-hidden />
-            Danas, {formatDate(query.data.today)}
-          </div>
-        ) : null}
+        <div className="flex items-center gap-2.5">
+          <Button variant="outline" asChild>
+            <Link href="/trips">
+              <CalendarDays aria-hidden />
+              Raspored vožnji
+            </Link>
+          </Button>
+          <Button asChild className="font-bold">
+            <Link href="/trips/new">
+              <Plus aria-hidden />
+              Nova vožnja
+            </Link>
+          </Button>
+        </div>
       </div>
       {query.isPending ? <DashboardSkeleton /> : null}
       {query.isError ? (
-        <Card className="shadow-sm">
+        <Card className="rounded-2xl">
           <ErrorState
             error={query.error}
             title="Kontrolna tabla nije učitana"
@@ -75,51 +97,77 @@ export function DashboardOverview() {
         </Card>
       ) : null}
       {query.data ? (
-        <div className="space-y-3">
-          <DashboardSectionTitle>Finansije</DashboardSectionTitle>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <DashboardFinanceCard
-              title="Ukupno za naplatu"
-              description="Otvorene fakture sabrane po kupcu. Kliknite na naslov za sve kupce."
-              modalDescription="Otvorena potraživanja sabrana po kupcu."
+        <div className="space-y-3.5">
+          <div className="grid gap-3.5 lg:grid-cols-3">
+            <DashboardTodayHero data={query.data.todayTrips} />
+            <DashboardFinanceKpi
+              title={RECEIVABLES_TITLE}
               data={query.data.receivables}
               icon={CircleDollarSign}
               tone="income"
+              onOpen={() => setReceivablesDialog({ open: true, selectedKey: null })}
             />
-            <DashboardFinanceCard
-              title="Dugovanja prema dobavljačima"
-              description="Otvoreni računi sabrani po dobavljaču. Kliknite na naslov za sve dobavljače."
-              modalDescription="Otvorena dugovanja sabrana po dobavljaču."
+            <DashboardFinanceKpi
+              title={PAYABLES_TITLE}
               data={query.data.payables}
               icon={Building2}
               tone="expense"
+              onOpen={() => setPayablesDialog({ open: true, selectedKey: null })}
             />
           </div>
 
-          <DashboardSectionTitle>Rokovi i dokumentacija</DashboardSectionTitle>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <DashboardTodayTrips data={query.data.todayTrips} />
+
+          <div className="grid gap-3.5 lg:grid-cols-2">
             <DashboardExpiryCard
               title="Rokovi vozača"
-              description="Istekli i najbliži isteci ličnih dokumenata i potvrda."
               data={query.data.expiredDriverActivities}
               icon={IdCard}
             />
             <DashboardExpiryCard
               title="Rokovi vozila"
-              description="Istekli i najbliži isteci pregleda, registracije i tahografa."
               data={query.data.expiredVehicleActivities}
               icon={Bus}
             />
           </div>
 
-          <DashboardSectionTitle>Potrošnja vozila</DashboardSectionTitle>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <DashboardFuelCard mode="lowest" {...query.data.fuelConsumption} />
-            <DashboardFuelCard mode="highest" {...query.data.fuelConsumption} />
+          <div className="grid gap-3.5 lg:grid-cols-2">
+            <DashboardFinanceTop
+              title="Top 5 kupaca za naplatu"
+              moreLabel="Svi kupci"
+              data={query.data.receivables}
+              icon={CircleDollarSign}
+              tone="income"
+              onSelect={(selectedKey) => setReceivablesDialog({ open: true, selectedKey })}
+            />
+            <DashboardFinanceTop
+              title="Top 5 dobavljača"
+              moreLabel="Svi dobavljači"
+              data={query.data.payables}
+              icon={Building2}
+              tone="expense"
+              onSelect={(selectedKey) => setPayablesDialog({ open: true, selectedKey })}
+            />
           </div>
 
-          <DashboardSectionTitle>Današnji raspored</DashboardSectionTitle>
-          <DashboardTodayTrips date={query.data.today} data={query.data.todayTrips} />
+          <DashboardFuelCard {...query.data.fuelConsumption} />
+
+          <DashboardFinanceDialog
+            title={RECEIVABLES_TITLE}
+            modalDescription="Otvorena potraživanja sabrana po kupcu."
+            data={query.data.receivables}
+            tone="income"
+            state={receivablesDialog}
+            onChange={setReceivablesDialog}
+          />
+          <DashboardFinanceDialog
+            title={PAYABLES_TITLE}
+            modalDescription="Otvorena dugovanja sabrana po dobavljaču."
+            data={query.data.payables}
+            tone="expense"
+            state={payablesDialog}
+            onChange={setPayablesDialog}
+          />
         </div>
       ) : null}
     </>

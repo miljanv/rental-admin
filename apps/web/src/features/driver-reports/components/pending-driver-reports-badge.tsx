@@ -19,7 +19,7 @@ export function PendingDriverReportsBadge() {
 
   return (
     <span
-      className="ml-auto rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white tabular-nums"
+      className="bg-sidebar-primary text-sidebar-primary-foreground ml-auto rounded-md px-1.5 py-0.5 text-[11px] leading-none font-bold tabular-nums"
       aria-label={`${count} unosa na čekanju`}
     >
       {count > 99 ? '99+' : count}

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Epilogue, Geist } from 'next/font/google';
+import { Inter, JetBrains_Mono, Sora } from 'next/font/google';
 
 import { AuthGate } from '@/components/layout/auth-gate';
 import { Toaster } from '@/components/ui/sonner';
@@ -11,8 +11,12 @@ import { ThemeProvider } from '@/providers/theme-provider';
 
 import './globals.css';
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
-const epilogue = Epilogue({ subsets: ['latin'], variable: '--font-epilogue' });
+const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter' });
+const sora = Sora({ subsets: ['latin', 'latin-ext'], variable: '--font-sora' });
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin', 'latin-ext'],
+  variable: '--font-jetbrains-mono',
+});
 
 export const metadata: Metadata = {
   title: {
@@ -27,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="sr"
       suppressHydrationWarning
-      className={cn('font-sans', geist.variable, epilogue.variable)}
+      className={cn('font-sans', inter.variable, sora.variable, jetbrainsMono.variable)}
     >
       <body className="antialiased">
         <ThemeProvider>

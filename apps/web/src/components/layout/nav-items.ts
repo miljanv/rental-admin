@@ -24,9 +24,21 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+export type NavGroup = 'overview' | 'operations' | 'fleet' | 'finance' | 'admin' | 'footer';
+
+/** Sidebar sections, in the order they are shown. The footer items sit apart, without a label. */
+export const NAV_GROUPS: { id: Exclude<NavGroup, 'footer'>; label: string }[] = [
+  { id: 'overview', label: 'Pregled' },
+  { id: 'operations', label: 'Operativa' },
+  { id: 'fleet', label: 'Vozni park' },
+  { id: 'finance', label: 'Finansije' },
+  { id: 'admin', label: 'Administracija' },
+];
+
 export interface NavItem {
   title: string;
   href: string;
+  group: NavGroup;
   icon: LucideIcon;
   description: string;
   emphasis?: 'alert';
@@ -43,63 +55,94 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Kontrolna tabla',
     href: '/',
+    group: 'overview',
     icon: LayoutDashboard,
     description: 'Vožnje, finansije i rokovi',
   },
   {
+    title: 'Analitika',
+    href: '/analytics',
+    group: 'overview',
+    icon: ChartNoAxesCombined,
+    description: 'Pregled poslovanja',
+  },
+  {
     title: 'Vožnje',
     href: '/trips',
+    group: 'operations',
     icon: Route,
     description: 'Pojedinačne i ponavljajuće vožnje',
   },
   {
     title: 'Dozvole',
     href: '/permits',
+    group: 'operations',
     icon: FileBadge,
     description: 'Dozvole ministarstva: zaduženje, rok i razduženje',
   },
   {
     title: 'Unosi vozača',
     href: '/driver-reports',
+    group: 'operations',
     icon: ClipboardCheck,
     description: 'Kilometraža i troškovi koje su poslali vozači',
     badge: 'pendingDriverReports',
   },
   {
+    title: 'Ugovori',
+    href: '/contracts',
+    group: 'operations',
+    icon: FileText,
+    description: 'Ugovori o prevozu putnika',
+  },
+  {
+    title: 'Vozila',
+    href: '/vehicles',
+    group: 'fleet',
+    icon: Bus,
+    description: 'Vozni park i osnovni podaci',
+    badge: 'workshopUpdates',
+  },
+  {
     title: 'Zaposleni',
     href: '/drivers',
+    group: 'fleet',
     icon: UserRound,
     description: 'Evidencija zaposlenih',
   },
   {
     title: 'Majstori',
     href: '/mechanics',
+    group: 'fleet',
     icon: Wrench,
     description: 'Radionica: majstori i njihov pristup',
     feature: 'workshop',
   },
   {
-    title: 'Vozila',
-    href: '/vehicles',
-    icon: Bus,
-    description: 'Vozni park i osnovni podaci',
-    badge: 'workshopUpdates',
-  },
-  {
     title: 'Gorivo',
     href: '/fuel',
+    group: 'fleet',
     icon: Fuel,
     description: 'Sipanja za sva vozila, sa grupnih računa',
   },
   {
+    title: 'Finansije',
+    href: '/finance',
+    group: 'finance',
+    icon: Wallet,
+    description: 'Transakcije, izveštaji i avansi',
+  },
+  {
     title: 'Troškovi',
     href: '/expenses',
+    group: 'finance',
     icon: ReceiptText,
     description: 'Računi, keš i zajednički troškovi firme',
   },
   {
     title: 'Ulazni računi',
     href: '/incoming-invoices',
+    group: 'finance',
     icon: Inbox,
     description: 'Računi dobavljača sa SEF-a',
     feature: 'sef',
@@ -107,6 +150,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Izlazni računi',
     href: '/outgoing-invoices',
+    group: 'finance',
     icon: Send,
     description: 'Računi poslati kupcima preko SEF-a',
     feature: 'sef',
@@ -114,36 +158,21 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Partneri - Kupci',
     href: '/partners',
+    group: 'finance',
     icon: Users,
     description: 'Naručioci prevoza',
   },
   {
     title: 'Dobavljači',
     href: '/suppliers',
+    group: 'finance',
     icon: Store,
     description: 'Evidencija dobavljača',
   },
   {
-    title: 'Finansije',
-    href: '/finance',
-    icon: Wallet,
-    description: 'Transakcije, izveštaji i avansi',
-  },
-  {
-    title: 'Ugovori',
-    href: '/contracts',
-    icon: FileText,
-    description: 'Ugovori o prevozu putnika',
-  },
-  {
-    title: 'Analitika',
-    href: '/analytics',
-    icon: ChartNoAxesCombined,
-    description: 'Pregled poslovanja',
-  },
-  {
     title: 'Firme i korisnici',
     href: '/admin',
+    group: 'admin',
     icon: ShieldCheck,
     description: 'Upravljanje firmama i nalozima',
     access: 'superadmin',
@@ -151,6 +180,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Dnevnik aktivnosti',
     href: '/admin/audit',
+    group: 'admin',
     icon: ScrollText,
     description: 'Ko je šta i kada uradio',
     access: 'superadmin',
@@ -158,6 +188,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Obaveštenja',
     href: '/admin/announcements',
+    group: 'admin',
     icon: Megaphone,
     description: 'Baneri za korisnike',
     access: 'superadmin',
@@ -165,6 +196,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Alarm centar',
     href: '/alarms',
+    group: 'footer',
     icon: Bell,
     description: 'Svi rokovi zaposlenih i vozila',
     emphasis: 'alert',
@@ -172,6 +204,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     title: 'Podešavanja',
     href: '/settings',
+    group: 'footer',
     icon: Settings2,
     description: 'Pragovi upozorenja po tipu dokumenta',
   },
@@ -189,12 +222,8 @@ export const findActiveNavHref = (pathname: string, items: NavItem[] = NAV_ITEMS
       null,
     );
 
-export const MAIN_NAV_ITEMS = NAV_ITEMS.filter(
-  (item) => item.href !== '/settings' && item.href !== '/alarms',
-);
-export const FOOTER_NAV_ITEMS = NAV_ITEMS.filter(
-  (item) => item.href === '/alarms' || item.href === '/settings',
-);
+export const MAIN_NAV_ITEMS = NAV_ITEMS.filter((item) => item.group !== 'footer');
+export const FOOTER_NAV_ITEMS = NAV_ITEMS.filter((item) => item.group === 'footer');
 
 export interface NavAudience {
   role: UserRole;
