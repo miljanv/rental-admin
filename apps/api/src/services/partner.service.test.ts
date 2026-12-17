@@ -114,4 +114,27 @@ describe('getPartnerLedger', () => {
       { transactionId: 'pay-1', occurredAt: '2026-10-10', amount: 600 },
     ]);
   });
+
+  it('finds the payments of a series invoice, whose id has colons of its own', async () => {
+    const groupId = 'series:abc:2026-01';
+    vi.mocked(prisma.trip.findMany).mockResolvedValue([
+      { ...trip('014', 1000, '2026-01-31'), invoiceGroupId: groupId },
+    ] as never);
+    vi.mocked(prisma.paymentAllocation.findMany).mockResolvedValue([
+      {
+        ...allocation('a1', 'pay-1', groupId, 600, '2026-02-24'),
+        targetType: 'TRIP_SERIES_INVOICE',
+      },
+    ] as never);
+
+    const ledger = await getPartnerLedger('partner-1', {});
+    const invoice = ledger.entries.find((entry) => entry.id === `series-invoice:${groupId}`);
+
+    expect(prisma.paymentAllocation.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { OR: [{ targetType: 'TRIP_SERIES_INVOICE', targetId: groupId }] },
+      }),
+    );
+    expect(invoice?.remainingAmount).toBe(400);
+  });
 });
