@@ -255,7 +255,9 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
             <TableCell>
               <span className="block font-medium">{entry.documentNumber ?? '—'}</span>
               {entry.externalDocumentNumber ? (
-                <span className="text-muted-foreground block text-xs">
+                // A payment's reference can list a dozen invoice numbers; wrap it, or the column
+                // grows wide enough to push the amounts off screen.
+                <span className="text-muted-foreground block max-w-[220px] text-xs whitespace-normal">
                   {entry.externalDocumentNumber}
                 </span>
               ) : null}
