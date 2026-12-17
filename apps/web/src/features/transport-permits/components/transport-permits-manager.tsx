@@ -27,6 +27,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
 import { DeleteTransportPermitDialog } from '@/features/transport-permits/components/delete-transport-permit-dialog';
 import { ReturnTransportPermitDialog } from '@/features/transport-permits/components/return-transport-permit-dialog';
 import { TransportPermitDialog } from '@/features/transport-permits/components/transport-permit-dialog';
@@ -168,6 +173,7 @@ export function TransportPermitsManager() {
     scope,
     ...(search ? { search } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
   const totalPages = query.data?.pagination.totalPages ?? 0;
 
   return (
@@ -211,8 +217,9 @@ export function TransportPermitsManager() {
                   setPage(1);
                 }}
                 placeholder="Broj dozvole ili država"
-                className="pl-9"
+                className="pr-9 pl-9"
               />
+              <SearchSpinner active={isSearching} />
             </div>
           </div>
 
@@ -250,13 +257,15 @@ export function TransportPermitsManager() {
               />
             </div>
           ) : (
-            <PermitsTable
-              permits={query.data.permits}
-              scope={scope}
-              onEdit={setEditing}
-              onReturn={setReturning}
-              onDelete={setDeleting}
-            />
+            <RefreshingContent active={isSearching}>
+              <PermitsTable
+                permits={query.data.permits}
+                scope={scope}
+                onEdit={setEditing}
+                onReturn={setReturning}
+                onDelete={setDeleting}
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

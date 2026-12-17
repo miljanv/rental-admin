@@ -22,6 +22,10 @@ export interface FinanceExportTable {
   sheetName: string;
   headers: string[];
   rows: XlsxCell[][];
+  /** Share of the page width per column; equal widths when omitted. */
+  columnShares?: number[];
+  /** Columns right-aligned as amounts, by index; guessed from the header when omitted. */
+  numericColumns?: number[];
 }
 
 export interface FinanceExportDocument {
@@ -32,7 +36,12 @@ export interface FinanceExportDocument {
   filterSummary: string;
   truncated: boolean;
   tables: FinanceExportTable[];
+  /** Lines under the title; "Period" and "Filteri" when omitted. */
+  headerLines?: string[];
 }
+
+export const exportHeaderLines = (document: FinanceExportDocument): string[] =>
+  document.headerLines ?? [`Period: ${document.periodLabel}`, `Filteri: ${document.filterSummary}`];
 
 const MONTH_NAMES = [
   'januar',
@@ -269,8 +278,7 @@ export const financeExportSheets = (document: FinanceExportDocument): XlsxSheet[
     rows: [
       [document.company],
       [document.title],
-      [`Period: ${document.periodLabel}`],
-      [`Filteri: ${document.filterSummary}`],
+      ...exportHeaderLines(document).map((line) => [line]),
       document.truncated
         ? [`Lista transakcija je skraćena na ${FINANCE_EXPORT_LEDGER_LIMIT} redova.`]
         : [''],

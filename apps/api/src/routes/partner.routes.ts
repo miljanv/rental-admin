@@ -35,6 +35,12 @@ partnerRouter.get(
 );
 
 partnerRouter.get(
+  '/:id/ledger/export',
+  validateRequest({ params: partnerIdParamsSchema, query: partnerLedgerQuerySchema }),
+  asyncHandler(partnerController.exportPartnerLedger),
+);
+
+partnerRouter.get(
   '/:id/ledger',
   validateRequest({ params: partnerIdParamsSchema, query: partnerLedgerQuerySchema }),
   asyncHandler(partnerController.getPartnerLedger),

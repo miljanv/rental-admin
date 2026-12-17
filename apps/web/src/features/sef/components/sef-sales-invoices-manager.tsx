@@ -20,6 +20,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Table,
   TableBody,
   TableCell,
@@ -69,6 +74,7 @@ export function SefSalesInvoicesManager() {
     filter,
     search: deferredSearch || undefined,
   });
+  const isSearching = search.trim() !== deferredSearch || isShowingStaleRows(query);
   const refresh = useRefreshOpenSefInvoices();
   const invoices = query.data?.invoices;
   const pagination = query.data?.pagination;
@@ -112,15 +118,19 @@ export function SefSalesInvoicesManager() {
           </div>
           <div className="space-y-1.5 lg:w-64">
             <Label htmlFor="sef-sales-search">Broj računa</Label>
-            <Input
-              id="sef-sales-search"
-              placeholder="npr. RC-2026-0007"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
+            <div className="relative">
+              <Input
+                id="sef-sales-search"
+                placeholder="npr. RC-2026-0007"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+                className="pr-9"
+              />
+              <SearchSpinner active={isSearching} />
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -148,83 +158,88 @@ export function SefSalesInvoicesManager() {
               }
             />
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-6">Poslat</TableHead>
-                    <TableHead>Broj računa</TableHead>
-                    <TableHead>Kupac</TableHead>
-                    <TableHead>Vožnja</TableHead>
-                    <TableHead className="text-right">Iznos</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="pr-6 text-right">Akcije</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {!invoices ? (
-                    <TableSkeleton columns={COLUMNS} />
-                  ) : (
-                    invoices.map((invoice) => (
-                      <TableRow key={invoice.id} className={cn(invoice.superseded && 'opacity-60')}>
-                        <TableCell className="pl-6 whitespace-nowrap">
-                          {invoice.sentAt ? formatDateTime(invoice.sentAt) : '—'}
-                          {invoice.sentByUsername ? (
-                            <span className="text-muted-foreground block text-xs">
-                              {invoice.sentByUsername}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <span className="font-medium">{invoice.invoiceNumber}</span>
-                          {invoice.environment === 'DEMO' ? (
-                            <Badge variant="outline" className="ml-2">
-                              Demo
-                            </Badge>
-                          ) : null}
-                          {invoice.superseded ? (
-                            <span className="text-muted-foreground block text-xs">
-                              Kasnije poslat ponovo
-                            </span>
-                          ) : invoice.stornoNumber ? (
-                            <span className="text-muted-foreground block text-xs">
-                              Storno {invoice.stornoNumber}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="max-w-64 whitespace-normal">
-                          {invoice.buyerName ?? '—'}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">{tripLabel(invoice)}</TableCell>
-                        <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
-                          {formatMoney(invoice.grossAmount)}
-                        </TableCell>
-                        <TableCell className="max-w-56 whitespace-normal">
-                          <SefInvoiceStatusBadge status={invoice.status} />
-                          {invoice.lastError ? (
-                            <span className="text-destructive mt-1 block text-xs">
-                              {invoice.lastError}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="pr-6 text-right">
-                          {invoice.tripId ? (
-                            <Button type="button" size="sm" variant="ghost" asChild>
-                              <Link href={`/trips/${invoice.tripId}`}>
-                                <ExternalLink className="size-4" aria-hidden />
-                                Otvori vožnju
-                              </Link>
-                            </Button>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">Vožnja obrisana</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+            <RefreshingContent active={isSearching}>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-6">Poslat</TableHead>
+                      <TableHead>Broj računa</TableHead>
+                      <TableHead>Kupac</TableHead>
+                      <TableHead>Vožnja</TableHead>
+                      <TableHead className="text-right">Iznos</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="pr-6 text-right">Akcije</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {!invoices ? (
+                      <TableSkeleton columns={COLUMNS} />
+                    ) : (
+                      invoices.map((invoice) => (
+                        <TableRow
+                          key={invoice.id}
+                          className={cn(invoice.superseded && 'opacity-60')}
+                        >
+                          <TableCell className="pl-6 whitespace-nowrap">
+                            {invoice.sentAt ? formatDateTime(invoice.sentAt) : '—'}
+                            {invoice.sentByUsername ? (
+                              <span className="text-muted-foreground block text-xs">
+                                {invoice.sentByUsername}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <span className="font-medium">{invoice.invoiceNumber}</span>
+                            {invoice.environment === 'DEMO' ? (
+                              <Badge variant="outline" className="ml-2">
+                                Demo
+                              </Badge>
+                            ) : null}
+                            {invoice.superseded ? (
+                              <span className="text-muted-foreground block text-xs">
+                                Kasnije poslat ponovo
+                              </span>
+                            ) : invoice.stornoNumber ? (
+                              <span className="text-muted-foreground block text-xs">
+                                Storno {invoice.stornoNumber}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="max-w-64 whitespace-normal">
+                            {invoice.buyerName ?? '—'}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">{tripLabel(invoice)}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                            {formatMoney(invoice.grossAmount)}
+                          </TableCell>
+                          <TableCell className="max-w-56 whitespace-normal">
+                            <SefInvoiceStatusBadge status={invoice.status} />
+                            {invoice.lastError ? (
+                              <span className="text-destructive mt-1 block text-xs">
+                                {invoice.lastError}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="pr-6 text-right">
+                            {invoice.tripId ? (
+                              <Button type="button" size="sm" variant="ghost" asChild>
+                                <Link href={`/trips/${invoice.tripId}`}>
+                                  <ExternalLink className="size-4" aria-hidden />
+                                  Otvori vožnju
+                                </Link>
+                              </Button>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">Vožnja obrisana</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </RefreshingContent>
           )}
 
           {pagination && pagination.totalPages > 1 ? (

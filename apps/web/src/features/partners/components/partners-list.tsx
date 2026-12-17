@@ -19,6 +19,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -70,6 +75,7 @@ export function PartnersList() {
     ...(search ? { search } : {}),
     ...(type ? { type } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const partners = query.data?.partners ?? [];
   const pagination = query.data?.pagination;
@@ -117,8 +123,9 @@ export function PartnersList() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Naziv, ime, PIB, matični broj ili JMBG"
-                  className="pl-9"
+                  className="pr-9 pl-9"
                 />
+                <SearchSpinner active={isSearching} />
               </div>
             </div>
 
@@ -192,18 +199,20 @@ export function PartnersList() {
               isRetrying={query.isFetching}
             />
           ) : (
-            <PartnersTable
-              partners={partners}
-              isLoading={query.isPending}
-              hasSearch={search.length > 0 || Boolean(type)}
-              onOpenLedger={setPartnerToView}
-              onRequestDelete={setPartnerToDelete}
-              emptyAction={
-                <Button size="sm" asChild>
-                  <Link href="/partners/new">Dodaj partnera</Link>
-                </Button>
-              }
-            />
+            <RefreshingContent active={isSearching}>
+              <PartnersTable
+                partners={partners}
+                isLoading={query.isPending}
+                hasSearch={search.length > 0 || Boolean(type)}
+                onOpenLedger={setPartnerToView}
+                onRequestDelete={setPartnerToDelete}
+                emptyAction={
+                  <Button size="sm" asChild>
+                    <Link href="/partners/new">Dodaj partnera</Link>
+                  </Button>
+                }
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

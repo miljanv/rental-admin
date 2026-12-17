@@ -21,6 +21,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -88,6 +93,7 @@ export function ContractsList() {
     ...(periodFrom ? { periodFrom } : {}),
     ...(periodTo ? { periodTo } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const contracts = query.data?.contracts ?? [];
   const pagination = query.data?.pagination;
@@ -141,8 +147,9 @@ export function ContractsList() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Relacija ili naziv/ime naručioca"
-                  className="pl-9"
+                  className="pr-9 pl-9"
                 />
+                <SearchSpinner active={isSearching} />
               </div>
             </div>
 
@@ -274,17 +281,19 @@ export function ContractsList() {
               isRetrying={query.isFetching}
             />
           ) : (
-            <ContractsTable
-              contracts={contracts}
-              isLoading={query.isPending}
-              hasFilters={hasFilters}
-              onRequestDelete={setContractToDelete}
-              emptyAction={
-                <Button size="sm" asChild>
-                  <Link href="/contracts/new">Kreiraj ugovor</Link>
-                </Button>
-              }
-            />
+            <RefreshingContent active={isSearching}>
+              <ContractsTable
+                contracts={contracts}
+                isLoading={query.isPending}
+                hasFilters={hasFilters}
+                onRequestDelete={setContractToDelete}
+                emptyAction={
+                  <Button size="sm" asChild>
+                    <Link href="/contracts/new">Kreiraj ugovor</Link>
+                  </Button>
+                }
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

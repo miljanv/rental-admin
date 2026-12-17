@@ -7,7 +7,7 @@ import {
   partnerSelectLabel,
   type PartnerLedgerDto,
 } from '@rental-admin/shared';
-import { Edit, RefreshCw } from 'lucide-react';
+import { Edit, FileDown, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -17,7 +17,14 @@ import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
 import { PageHeader } from '@/components/common/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -28,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useExportPartnerLedger } from '@/features/partners/hooks/use-export-partner-ledger';
 import { usePartnerLedger } from '@/features/partners/hooks/use-partner-ledger';
 import { formatDate, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -50,6 +58,7 @@ export function PartnerLedgerContent({ partnerId, embedded = false }: PartnerLed
   const [from, setFrom] = useState(defaults.from);
   const [to, setTo] = useState(defaults.to);
   const query = usePartnerLedger(partnerId, { from, to });
+  const exportLedger = useExportPartnerLedger(partnerId);
   const ledger = query.data;
   const partner = ledger?.partner;
 
@@ -158,6 +167,19 @@ export function PartnerLedgerContent({ partnerId, embedded = false }: PartnerLed
           <CardDescription>
             Saldo se računa redom: fakture povećavaju dug kupca, uplate ga smanjuju.
           </CardDescription>
+          <CardAction>
+            <Button
+              variant="outline"
+              disabled={exportLedger.isPending}
+              aria-label="Izvezi karticu kupca u PDF"
+              onClick={() =>
+                exportLedger.mutate({ ...(from ? { from } : {}), ...(to ? { to } : {}) })
+              }
+            >
+              <FileDown className="size-4" aria-hidden />
+              {exportLedger.isPending ? 'Izvoz…' : 'Izvezi PDF'}
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent className="px-0">
           <PartnerLedgerTable ledger={ledger} />

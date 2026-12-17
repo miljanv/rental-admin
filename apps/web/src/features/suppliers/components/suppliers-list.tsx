@@ -12,6 +12,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -60,6 +65,7 @@ export function SuppliersList() {
     sortOrder,
     ...(search ? { search } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const suppliers = query.data?.suppliers ?? [];
   const pagination = query.data?.pagination;
@@ -107,8 +113,9 @@ export function SuppliersList() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Naziv, email, telefon, PIB, matični broj ili mesto"
-                  className="pl-9"
+                  className="pr-9 pl-9"
                 />
+                <SearchSpinner active={isSearching} />
               </div>
             </div>
 
@@ -157,18 +164,20 @@ export function SuppliersList() {
               isRetrying={query.isFetching}
             />
           ) : (
-            <SuppliersTable
-              suppliers={suppliers}
-              isLoading={query.isPending}
-              hasSearch={search.length > 0}
-              onOpenLedger={setSupplierToView}
-              onRequestDelete={setSupplierToDelete}
-              emptyAction={
-                <Button size="sm" asChild>
-                  <Link href="/suppliers/new">Dodaj dobavljača</Link>
-                </Button>
-              }
-            />
+            <RefreshingContent active={isSearching}>
+              <SuppliersTable
+                suppliers={suppliers}
+                isLoading={query.isPending}
+                hasSearch={search.length > 0}
+                onOpenLedger={setSupplierToView}
+                onRequestDelete={setSupplierToDelete}
+                emptyAction={
+                  <Button size="sm" asChild>
+                    <Link href="/suppliers/new">Dodaj dobavljača</Link>
+                  </Button>
+                }
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

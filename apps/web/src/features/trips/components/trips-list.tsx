@@ -23,6 +23,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -109,6 +114,7 @@ export function TripsList() {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const todayIso = localTodayIso();
   const trips = query.data?.trips ?? [];
@@ -147,12 +153,16 @@ export function TripsList() {
             <Label htmlFor="trip-search" className="text-xs">
               Pretraga
             </Label>
-            <Input
-              id="trip-search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="RN broj, relacija, naručilac"
-            />
+            <div className="relative">
+              <Input
+                id="trip-search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="RN broj, relacija, naručilac"
+                className="pr-9"
+              />
+              <SearchSpinner active={isSearching} />
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -369,42 +379,44 @@ export function TripsList() {
             isRetrying={query.isFetching}
           />
         ) : (
-          <TripsTable
-            trips={trips}
-            isLoading={query.isPending}
-            hasFilters={hasFilters || isDefaultTodayView}
-            groupByDay={sortBy === 'departureDate'}
-            onRequestDelete={setTripToDelete}
-            emptyTitle={isDefaultTodayView ? 'Nema vožnji od danas' : undefined}
-            emptyDescription={
-              isDefaultTodayView
-                ? 'Tabela počinje od današnjeg dana. Prikažite ranije vožnje ili unesite novu.'
-                : undefined
-            }
-            emptyAction={
-              isDefaultTodayView ? (
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setFrom('');
-                      setPage(1);
-                    }}
-                  >
-                    Prikaži i ranije
-                  </Button>
+          <RefreshingContent active={isSearching}>
+            <TripsTable
+              trips={trips}
+              isLoading={query.isPending}
+              hasFilters={hasFilters || isDefaultTodayView}
+              groupByDay={sortBy === 'departureDate'}
+              onRequestDelete={setTripToDelete}
+              emptyTitle={isDefaultTodayView ? 'Nema vožnji od danas' : undefined}
+              emptyDescription={
+                isDefaultTodayView
+                  ? 'Tabela počinje od današnjeg dana. Prikažite ranije vožnje ili unesite novu.'
+                  : undefined
+              }
+              emptyAction={
+                isDefaultTodayView ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setFrom('');
+                        setPage(1);
+                      }}
+                    >
+                      Prikaži i ranije
+                    </Button>
+                    <Button size="sm" asChild>
+                      <Link href="/trips/new">Kreiraj vožnju</Link>
+                    </Button>
+                  </div>
+                ) : (
                   <Button size="sm" asChild>
                     <Link href="/trips/new">Kreiraj vožnju</Link>
                   </Button>
-                </div>
-              ) : (
-                <Button size="sm" asChild>
-                  <Link href="/trips/new">Kreiraj vožnju</Link>
-                </Button>
-              )
-            }
-          />
+                )
+              }
+            />
+          </RefreshingContent>
         )}
 
         {totalPages > 1 ? (

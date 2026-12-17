@@ -30,6 +30,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
 import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
 import { DeleteVehicleDialog } from '@/features/vehicles/components/delete-vehicle-dialog';
 import { VehiclesTable } from '@/features/vehicles/components/vehicles-table';
@@ -98,6 +103,7 @@ export function VehiclesList() {
     ...(type ? { type } : {}),
     ...(enabled !== undefined ? { enabled } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const usageQuery = useOrganizationUsage();
   const maxVehicles = usageQuery.data?.maxVehicles ?? null;
@@ -176,8 +182,9 @@ export function VehiclesList() {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Marka, model, tablice ili VIN"
-                  className="pl-9"
+                  className="pr-9 pl-9"
                 />
+                <SearchSpinner active={isSearching} />
               </div>
             </div>
 
@@ -300,24 +307,26 @@ export function VehiclesList() {
               isRetrying={query.isFetching}
             />
           ) : (
-            <VehiclesTable
-              vehicles={vehicles}
-              isLoading={query.isPending}
-              hasSearch={
-                search.length > 0 || Boolean(status) || Boolean(type) || enabled !== undefined
-              }
-              onRequestDelete={setVehicleToDelete}
-              {...(user?.role === 'SUPERADMIN'
-                ? { onToggleEnabled: (vehicle: VehicleDto) => setEnabled.mutate(vehicle) }
-                : {})}
-              emptyAction={
-                atVehicleLimit ? null : (
-                  <Button size="sm" asChild>
-                    <Link href="/vehicles/new">Dodaj vozilo</Link>
-                  </Button>
-                )
-              }
-            />
+            <RefreshingContent active={isSearching}>
+              <VehiclesTable
+                vehicles={vehicles}
+                isLoading={query.isPending}
+                hasSearch={
+                  search.length > 0 || Boolean(status) || Boolean(type) || enabled !== undefined
+                }
+                onRequestDelete={setVehicleToDelete}
+                {...(user?.role === 'SUPERADMIN'
+                  ? { onToggleEnabled: (vehicle: VehicleDto) => setEnabled.mutate(vehicle) }
+                  : {})}
+                emptyAction={
+                  atVehicleLimit ? null : (
+                    <Button size="sm" asChild>
+                      <Link href="/vehicles/new">Dodaj vozilo</Link>
+                    </Button>
+                  )
+                }
+              />
+            </RefreshingContent>
           )}
 
           {totalPages > 1 ? (

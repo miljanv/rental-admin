@@ -22,6 +22,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -134,6 +139,7 @@ export function FinanceManager() {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
   });
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const unresolvedQuery = useTransactions({
     page: 1,
@@ -445,12 +451,16 @@ export function FinanceManager() {
                   <Label htmlFor="transaction-search" className="text-xs">
                     Pretraga
                   </Label>
-                  <Input
-                    id="transaction-search"
-                    value={searchInput}
-                    onChange={(event) => setSearchInput(event.target.value)}
-                    placeholder="Dobavljač ili napomena"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="transaction-search"
+                      value={searchInput}
+                      onChange={(event) => setSearchInput(event.target.value)}
+                      placeholder="Dobavljač ili napomena"
+                      className="pr-9"
+                    />
+                    <SearchSpinner active={isSearching} />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5 lg:w-40">
@@ -562,35 +572,37 @@ export function FinanceManager() {
                   isRetrying={query.isFetching}
                 />
               ) : (
-                <TransactionsTable
-                  transactions={transactions}
-                  isLoading={query.isPending}
-                  hasFilters={
-                    search.length > 0 ||
-                    Boolean(type) ||
-                    Boolean(category) ||
-                    Boolean(from) ||
-                    Boolean(to)
-                  }
-                  onEdit={handleEdit}
-                  onAllocate={openAllocation}
-                  onPrintCashReceipt={printCashReceipt}
-                  onRequestDelete={setTransactionToDelete}
-                  emptyAction={
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        activeTab === 'statements' ? openStatementForm() : openTransactionForm()
-                      }
-                    >
-                      {activeTab === 'statements'
-                        ? 'Dodaj stavku izvoda'
-                        : activeTab === 'cash'
-                          ? 'Dodaj keš stavku'
-                          : 'Dodaj transakciju'}
-                    </Button>
-                  }
-                />
+                <RefreshingContent active={isSearching}>
+                  <TransactionsTable
+                    transactions={transactions}
+                    isLoading={query.isPending}
+                    hasFilters={
+                      search.length > 0 ||
+                      Boolean(type) ||
+                      Boolean(category) ||
+                      Boolean(from) ||
+                      Boolean(to)
+                    }
+                    onEdit={handleEdit}
+                    onAllocate={openAllocation}
+                    onPrintCashReceipt={printCashReceipt}
+                    onRequestDelete={setTransactionToDelete}
+                    emptyAction={
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          activeTab === 'statements' ? openStatementForm() : openTransactionForm()
+                        }
+                      >
+                        {activeTab === 'statements'
+                          ? 'Dodaj stavku izvoda'
+                          : activeTab === 'cash'
+                            ? 'Dodaj keš stavku'
+                            : 'Dodaj transakciju'}
+                      </Button>
+                    }
+                  />
+                </RefreshingContent>
               )}
 
               {totalPages > 1 ? (
