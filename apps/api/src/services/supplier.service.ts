@@ -316,6 +316,9 @@ export const getSupplierLedger = async (
           ...matchWhere,
           type: 'EXPENSE',
           sourceType: { in: ['MANUAL', 'BANK_STATEMENT'] },
+          // A cash bill is never booked as a debt here, so paying one in cash must not lower
+          // the balance either.
+          paymentMethod: 'ACCOUNT',
         },
         select: {
           id: true,

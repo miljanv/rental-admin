@@ -163,6 +163,14 @@ export const companyExpenseWriteSchema = z
         message: 'Rok plaćanja ne može biti pre datuma računa.',
       });
     }
+
+    if (value.paymentMethod === 'CASH' && value.vatAmount > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vatAmount'],
+        message: 'Keš trošak se vodi bez PDV-a.',
+      });
+    }
   });
 
 export type CompanyExpenseWriteInput = z.input<typeof companyExpenseWriteSchema>;

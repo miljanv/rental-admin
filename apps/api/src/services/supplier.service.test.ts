@@ -92,4 +92,17 @@ describe('getSupplierLedger', () => {
 
     expect(prisma.paymentAllocation.findMany).not.toHaveBeenCalled();
   });
+
+  it('leaves cash out on both sides: neither a cash bill nor a cash payment moves the balance', async () => {
+    vi.mocked(prisma.companyExpense.findMany).mockResolvedValue([]);
+
+    await getSupplierLedger('supplier-1', { from: '2026-01-01', to: '2026-12-31' });
+
+    expect(prisma.companyExpense.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ paymentMethod: 'ACCOUNT' }) }),
+    );
+    expect(prisma.financeTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ paymentMethod: 'ACCOUNT' }) }),
+    );
+  });
 });

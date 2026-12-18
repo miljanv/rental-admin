@@ -165,6 +165,12 @@ export const companyExpenseFinanceNote = (
   return expense.invoiceNumber ? `${expense.invoiceNumber} — ${description}` : description;
 };
 
+/** A cash expense carries no VAT, whatever rate the form still holds. */
+export const companyExpenseVatRateFor = (
+  paymentMethod: string | null | undefined,
+  vatRate: CompanyExpenseVatRate,
+): CompanyExpenseVatRate => (paymentMethod === 'CASH' ? 0 : vatRate);
+
 export const inferCompanyExpenseVatRate = (
   expense: Pick<CompanyExpenseDto, 'amountWithoutVat' | 'amountWithVat' | 'vatAmount'>,
 ): CompanyExpenseVatRate => {

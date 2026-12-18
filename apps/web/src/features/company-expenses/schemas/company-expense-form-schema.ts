@@ -1,4 +1,5 @@
 import {
+  companyExpenseVatRateFor,
   companyExpenseWriteSchema,
   inferCompanyExpenseVatRate,
   isoDateSchema,
@@ -130,7 +131,10 @@ export const toCompanyExpenseWriteRequest = (
     scope: values.scope,
     vehicleId: values.vehicleId,
     odometerKm: values.odometerKm,
-    ...splitCompanyExpenseAmount(amount, values.vatRate),
+    ...splitCompanyExpenseAmount(
+      amount,
+      companyExpenseVatRateFor(values.paymentMethod, values.vatRate),
+    ),
   });
 };
 

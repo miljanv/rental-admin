@@ -9,6 +9,7 @@ import {
   type CompanyExpenseDto,
   type CompanyExpenseScope,
   type CompanyExpenseVatRate,
+  companyExpenseVatRateFor,
 } from '@rental-admin/shared';
 import { useEffect } from 'react';
 import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
@@ -117,7 +118,13 @@ export function CompanyExpenseForm({
   const scope = useWatch({ control: form.control, name: 'scope' });
   const supplier = useWatch({ control: form.control, name: 'supplier' });
   const amount = useWatch({ control: form.control, name: 'amount' });
-  const vatRate = useWatch({ control: form.control, name: 'vatRate' });
+  const paymentMethod = useWatch({ control: form.control, name: 'paymentMethod' });
+  const isCash = paymentMethod === 'CASH';
+  // Cash is booked without VAT; the chosen rate is kept so switching back to "Račun" restores it.
+  const vatRate = companyExpenseVatRateFor(
+    paymentMethod,
+    useWatch({ control: form.control, name: 'vatRate' }),
+  );
   const isVehicleExpense = scope === 'VEHICLE';
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null;
   const knownMileage = selectedVehicle?.currentMileage ?? null;
@@ -338,11 +345,11 @@ export function CompanyExpenseForm({
               render={({ field }) => (
                 <Field id="vatRate" label="PDV" error={errors.vatRate?.message}>
                   <Select
-                    value={String(field.value)}
+                    value={String(isCash ? 0 : field.value)}
                     onValueChange={(value) =>
                       field.onChange(Number(value) as CompanyExpenseVatRate)
                     }
-                    disabled={isPending}
+                    disabled={isPending || isCash}
                   >
                     <SelectTrigger id="vatRate" className="w-full">
                       <SelectValue />
@@ -355,6 +362,9 @@ export function CompanyExpenseForm({
                       ))}
                     </SelectContent>
                   </Select>
+                  {isCash ? (
+                    <p className="text-muted-foreground text-xs">Keš trošak se vodi bez PDV-a.</p>
+                  ) : null}
                 </Field>
               )}
             />
