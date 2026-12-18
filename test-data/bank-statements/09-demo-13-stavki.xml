@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<statement>
+  <acctid>160-0000000099999-99</acctid>
+  <stmtnumber>DEMO-13-STAVKI</stmtnumber>
+  <!-- 1. Poznat račun kupca + poziv na fakturu: zatvara BT-0526 u celosti. -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>44000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-001</fitid>
+    <payeeinfo><name>BALKAN TOURS DOO</name></payeeinfo>
+    <payeeaccountinfo><acctid>265-0000000044444-44</acctid></payeeaccountinfo>
+    <payeerefnumber>BT-0526</payeerefnumber>
+    <purpose>Uplata po fakturi BT-0526</purpose>
+  </stmttrn>
+  <!-- 2. Poznat račun kupca: zatvara FK-0626. -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>66000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-002</fitid>
+    <payeeinfo><name>FK MLADOST</name></payeeinfo>
+    <payeeaccountinfo><acctid>205-0000000055555-55</acctid></payeeaccountinfo>
+    <payeerefnumber>FK-0626</payeerefnumber>
+    <purpose>Prevoz ekipe jun</purpose>
+  </stmttrn>
+  <!-- 3. Preplata: zatvara FK-1001 (88.000), 12.000 ostaje neraspoređeno. -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>100000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-003</fitid>
+    <payeeinfo><name>FK MLADOST</name></payeeinfo>
+    <payeeaccountinfo><acctid>205-0000000055555-55</acctid></payeeaccountinfo>
+    <payeerefnumber>FK-1001</payeerefnumber>
+    <purpose>Uplata za prevoz oktobar i avans</purpose>
+  </stmttrn>
+  <!-- 4. Kupac bez poznatog računa: prepoznaje se po nazivu (za proveru). -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>48000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-004</fitid>
+    <payeeinfo><name>DUNAV TOURS</name></payeeinfo>
+    <payeeaccountinfo><acctid>170-0000000077777-77</acctid></payeeaccountinfo>
+    <payeerefnumber>DASH-001</payeerefnumber>
+    <purpose>Placanje fakture DASH-001</purpose>
+  </stmttrn>
+  <!-- 5. Kupac po nazivu, iznos pokriva dve fakture (57.500 + 86.000). -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>143500.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-005</fitid>
+    <payeeinfo><name>KOŠARKAŠKI KLUB VOJVODINA</name></payeeinfo>
+    <payeeaccountinfo><acctid>355-0000000088888-88</acctid></payeeaccountinfo>
+    <payeerefnumber>DASH-002</payeerefnumber>
+    <purpose>Uplata DASH-002 i DASH-005</purpose>
+  </stmttrn>
+  <!-- 6. Budžetski kupac preko zajedničkog računa Trezora: samo po nazivu. -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>67000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-006</fitid>
+    <payeeinfo><name>OPŠTINA FRUŠKA GORA</name></payeeinfo>
+    <payeeaccountinfo><acctid>840-0000000001620-21</acctid></payeeaccountinfo>
+    <payeerefnumber>DASH-003</payeerefnumber>
+    <purpose>Prevoz učenika po fakturi DASH-003</purpose>
+  </stmttrn>
+  <!-- 7. Nepoznata stranka: ostaje neraspoređeno. -->
+  <stmttrn>
+    <benefit>credit</benefit>
+    <trnamt>25000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-007</fitid>
+    <payeeinfo><name>NOVA AGENCIJA PUTOVANJA DOO</name></payeeinfo>
+    <payeeaccountinfo><acctid>325-0000000012345-67</acctid></payeeaccountinfo>
+    <payeerefnumber>PON-2026-77</payeerefnumber>
+    <purpose>Avans za izlet</purpose>
+  </stmttrn>
+  <!-- 8. Poznat račun dobavljača: zatvara TEL-0526. -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>6000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-008</fitid>
+    <payeeinfo><name>TELEKOM SRBIJA</name></payeeinfo>
+    <payeeaccountinfo><acctid>160-0000000022222-22</acctid></payeeaccountinfo>
+    <payeerefnumber>TEL-0526</payeerefnumber>
+    <purpose>Racun za telefon maj</purpose>
+  </stmttrn>
+  <!-- 9. Poznat račun dobavljača: zatvara NIS-0626. -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>12000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-009</fitid>
+    <payeeinfo><name>NIS PETROL</name></payeeinfo>
+    <payeeaccountinfo><acctid>160-0000000011111-11</acctid></payeeaccountinfo>
+    <payeerefnumber>NIS-0626</payeerefnumber>
+    <purpose>Gorivo jun</purpose>
+  </stmttrn>
+  <!-- 10. Dobavljač po nazivu: zatvara DASH-T-007. -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>26400.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-010</fitid>
+    <payeeinfo><name>EURO BUS SERVIS</name></payeeinfo>
+    <payeeaccountinfo><acctid>180-0000000033333-33</acctid></payeeaccountinfo>
+    <payeerefnumber>DASH-T-007</payeerefnumber>
+    <purpose>Servis vozila</purpose>
+  </stmttrn>
+  <!-- 11. Dobavljač po nazivu, delimično plaćanje računa DASH-T-002 (126.500). -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>50000.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-011</fitid>
+    <payeeinfo><name>OMV GORIVO</name></payeeinfo>
+    <payeeaccountinfo><acctid>275-0000000066666-66</acctid></payeeaccountinfo>
+    <payeerefnumber>DASH-T-002</payeerefnumber>
+    <purpose>Delimicno placanje goriva</purpose>
+  </stmttrn>
+  <!-- 12. Bankarska provizija: dobavljač po nazivu banke. -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>1850.50</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-012</fitid>
+    <payeeinfo><name>BANCA INTESA TROŠKOVI</name></payeeinfo>
+    <purpose>Naknada za vodjenje racuna</purpose>
+  </stmttrn>
+  <!-- 13. Nepoznat primalac (putarina): ostaje neraspoređeno. -->
+  <stmttrn>
+    <benefit>debit</benefit>
+    <trnamt>3480.00</trnamt>
+    <dtposted>2026-12-15</dtposted>
+    <fitid>demo13-013</fitid>
+    <payeeinfo><name>JP PUTEVI SRBIJE</name></payeeinfo>
+    <payeeaccountinfo><acctid>840-0000000099999-11</acctid></payeeaccountinfo>
+    <payeerefnumber>TAG-2026-12</payeerefnumber>
+    <purpose>Putarina TAG decembar</purpose>
+  </stmttrn>
+</statement>

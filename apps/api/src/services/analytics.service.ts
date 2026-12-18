@@ -206,7 +206,7 @@ export const getBusinessAnalytics = async (
   ] = await Promise.all([
     allocationMap(toDate),
     prisma.vehicle.findMany({
-      select: { id: true, make: true, model: true, licensePlate: true },
+      select: { id: true, make: true, model: true, licensePlate: true, isEnabled: true },
       orderBy: [{ make: 'asc' }, { model: 'asc' }],
     }),
     prisma.supplier.findMany({
@@ -265,6 +265,7 @@ export const getBusinessAnalytics = async (
         supplierId: true,
         amountWithVat: true,
         vehicleId: true,
+        allVehicles: true,
         operationalSourceType: true,
       },
     }),
@@ -335,6 +336,7 @@ export const getBusinessAnalytics = async (
     loadInvoiceCoveredSources(),
   ]);
 
+  const fleetVehicleIds = vehicles.filter((vehicle) => vehicle.isEnabled).map(({ id }) => id);
   const vehicleRows = new Map<string, VehicleAnalyticsRowDto>(
     vehicles.map((vehicle) => [
       vehicle.id,
@@ -486,6 +488,18 @@ export const getBusinessAnalytics = async (
       if (row) {
         if (coversFuel) row.fuelExpense += expense.amountWithVat;
         else row.maintenanceExpense += expense.amountWithVat;
+      }
+    } else if (expense.allVehicles && fleetVehicleIds.length > 0) {
+      // A bill for the whole fleet: every enabled vehicle carries an equal share.
+      const share = expense.amountWithVat / fleetVehicleIds.length;
+
+      for (const vehicleId of fleetVehicleIds) {
+        const row = vehicleRows.get(vehicleId);
+
+        if (row) {
+          if (coversFuel) row.fuelExpense += share;
+          else row.maintenanceExpense += share;
+        }
       }
     }
   }

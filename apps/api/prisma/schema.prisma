@@ -618,6 +618,9 @@ model CompanyExpense {
   paymentMethod         PaymentMethod
   scope                 CompanyExpenseScope       @default(COMMON)
   vehicleId             String?
+  /// A vehicle bill for the whole fleet (no `vehicleId`): per-vehicle reports split it evenly
+  /// across the enabled vehicles.
+  allVehicles           Boolean                   @default(false)
   odometerKm            Int?
   /// Incoming SEF invoice this expense was made from ("Prebaci u troškove"); one expense per invoice.
   sefPurchaseInvoiceId  String?

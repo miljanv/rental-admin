@@ -28,8 +28,10 @@ export interface CompanyExpenseRecord {
   scope: CompanyExpenseScope;
   vehicleId: string | null;
   vehicle: CompanyExpenseVehicleRecord | null;
+  allVehicles: boolean;
   odometerKm: number | null;
   dueDate: Date | null;
+  paidAt: Date | null;
   sefPurchaseStatus: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -66,8 +68,10 @@ export const toCompanyExpenseDto = (record: CompanyExpenseRecord): CompanyExpens
         licensePlate: record.vehicle.licensePlate,
       }
     : null,
+  allVehicles: record.allVehicles,
   odometerKm: record.odometerKm,
   dueDate: record.dueDate ? toIsoDate(record.dueDate) : null,
+  paidAt: record.paidAt ? toIsoDate(record.paidAt) : null,
   sefPurchaseStatus: toSefStatus(record.sefPurchaseStatus),
   createdAt: record.createdAt.toISOString(),
   updatedAt: record.updatedAt.toISOString(),

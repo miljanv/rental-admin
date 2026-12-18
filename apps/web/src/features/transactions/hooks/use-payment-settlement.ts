@@ -49,6 +49,35 @@ export const useConfirmAllocationPlan = () =>
   useFinanceMutation(api.confirmAllocationPlan, 'Raspored je sačuvan.');
 export const useReverseAllocation = () =>
   useFinanceMutation(api.reverseAllocation, 'Povezivanje je poništeno.');
+/** Undoes the ticked links of one payment; screens refresh even when it stops part way. */
+export const useReverseAllocations = () => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: api.reverseAllocations,
+    onSuccess: (_data, variables) => {
+      toast.success(
+        variables.allocationIds.length === 1
+          ? 'Povezivanje je poništeno.'
+          : `Poništeno je ${variables.allocationIds.length} povezivanja.`,
+      );
+    },
+    onError: (error) =>
+      toast.error('Povezivanja nisu poništena.', { description: getApiErrorMessage(error) }),
+    onSettled: () =>
+      Promise.all(
+        [
+          queryKeys.transactions.all,
+          queryKeys.partners.all,
+          queryKeys.suppliers.all,
+          queryKeys.trips.all,
+          queryKeys.companyExpenses.all,
+          queryKeys.dashboard.all,
+          queryKeys.analytics.all,
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
+      ),
+  });
+};
 export const useRoundPaymentToInvoice = () =>
   useFinanceMutation(api.roundPaymentToInvoice, 'Razlika je zaokružena na fakturu.');
 export const useAllocationPlan = () =>

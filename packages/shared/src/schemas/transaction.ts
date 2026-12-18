@@ -213,6 +213,8 @@ const bankStatementImportDecisionSchema = z.object({
   counterpartyId: z.string().trim().min(1).max(64).nullable().optional(),
   /** Remembering a name match is always an explicit decision for this row. */
   rememberAccount: z.boolean().default(false),
+  /** False imports the row with its counterparty but closes no invoices (left unallocated). */
+  allocate: z.boolean().default(true),
 });
 
 export const bankStatementXmlImportSchema = z

@@ -209,6 +209,13 @@ const companyExpenseQueryBaseSchema = z.object({
     .max(120)
     .optional()
     .transform((value) => (value ? value : undefined)),
+  /** Supplier, description, invoice number, or an amount ("185.000,00", "185000"). */
+  search: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
   /** Supply date falls back to the invoice date for older bills that have none, as in VAT. */

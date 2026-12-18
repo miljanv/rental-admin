@@ -118,6 +118,53 @@ const expensePeriodWhere = (query: ListCompanyExpensesQuery | CompanyExpenseSumm
     : { issuedAt: range };
 };
 
+/**
+ * An amount as people type it: "185.000,00", "185000", "185000.50". Null when the text is not a
+ * number. Without decimals it matches the whole dinar.
+ */
+export const parseSearchAmount = (text: string): { gte: number; lt: number } | null => {
+  const compact = text.replace(/\s|rsd|din\.?/giu, '');
+
+  if (!/^\d[\d.,]*$/u.test(compact)) {
+    return null;
+  }
+
+  // A comma is the decimal mark; dots before it (or dots followed by three digits) group thousands.
+  const normalized = compact.includes(',')
+    ? compact.replace(/\./gu, '').replace(',', '.')
+    : /^\d{1,3}(\.\d{3})+$/u.test(compact)
+      ? compact.replace(/\./gu, '')
+      : compact;
+  const value = Number(normalized);
+
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+
+  return normalized.includes('.')
+    ? { gte: value - 0.005, lt: value + 0.005 }
+    : { gte: value, lt: value + 1 };
+};
+
+const expenseSearchWhere = (search: string | undefined) => {
+  if (!search) {
+    return [];
+  }
+
+  const amount = parseSearchAmount(search);
+
+  return [
+    {
+      OR: [
+        { supplier: { contains: search, mode: 'insensitive' as const } },
+        { description: { contains: search, mode: 'insensitive' as const } },
+        { invoiceNumber: { contains: search, mode: 'insensitive' as const } },
+        ...(amount ? [{ amountWithVat: amount }, { amountWithoutVat: amount }] : []),
+      ],
+    },
+  ];
+};
+
 const expenseListWhere = (query: ListCompanyExpensesQuery | CompanyExpenseSummaryQuery) => ({
   ...(query.vehicleId ? { vehicleId: query.vehicleId } : {}),
   ...(query.commonOnly ? { scope: 'COMMON' as const } : {}),
@@ -128,6 +175,8 @@ const expenseListWhere = (query: ListCompanyExpensesQuery | CompanyExpenseSummar
   ...(query.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
   ...(query.missingSupplyDate ? { supplyDate: null } : {}),
   ...expensePeriodWhere(query),
+  // In AND, so it does not clash with the period's own OR.
+  AND: expenseSearchWhere(query.search),
 });
 
 const bumpVehicleMileage = async (
@@ -187,6 +236,8 @@ export const createCompanyExpense = async (
   source: {
     sefPurchaseInvoiceId: string;
     sefPurchaseStatus: string;
+    /** A vehicle bill for the whole fleet ("Sva vozila"). */
+    allVehicles?: boolean;
   } | null = null,
 ): Promise<CompanyExpenseDto> => {
   await assertNotDuplicateInvoice(input);
@@ -200,6 +251,7 @@ export const createCompanyExpense = async (
       sefPurchaseInvoiceId: source?.sefPurchaseInvoiceId ?? null,
       sefPurchaseStatus: source?.sefPurchaseStatus ?? null,
       sefStatusCheckedAt: source ? new Date() : null,
+      allVehicles: source?.allVehicles ?? false,
     },
     include: companyExpenseInclude,
   });

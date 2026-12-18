@@ -31,6 +31,7 @@ vi.mock('./finance-reconciliation.service', () => ({ repostInvoiceCoveredSource:
 import {
   createCompanyExpense,
   deleteCompanyExpense,
+  parseSearchAmount,
   updateCompanyExpense,
 } from './company-expense.service';
 
@@ -193,5 +194,19 @@ describe('filed VAT period', () => {
   it('refuses deleting a bill of the filed month', async () => {
     await expect(deleteCompanyExpense('exp-1')).rejects.toMatchObject({ statusCode: 409 });
     expect(prismaMock.companyExpense.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe('parseSearchAmount', () => {
+  it('reads amounts the way the office types them', () => {
+    expect(parseSearchAmount('185.000,00')).toEqual({ gte: 184999.995, lt: 185000.005 });
+    expect(parseSearchAmount('185.000')).toEqual({ gte: 185000, lt: 185001 });
+    expect(parseSearchAmount('185000')).toEqual({ gte: 185000, lt: 185001 });
+    expect(parseSearchAmount('7481,82 RSD')).toMatchObject({ gte: 7481.815 });
+  });
+
+  it('does not treat text or an invoice number with letters as an amount', () => {
+    expect(parseSearchAmount('OMV')).toBeNull();
+    expect(parseSearchAmount('DASH-T-001')).toBeNull();
   });
 });

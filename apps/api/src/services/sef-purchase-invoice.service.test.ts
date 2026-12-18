@@ -102,6 +102,7 @@ const classification = {
   scope: 'COMMON' as const,
   vehicleId: null,
   odometerKm: null,
+  allVehicles: false,
 };
 
 beforeEach(() => {
@@ -194,7 +195,7 @@ describe('createExpenseFromSefPurchaseInvoice', () => {
         vehicleId: null,
         odometerKm: null,
       },
-      { sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'SEEN' },
+      { sefPurchaseInvoiceId: '5752011', sefPurchaseStatus: 'SEEN', allVehicles: false },
     );
   });
 

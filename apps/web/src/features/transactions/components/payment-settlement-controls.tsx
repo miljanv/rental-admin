@@ -20,6 +20,7 @@ import {
   useLinkCounterparty,
   usePaymentAllocations,
   useReverseAllocation,
+  useReverseAllocations,
   useRoundPaymentToInvoice,
 } from '../hooks/use-payment-settlement';
 import { formatDate, formatEuro, formatMoney } from '@/lib/format';
@@ -56,6 +57,8 @@ export function PaymentSettlementControls({
   const preview = useAllocationPlan();
   const confirm = useConfirmAllocationPlan();
   const reverse = useReverseAllocation();
+  const reverseMany = useReverseAllocations();
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const roundToInvoice = useRoundPaymentToInvoice();
   const history = usePaymentAllocations(transaction.id);
   const isIncome = transaction.type === 'INCOME';
@@ -70,12 +73,17 @@ export function PaymentSettlementControls({
     preview.isPending ||
     confirm.isPending ||
     reverse.isPending ||
+    reverseMany.isPending ||
     roundToInvoice.isPending;
   const options = isIncome
     ? (partners.data?.partners ?? []).map((row) => ({ id: row.id, name: partnerSelectLabel(row) }))
     : (suppliers.data?.suppliers ?? []).map((row) => ({ id: row.id, name: row.name }));
   const optionsQuery = isIncome ? partners : suppliers;
   const plan = preview.data;
+  // Only ticks of links that still exist count (a link undone elsewhere drops out).
+  const selectedRows = (history.data?.allocations ?? []).filter((row) =>
+    checkedIds.includes(row.id),
+  );
   const change = async (work: () => Promise<TransactionDto>) => {
     try {
       const updated = await work();
@@ -299,9 +307,65 @@ export function PaymentSettlementControls({
                   disabled={busy}
                   placeholder="Obavezan razlog"
                 />
+                {history.data.allocations.length > 1 ? (
+                  <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        checked={
+                          selectedRows.length === history.data.allocations.length
+                            ? true
+                            : selectedRows.length > 0
+                              ? 'indeterminate'
+                              : false
+                        }
+                        disabled={busy}
+                        onCheckedChange={(checked) =>
+                          setCheckedIds(
+                            checked === true ? history.data.allocations.map((row) => row.id) : [],
+                          )
+                        }
+                      />
+                      Izaberi sve ({history.data.allocations.length})
+                    </label>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={busy || selectedRows.length === 0 || reason.trim().length < 3}
+                      onClick={() =>
+                        void change(async () => {
+                          const updated = await reverseMany.mutateAsync({
+                            id: transaction.id,
+                            allocationIds: selectedRows.map((row) => row.id),
+                            reason,
+                          });
+                          setCheckedIds([]);
+                          return updated;
+                        })
+                      }
+                    >
+                      {reverseMany.isPending
+                        ? 'Poništavam…'
+                        : `Poništi izabrana (${selectedRows.length})`}
+                    </Button>
+                  </div>
+                ) : null}
                 {history.data.allocations.map((row) => (
                   <div key={row.id} className="flex items-center justify-between gap-3 text-sm">
-                    <span>
+                    {history.data.allocations.length > 1 ? (
+                      <Checkbox
+                        aria-label={`Izaberi povezivanje ${row.label}`}
+                        checked={checkedIds.includes(row.id)}
+                        disabled={busy}
+                        onCheckedChange={(checked) =>
+                          setCheckedIds((current) =>
+                            checked === true
+                              ? [...current, row.id]
+                              : current.filter((id) => id !== row.id),
+                          )
+                        }
+                      />
+                    ) : null}
+                    <span className="flex-1">
                       {row.label} · {formatMoney(row.amount)}
                       {row.currencyAmount != null ? ` (${formatEuro(row.currencyAmount)})` : ''}
                       {row.exchangeDifference ? (

@@ -646,6 +646,20 @@ describe('bank statement posting', () => {
     });
     expect(prisma.paymentAllocation.upsert).not.toHaveBeenCalled();
   });
+  it('keeps the recognized supplier but closes no bill when the user turns allocation off', async () => {
+    const preview = await previewBankStatementXml({ xml: xml() });
+    const result = await importBankStatementXml({
+      xml: xml(),
+      decisions: [{ rowId: preview.rows[0]!.id, allocate: false }],
+    });
+
+    expect(result.transactions[0]).toMatchObject({
+      supplierId: supplier.id,
+      unallocatedAmount: 100,
+    });
+    expect(prisma.paymentAllocation.upsert).not.toHaveBeenCalled();
+    expect(result.transactions[0]?.note).toContain('Zatvaranje računa isključeno pri uvozu');
+  });
   it('uses a manually selected partner and only then remembers its bank account', async () => {
     const correctedPartner = {
       ...partner,

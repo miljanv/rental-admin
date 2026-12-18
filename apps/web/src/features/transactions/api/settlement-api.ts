@@ -10,6 +10,7 @@ import type {
   PaymentAllocationsDto,
   TransactionDto,
 } from '@rental-admin/shared';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { apiClient, unwrap } from '@/lib/api-client';
 
 export const fetchOpeningBalances = async (
@@ -124,6 +125,42 @@ export const reverseAllocation = async ({
       )
     ).data,
   );
+/**
+ * Undoes several links of one payment, one after another, each with the same reason and its own
+ * history entry. Stops at the first refusal and says how many were already undone.
+ */
+export const reverseAllocations = async ({
+  id,
+  allocationIds,
+  reason,
+}: {
+  id: string;
+  allocationIds: string[];
+  reason: string;
+}): Promise<TransactionDto> => {
+  let updated: TransactionDto | null = null;
+
+  for (const [index, allocationId] of allocationIds.entries()) {
+    try {
+      updated = await reverseAllocation({ id, allocationId, reason });
+    } catch (error) {
+      if (index === 0) {
+        throw error;
+      }
+
+      throw new Error(
+        `Poništeno je ${index} od ${allocationIds.length} povezivanja. Ostala nisu poništena: ${getApiErrorMessage(error)}`,
+        { cause: error },
+      );
+    }
+  }
+
+  if (!updated) {
+    throw new Error('Nije izabrano nijedno povezivanje.');
+  }
+
+  return updated;
+};
 export const roundPaymentToInvoice = async (id: string): Promise<TransactionDto> =>
   unwrap(
     (await apiClient.post<ApiResponse<TransactionDto>>(`/transactions/${id}/round-to-invoice`))

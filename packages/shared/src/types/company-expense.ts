@@ -35,9 +35,13 @@ export interface CompanyExpenseDto {
   scope: CompanyExpenseScope;
   vehicleId: string | null;
   vehicle: CompanyExpenseVehicleDto | null;
+  /** A vehicle bill for the whole fleet, split evenly across vehicles in per-vehicle reports. */
+  allVehicles: boolean;
   odometerKm: number | null;
   /** Payment due date from the supplier's invoice; null when unknown. */
   dueDate: string | null;
+  /** When payments linked to the bill covered it in full; null while (partly) unpaid. */
+  paidAt: string | null;
   /** Booked from an incoming SEF invoice: that invoice's last known SEF status. */
   sefPurchaseStatus: SefPurchaseInvoiceStatus | null;
   createdAt: string;

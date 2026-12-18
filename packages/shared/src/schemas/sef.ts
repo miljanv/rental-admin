@@ -195,8 +195,31 @@ export const sefPurchaseInvoiceExpenseSchema = z
   .object({
     description: companyExpenseDescriptionSchema,
     ...companyExpenseClassificationShape,
+    /** A vehicle bill for the whole fleet: no single vehicle and no km. */
+    allVehicles: z.boolean().default(false),
   })
-  .superRefine(refineCompanyExpenseClassification);
+  .superRefine((value, ctx) => {
+    if (!value.allVehicles) {
+      refineCompanyExpenseClassification(value, ctx);
+      return;
+    }
+
+    if (value.scope !== 'VEHICLE') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allVehicles'],
+        message: 'Sva vozila se biraju samo za trošak vozila.',
+      });
+    }
+
+    if (value.vehicleId || value.odometerKm !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vehicleId'],
+        message: 'Trošak za sva vozila nema pojedinačno vozilo ni kilometražu.',
+      });
+    }
+  });
 
 export type SefPurchaseInvoiceExpenseInput = z.input<typeof sefPurchaseInvoiceExpenseSchema>;
 export type SefPurchaseInvoiceExpenseRequest = z.output<typeof sefPurchaseInvoiceExpenseSchema>;

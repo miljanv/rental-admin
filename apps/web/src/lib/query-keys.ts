@@ -89,6 +89,8 @@ export interface VehicleListQueryParams {
 export interface FuelLogListQueryParams {
   vehicleId?: string;
   supplier?: string;
+  /** Supplier, description, invoice number or amount. */
+  search?: string;
   from?: string;
   to?: string;
   fuelType?: FuelLogFuelType;
@@ -121,6 +123,8 @@ export interface CompanyExpenseListQueryParams {
   commonOnly?: boolean;
   scope?: CompanyExpenseScope;
   supplier?: string;
+  /** Supplier, description, invoice number or amount. */
+  search?: string;
   from?: string;
   to?: string;
   dateField?: CompanyExpenseDateField;
@@ -135,6 +139,8 @@ export interface CompanyExpenseSummaryParams {
   commonOnly?: boolean;
   scope?: CompanyExpenseScope;
   supplier?: string;
+  /** Supplier, description, invoice number or amount. */
+  search?: string;
   from?: string;
   to?: string;
   dateField?: CompanyExpenseDateField;
@@ -465,6 +471,8 @@ export const queryKeys = {
   trips: {
     all: ['trips'] as const,
     list: (params: TripListQueryParams) => ['trips', 'list', params] as const,
+    calendar: (params: Pick<TripListQueryParams, 'from' | 'to' | 'status'>) =>
+      ['trips', 'calendar', params] as const,
     detail: (id: string) => ['trips', 'detail', id] as const,
     stats: (params?: TripStatsParams) => ['trips', 'stats', params] as const,
     cashLedger: (params: CashTripLedgerQueryParams) => ['trips', 'cash-ledger', params] as const,

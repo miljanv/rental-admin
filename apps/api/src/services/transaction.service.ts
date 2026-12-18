@@ -975,6 +975,7 @@ export const importBankStatementXml = async (
       hasCounterpartyOverride && !manuallySelected
         ? 'Povezivanje sa strankom isključeno pri uvozu'
         : null,
+      decision?.allocate === false ? 'Zatvaranje računa isključeno pri uvozu' : null,
       conflictReason,
     ].filter(Boolean);
 
@@ -1050,7 +1051,10 @@ export const importBankStatementXml = async (
         include: transactionInclude,
       });
 
-      await reconcileStatement(tx, record, entry.payeeReferenceNumber);
+      // The office may keep a row off the proposed invoices and link it by hand later.
+      if (decision?.allocate !== false) {
+        await reconcileStatement(tx, record, entry.payeeReferenceNumber);
+      }
       return {
         duplicate: false,
         record: await tx.financeTransaction.findUniqueOrThrow({

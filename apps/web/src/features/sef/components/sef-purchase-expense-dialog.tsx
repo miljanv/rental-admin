@@ -49,7 +49,11 @@ const EMPTY: SefPurchaseInvoiceExpenseInput = {
   scope: 'COMMON',
   vehicleId: '',
   odometerKm: null,
+  allVehicles: false,
 };
+
+/** Picker value for a bill that covers the whole fleet. */
+const ALL_VEHICLES = '__all__';
 
 interface SefPurchaseExpenseDialogProps {
   invoice: SefPurchaseInvoiceDto | null;
@@ -69,6 +73,7 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
   const { errors } = form.formState;
   const scope = useWatch({ control: form.control, name: 'scope' });
   const vehicleId = useWatch({ control: form.control, name: 'vehicleId' });
+  const allVehicles = useWatch({ control: form.control, name: 'allVehicles' });
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId) ?? null;
 
   useEffect(() => {
@@ -170,6 +175,7 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                           if (value !== 'VEHICLE') {
                             form.setValue('vehicleId', '');
                             form.setValue('odometerKm', null);
+                            form.setValue('allVehicles', false);
                           }
                         }}
                         disabled={create.isPending}
@@ -217,8 +223,16 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                         <div className="space-y-1.5">
                           <Label htmlFor="sef-expense-vehicle">Vozilo</Label>
                           <Select
-                            value={field.value ?? ''}
+                            value={allVehicles ? ALL_VEHICLES : (field.value ?? '')}
                             onValueChange={(value) => {
+                              if (value === ALL_VEHICLES) {
+                                field.onChange('');
+                                form.setValue('allVehicles', true);
+                                form.setValue('odometerKm', null);
+                                return;
+                              }
+
+                              form.setValue('allVehicles', false);
                               field.onChange(value);
                               const picked = vehicles.find((vehicle) => vehicle.id === value);
 
@@ -235,6 +249,7 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                               <SelectValue placeholder="Izaberi vozilo" />
                             </SelectTrigger>
                             <SelectContent>
+                              <SelectItem value={ALL_VEHICLES}>Sva vozila</SelectItem>
                               {vehicles.map((vehicle) => (
                                 <SelectItem key={vehicle.id} value={vehicle.id}>
                                   {vehicleLabel(vehicle)}
@@ -244,29 +259,35 @@ export function SefPurchaseExpenseDialog({ invoice, onClose }: SefPurchaseExpens
                           </Select>
                           {errors.vehicleId ? (
                             <p className="text-destructive text-xs">{errors.vehicleId.message}</p>
+                          ) : allVehicles ? (
+                            <p className="text-muted-foreground text-xs">
+                              Iznos se u troškovima po vozilu deli ravnomerno na sva vozila.
+                            </p>
                           ) : null}
                         </div>
                       )}
                     />
-                    <div className="space-y-1.5">
-                      <Label htmlFor="sef-expense-km">Kilometraža vozila</Label>
-                      <Input
-                        id="sef-expense-km"
-                        type="number"
-                        inputMode="numeric"
-                        disabled={create.isPending}
-                        aria-invalid={Boolean(errors.odometerKm)}
-                        {...form.register('odometerKm', { valueAsNumber: true })}
-                      />
-                      {errors.odometerKm ? (
-                        <p className="text-destructive text-xs">{errors.odometerKm.message}</p>
-                      ) : selectedVehicle ? (
-                        <p className="text-muted-foreground text-xs">
-                          Predloženo trenutno stanje iz evidencije:{' '}
-                          {selectedVehicle.currentMileage.toLocaleString('sr-RS')} km
-                        </p>
-                      ) : null}
-                    </div>
+                    {allVehicles ? null : (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="sef-expense-km">Kilometraža vozila</Label>
+                        <Input
+                          id="sef-expense-km"
+                          type="number"
+                          inputMode="numeric"
+                          disabled={create.isPending}
+                          aria-invalid={Boolean(errors.odometerKm)}
+                          {...form.register('odometerKm', { valueAsNumber: true })}
+                        />
+                        {errors.odometerKm ? (
+                          <p className="text-destructive text-xs">{errors.odometerKm.message}</p>
+                        ) : selectedVehicle ? (
+                          <p className="text-muted-foreground text-xs">
+                            Predloženo trenutno stanje iz evidencije:{' '}
+                            {selectedVehicle.currentMileage.toLocaleString('sr-RS')} km
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
                   </>
                 ) : null}
               </div>

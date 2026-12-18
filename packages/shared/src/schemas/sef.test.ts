@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatSefSeriesNumber, parseSefSeriesNumber } from '../types/sef';
-import { sefSalesInvoiceListQuerySchema, sefSettingsWriteSchema } from './sef';
+import {
+  sefPurchaseInvoiceExpenseSchema,
+  sefSalesInvoiceListQuerySchema,
+  sefSettingsWriteSchema,
+} from './sef';
 
 const KEY = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
 
@@ -106,5 +110,44 @@ describe('sefSalesInvoiceListQuerySchema', () => {
       filter: 'ATTENTION',
     });
     expect(sefSalesInvoiceListQuerySchema.safeParse({ filter: 'LATE' }).success).toBe(false);
+  });
+});
+
+describe('sefPurchaseInvoiceExpenseSchema', () => {
+  const base = { description: 'Osiguranje voznog parka', paymentMethod: 'ACCOUNT' as const };
+
+  it('books a vehicle bill for the whole fleet without a vehicle or km', () => {
+    expect(
+      sefPurchaseInvoiceExpenseSchema.parse({
+        ...base,
+        scope: 'VEHICLE',
+        vehicleId: '',
+        odometerKm: null,
+        allVehicles: true,
+      }),
+    ).toMatchObject({ scope: 'VEHICLE', vehicleId: null, allVehicles: true });
+  });
+
+  it('still asks for a vehicle and km when the bill is not for all vehicles', () => {
+    const result = sefPurchaseInvoiceExpenseSchema.safeParse({
+      ...base,
+      scope: 'VEHICLE',
+      vehicleId: '',
+      odometerKm: null,
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('allows all vehicles only on a vehicle bill', () => {
+    const result = sefPurchaseInvoiceExpenseSchema.safeParse({
+      ...base,
+      scope: 'COMMON',
+      vehicleId: '',
+      odometerKm: null,
+      allVehicles: true,
+    });
+
+    expect(result.success).toBe(false);
   });
 });

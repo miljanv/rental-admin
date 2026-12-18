@@ -524,7 +524,11 @@ export const createExpenseFromSefPurchaseInvoice = async (
         vehicleId: input.vehicleId,
         odometerKm: input.odometerKm,
       },
-      { sefPurchaseInvoiceId: invoiceId, sefPurchaseStatus: status },
+      {
+        sefPurchaseInvoiceId: invoiceId,
+        sefPurchaseStatus: status,
+        allVehicles: input.allVehicles,
+      },
     );
 
     logger.info('Expense created from SEF purchase invoice', {

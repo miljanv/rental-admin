@@ -16,7 +16,8 @@ import { useDeleteTransaction } from '@/features/transactions/hooks/use-delete-t
 import { formatDate, formatMoney } from '@/lib/format';
 
 interface DeleteTransactionDialogProps {
-  transaction: TransactionDto | null;
+  /** A list row, or a payment row of a customer/supplier card. */
+  transaction: Pick<TransactionDto, 'id' | 'amount' | 'occurredAt'> | null;
   onOpenChange: (isOpen: boolean) => void;
 }
 
@@ -49,7 +50,7 @@ export function DeleteTransactionDialog({
           <AlertDialogTitle>Obrisati ovu transakciju?</AlertDialogTitle>
           <AlertDialogDescription>
             {transaction
-              ? `${formatMoney(transaction.amount)} od ${formatDate(transaction.occurredAt)} će biti uklonjena. Ako je ovo razduženje, povezani avansi ponovo postaju nerazduženi.`
+              ? `${formatMoney(transaction.amount)} od ${formatDate(transaction.occurredAt)} će biti uklonjena. Njena povezivanja sa računima se brišu i ti računi ponovo postaju neplaćeni. Ako je ovo razduženje, povezani avansi ponovo postaju nerazduženi.`
               : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>

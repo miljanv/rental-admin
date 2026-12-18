@@ -7,7 +7,7 @@ import {
   type CompanyExpenseScope,
 } from '@rental-admin/shared';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
@@ -24,6 +24,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { CompanyExpenseForm } from '@/features/company-expenses/components/company-expense-form';
+import {
+  RefreshingContent,
+  SearchSpinner,
+  isShowingStaleRows,
+} from '@/components/common/search-status';
 import { CompanyExpensesTable } from '@/features/company-expenses/components/company-expenses-table';
 import { DeleteCompanyExpenseDialog } from '@/features/company-expenses/components/delete-company-expense-dialog';
 import { useCompanyExpenseSummary } from '@/features/company-expenses/hooks/use-company-expense-summary';
@@ -39,6 +44,8 @@ const SCOPE_FILTERS: CompanyExpenseScope[] = ['COMMON', 'SUBCONTRACTOR', 'BANK']
 const isScopeFilter = (value: string): value is CompanyExpenseScope =>
   SCOPE_FILTERS.includes(value as CompanyExpenseScope);
 
+const SEARCH_DEBOUNCE_MS = 350;
+
 export function CompanyExpenseManager() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -46,11 +53,18 @@ export function CompanyExpenseManager() {
   const [dateField, setDateField] = useState<CompanyExpenseDateField>('supplyDate');
   const [missingSupplyOnly, setMissingSupplyOnly] = useState(false);
   const [vehicleFilter, setVehicleFilter] = useState(ALL);
-  const [supplierFilter, setSupplierFilter] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editing, setEditing] = useState<CompanyExpenseDto | undefined>(undefined);
   const [supplyDateFocusRequest, setSupplyDateFocusRequest] = useState(0);
   const [expenseToDelete, setExpenseToDelete] = useState<CompanyExpenseDto | null>(null);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
+
+    return () => clearTimeout(timeout);
+  }, [searchInput]);
 
   const vehiclesQuery = useAllVehicles();
   const vehicles = sortAlphabetically(vehiclesQuery.data?.vehicles ?? [], vehicleLabel);
@@ -58,7 +72,7 @@ export function CompanyExpenseManager() {
   const params = {
     ...(vehicleFilter === ALL || isScopeFilter(vehicleFilter) ? {} : { vehicleId: vehicleFilter }),
     ...(isScopeFilter(vehicleFilter) ? { scope: vehicleFilter } : {}),
-    ...(supplierFilter.trim() ? { supplier: supplierFilter.trim() } : {}),
+    ...(search ? { search } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
     dateField,
@@ -69,6 +83,7 @@ export function CompanyExpenseManager() {
   const query = useCompanyExpenses(params);
   const summaryQuery = useCompanyExpenseSummary(params);
   const expenses = query.data ?? [];
+  const isSearching = searchInput.trim() !== search || isShowingStaleRows(query);
 
   const closeForm = () => {
     setIsFormOpen(false);
@@ -181,15 +196,19 @@ export function CompanyExpenseManager() {
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="expense-supplier-filter" className="text-xs">
-            Dobavljač
+          <Label htmlFor="expense-search" className="text-xs">
+            Pretraga
           </Label>
-          <Input
-            id="expense-supplier-filter"
-            value={supplierFilter}
-            onChange={(event) => setSupplierFilter(event.target.value)}
-            className="w-full sm:w-48"
-          />
+          <div className="relative">
+            <Input
+              id="expense-search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Dobavljač, opis, broj računa ili iznos"
+              className="w-full pr-9 sm:w-72"
+            />
+            <SearchSpinner active={isSearching} />
+          </div>
         </div>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input
@@ -232,27 +251,29 @@ export function CompanyExpenseManager() {
             </CardDescription>
           </CardHeader>
           <CardContent className="px-0">
-            <CompanyExpensesTable
-              expenses={expenses}
-              isLoading={query.isPending}
-              showVehicle
-              groupBySupplyMonth={dateField === 'supplyDate'}
-              onEdit={(expense) => {
-                setEditing(expense);
-                setIsFormOpen(true);
-              }}
-              onRequestDelete={setExpenseToDelete}
-              onAddSupplyDate={(expense) => {
-                setEditing(expense);
-                setIsFormOpen(true);
-                setSupplyDateFocusRequest((current) => current + 1);
-              }}
-              emptyAction={
-                <Button size="sm" onClick={openCreate}>
-                  Dodaj trošak
-                </Button>
-              }
-            />
+            <RefreshingContent active={isSearching && !query.isPending}>
+              <CompanyExpensesTable
+                expenses={expenses}
+                isLoading={query.isPending}
+                showVehicle
+                groupBySupplyMonth={dateField === 'supplyDate'}
+                onEdit={(expense) => {
+                  setEditing(expense);
+                  setIsFormOpen(true);
+                }}
+                onRequestDelete={setExpenseToDelete}
+                onAddSupplyDate={(expense) => {
+                  setEditing(expense);
+                  setIsFormOpen(true);
+                  setSupplyDateFocusRequest((current) => current + 1);
+                }}
+                emptyAction={
+                  <Button size="sm" onClick={openCreate}>
+                    Dodaj trošak
+                  </Button>
+                }
+              />
+            </RefreshingContent>
           </CardContent>
         </Card>
       )}

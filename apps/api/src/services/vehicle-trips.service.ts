@@ -311,12 +311,17 @@ export const getVehicleTripsSummary = async (
 ): Promise<VehicleTripsSummaryDto> => {
   const vehicle = await prisma.vehicle.findUnique({
     where: { id: vehicleId },
-    select: { id: true },
+    select: { id: true, isEnabled: true },
   });
 
   if (!vehicle) {
     throw notFound('Vozilo nije pronađeno.');
   }
+
+  // Bills for the whole fleet are split evenly across the enabled vehicles.
+  const fleetSize = vehicle.isEnabled
+    ? await prisma.vehicle.count({ where: { isEnabled: true } })
+    : 0;
 
   const defaults = defaultRange();
   const from = query.from ?? defaults.from;
@@ -370,10 +375,12 @@ export const getVehicleTripsSummary = async (
     }),
     prisma.companyExpense.findMany({
       where: {
-        vehicleId,
-        OR: [{ supplyDate: range }, { supplyDate: null, issuedAt: range }],
+        AND: [
+          { OR: [{ vehicleId }, ...(fleetSize > 0 ? [{ allVehicles: true }] : [])] },
+          { OR: [{ supplyDate: range }, { supplyDate: null, issuedAt: range }] },
+        ],
       },
-      select: { supplyDate: true, issuedAt: true, amountWithVat: true },
+      select: { supplyDate: true, issuedAt: true, amountWithVat: true, allVehicles: true },
     }),
   ]);
 
@@ -409,7 +416,7 @@ export const getVehicleTripsSummary = async (
       ...maintenance.map((record) => ({ date: toIsoDate(record.date), amount: record.cost })),
       ...companyExpenses.map((expense) => ({
         date: toIsoDate(expense.supplyDate ?? expense.issuedAt),
-        amount: expense.amountWithVat,
+        amount: expense.allVehicles ? expense.amountWithVat / fleetSize : expense.amountWithVat,
       })),
     ],
   });

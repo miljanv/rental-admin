@@ -9,6 +9,7 @@ import {
   type BankStatementPreviewStatus,
   type BankStatementXmlImportRequest,
 } from '@rental-admin/shared';
+import { ArrowRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,15 +22,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { formatDate, formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { BankStatementCounterpartyField } from './bank-statement-counterparty-field';
 
 type ImportDecision = BankStatementXmlImportRequest['decisions'][number];
@@ -86,6 +80,7 @@ export function BankStatementPreviewSheet({
       action: existing?.action ?? 'IMPORT',
       counterpartyId: existing?.counterpartyId,
       rememberAccount: existing?.rememberAccount ?? false,
+      allocate: existing?.allocate ?? true,
       ...update,
     });
   };
@@ -94,7 +89,7 @@ export function BankStatementPreviewSheet({
     <Sheet open={preview !== null} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="h-[92vh] gap-0 sm:max-w-none"
+        className="h-[92dvh] max-h-[92dvh] gap-0 data-[side=bottom]:h-[92dvh] sm:max-w-none"
         showCloseButton={!isImporting}
       >
         <SheetHeader className="border-b px-6 py-4">
@@ -109,7 +104,7 @@ export function BankStatementPreviewSheet({
         </SheetHeader>
 
         {preview ? (
-          <div className="flex-1 space-y-5 overflow-auto p-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-6">
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
                 ['Ukupno', preview.summary.total],
@@ -126,165 +121,193 @@ export function BankStatementPreviewSheet({
               ))}
             </div>
 
-            <div className="overflow-hidden rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Uvoz</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Datum</TableHead>
-                    <TableHead>Smer / kategorija</TableHead>
-                    <TableHead className="text-right">Iznos</TableHead>
-                    <TableHead>Podaci iz izvoda</TableHead>
-                    <TableHead>Prepoznato</TableHead>
-                    <TableHead>Rasknjižavanje</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preview.rows.map((row, index) => {
-                    const decision = decisionByRow.get(row.id);
-                    const editable = row.status !== 'DUPLICATE' && row.status !== 'INVALID';
-                    const included = editable && decision?.action !== 'SKIP';
-                    const selectedId =
-                      decision?.counterpartyId !== undefined
-                        ? (decision.counterpartyId ?? '')
-                        : (row.counterpartyId ?? '');
-                    const counterpartyChanged =
-                      decision?.counterpartyId !== undefined &&
-                      decision.counterpartyId !== row.counterpartyId;
-                    const canRememberAccount =
-                      included &&
-                      selectedId.length > 0 &&
-                      row.accountNumber !== null &&
-                      row.matchMethod !== 'BANK_ACCOUNT' &&
-                      !isSharedTreasuryAccountNumber(row.accountNumber);
+            <div className="space-y-3">
+              {preview.rows.map((row, index) => {
+                const decision = decisionByRow.get(row.id);
+                const editable = row.status !== 'DUPLICATE' && row.status !== 'INVALID';
+                const included = editable && decision?.action !== 'SKIP';
+                const allocate = decision?.allocate !== false;
+                const selectedId =
+                  decision?.counterpartyId !== undefined
+                    ? (decision.counterpartyId ?? '')
+                    : (row.counterpartyId ?? '');
+                const counterpartyChanged =
+                  decision?.counterpartyId !== undefined &&
+                  decision.counterpartyId !== row.counterpartyId;
+                const canRememberAccount =
+                  included &&
+                  selectedId.length > 0 &&
+                  row.accountNumber !== null &&
+                  row.matchMethod !== 'BANK_ACCOUNT' &&
+                  !isSharedTreasuryAccountNumber(row.accountNumber);
 
-                    return (
-                      <TableRow
-                        key={`${row.id}:${index}`}
-                        className={included ? undefined : 'opacity-60'}
+                return (
+                  <section
+                    key={`${row.id}:${index}`}
+                    aria-label={`Stavka ${index + 1}`}
+                    className={cn(
+                      'bg-card rounded-lg border',
+                      !included && 'opacity-60',
+                      row.status === 'UNALLOCATED' && included && 'border-destructive/50',
+                    )}
+                  >
+                    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
+                      <label className="flex items-center gap-2 text-sm font-medium">
+                        <Checkbox
+                          aria-label={`Uvezi stavku ${index + 1}`}
+                          checked={included}
+                          disabled={!editable || isImporting}
+                          onCheckedChange={(checked) =>
+                            updateDecision(row.id, {
+                              action: checked === true ? 'IMPORT' : 'SKIP',
+                            })
+                          }
+                        />
+                        {index + 1}.
+                      </label>
+                      <Badge variant={statusVariant(row.status)}>{statusLabels[row.status]}</Badge>
+                      <span className="text-sm">
+                        {row.occurredAt ? formatDate(row.occurredAt) : '—'}
+                      </span>
+                      <span className="text-muted-foreground text-sm">
+                        {TRANSACTION_TYPE_LABELS[row.type]} ·{' '}
+                        {TRANSACTION_CATEGORY_LABELS[row.category]}
+                      </span>
+                      <span
+                        className={cn(
+                          'ml-auto text-base font-semibold tabular-nums',
+                          row.type === 'INCOME'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400',
+                        )}
                       >
-                        <TableCell className="align-top">
-                          <Checkbox
-                            aria-label={`Uvezi stavku ${index + 1}`}
-                            checked={included}
-                            disabled={!editable || isImporting}
-                            onCheckedChange={(checked) =>
+                        {formatMoney(row.amount)}
+                      </span>
+                    </header>
+
+                    <div className="grid gap-4 p-4 lg:grid-cols-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-muted-foreground text-xs font-medium uppercase">
+                          Iz izvoda
+                        </p>
+                        <p className="font-medium wrap-break-word">
+                          {row.payeeName ?? 'Bez naziva'}
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          Račun: {row.accountNumber ?? 'nije naveden'}
+                        </p>
+                        <p className="text-muted-foreground text-xs wrap-break-word">
+                          Poziv: {row.reference ?? 'nije naveden'}
+                        </p>
+                        {row.purpose ? (
+                          <p className="text-muted-foreground text-xs wrap-break-word">
+                            {row.purpose}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-muted-foreground flex items-center gap-1 text-xs font-medium uppercase">
+                          <ArrowRight className="size-3" aria-hidden />
+                          Spaja se sa strankom
+                        </p>
+                        {editable ? (
+                          <BankStatementCounterpartyField
+                            row={row}
+                            value={selectedId}
+                            disabled={!included || isImporting}
+                            onChange={(counterpartyId) =>
                               updateDecision(row.id, {
-                                action: checked === true ? 'IMPORT' : 'SKIP',
+                                counterpartyId: counterpartyId || null,
+                                rememberAccount: false,
                               })
                             }
                           />
-                        </TableCell>
-                        <TableCell className="align-top">
-                          <Badge variant={statusVariant(row.status)}>
-                            {statusLabels[row.status]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="align-top">
-                          {row.occurredAt ? formatDate(row.occurredAt) : '—'}
-                        </TableCell>
-                        <TableCell className="align-top">
-                          <span className="block font-medium">
-                            {TRANSACTION_TYPE_LABELS[row.type]}
-                          </span>
-                          <span className="text-muted-foreground text-xs">
-                            {TRANSACTION_CATEGORY_LABELS[row.category]}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right align-top font-medium">
-                          {formatMoney(row.amount)}
-                        </TableCell>
-                        <TableCell className="max-w-72 whitespace-normal align-top">
-                          <span className="block font-medium">{row.payeeName ?? 'Bez naziva'}</span>
-                          <span className="text-muted-foreground block text-xs">
-                            Račun: {row.accountNumber ?? 'nije naveden'}
-                          </span>
-                          <span className="text-muted-foreground block text-xs">
-                            Poziv: {row.reference ?? 'nije naveden'}
-                          </span>
-                          {row.purpose ? (
-                            <span className="text-muted-foreground block text-xs">
-                              {row.purpose}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="max-w-64 whitespace-normal align-top">
-                          {editable ? (
-                            <BankStatementCounterpartyField
-                              row={row}
-                              value={selectedId}
-                              disabled={!included || isImporting}
-                              onChange={(counterpartyId) =>
+                        ) : (
+                          <p className="font-medium">{row.counterpartyName ?? 'Nije prepoznato'}</p>
+                        )}
+                        <p className="text-muted-foreground text-xs">{row.matchReason}</p>
+                        {canRememberAccount ? (
+                          <label className="flex items-start gap-2 pt-1 text-xs">
+                            <Checkbox
+                              checked={decision?.rememberAccount ?? false}
+                              disabled={isImporting}
+                              onCheckedChange={(checked) =>
                                 updateDecision(row.id, {
-                                  counterpartyId: counterpartyId || null,
-                                  rememberAccount: false,
+                                  counterpartyId: selectedId,
+                                  rememberAccount: checked === true,
                                 })
                               }
                             />
-                          ) : (
-                            <span className="block font-medium">
-                              {row.counterpartyName ?? 'Nije prepoznato'}
-                            </span>
-                          )}
-                          <span className="text-muted-foreground block text-xs">
-                            {row.matchReason}
-                          </span>
-                          {canRememberAccount ? (
-                            <label className="mt-2 flex items-start gap-2 text-xs">
-                              <Checkbox
-                                checked={decision?.rememberAccount ?? false}
-                                disabled={isImporting}
-                                onCheckedChange={(checked) =>
-                                  updateDecision(row.id, {
-                                    counterpartyId: selectedId,
-                                    rememberAccount: checked === true,
-                                  })
-                                }
-                              />
-                              Zapamti račun za izabranu stranku
-                            </label>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="min-w-72 whitespace-normal align-top">
-                          {counterpartyChanged ? (
-                            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                              Stranka je ručno promenjena. Raspoređivanje će biti ponovo obračunato
-                              pri uvozu.
-                            </span>
-                          ) : row.allocations.length > 0 ? (
-                            <div className="space-y-1">
-                              {row.allocations.map((allocation) => (
-                                <div
-                                  key={`${allocation.targetType}:${allocation.targetId}`}
-                                  className="text-xs"
-                                >
-                                  <span className="font-medium">
+                            Zapamti račun za izabranu stranku
+                          </label>
+                        ) : null}
+                      </div>
+
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-muted-foreground flex items-center gap-1 text-xs font-medium uppercase">
+                          <ArrowRight className="size-3" aria-hidden />
+                          Zatvara račune
+                        </p>
+                        {counterpartyChanged ? (
+                          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                            Stranka je ručno promenjena. Računi koje zatvara biće ponovo izračunati
+                            pri uvozu.
+                          </p>
+                        ) : row.allocations.length > 0 ? (
+                          <ul
+                            className={cn(
+                              'space-y-1.5',
+                              !allocate && 'text-muted-foreground line-through',
+                            )}
+                          >
+                            {row.allocations.map((allocation) => (
+                              <li
+                                key={`${allocation.targetType}:${allocation.targetId}`}
+                                className="bg-muted/40 flex items-start justify-between gap-3 rounded-md px-2 py-1.5 text-xs"
+                              >
+                                <span className="min-w-0">
+                                  <span className="block font-medium wrap-break-word">
                                     {SETTLEMENT_TARGET_TYPE_LABELS[allocation.targetType]} ·{' '}
                                     {allocation.label}
                                   </span>
                                   <span className="text-muted-foreground block">
-                                    {allocation.counterparty} · {formatMoney(allocation.amount)}
+                                    {allocation.counterparty}
                                   </span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">
-                              Nema pronađenog otvorenog računa.
-                            </span>
-                          )}
-                          {row.unallocatedAmount > 0.005 ? (
-                            <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
-                              Ostaje neraspoređeno: {formatMoney(row.unallocatedAmount)}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                                </span>
+                                <span className="shrink-0 font-medium tabular-nums">
+                                  {formatMoney(allocation.amount)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-muted-foreground text-xs">
+                            Nema pronađenog otvorenog računa.
+                          </p>
+                        )}
+                        {allocate && row.unallocatedAmount > 0.005 ? (
+                          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                            Ostaje neraspoređeno: {formatMoney(row.unallocatedAmount)}
+                          </p>
+                        ) : null}
+                        {included && row.allocations.length > 0 && !counterpartyChanged ? (
+                          <label className="flex items-start gap-2 pt-1 text-xs">
+                            <Checkbox
+                              checked={!allocate}
+                              disabled={isImporting}
+                              onCheckedChange={(checked) =>
+                                updateDecision(row.id, { allocate: checked !== true })
+                              }
+                            />
+                            Ne zatvaraj ove račune — uvezi kao neraspoređeno, povezaću ručno
+                          </label>
+                        ) : null}
+                      </div>
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           </div>
         ) : null}

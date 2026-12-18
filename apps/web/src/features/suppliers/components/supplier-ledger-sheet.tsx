@@ -6,11 +6,13 @@ import {
   supplierLabel,
   type SupplierDto,
   type SupplierLedgerDto,
+  type TransactionDto,
 } from '@rental-admin/shared';
 import { Edit, FileDown, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import { DeleteTransactionDialog } from '@/features/transactions/components/delete-transaction-dialog';
 import { OpeningBalancePanel } from '@/features/transactions/components/opening-balance-panel';
 import { BankAccountsLine } from '@/components/common/bank-accounts-line';
 import { DateField } from '@/components/common/date-field';
@@ -226,6 +228,11 @@ const paymentHref = (transactionId: string): string =>
   `/finance?payment=${encodeURIComponent(transactionId)}`;
 
 function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
+  const [paymentToDelete, setPaymentToDelete] = useState<Pick<
+    TransactionDto,
+    'id' | 'amount' | 'occurredAt'
+  > | null>(null);
+
   if (ledger.entries.length === 0) {
     return (
       <p className="text-muted-foreground px-6 py-8 text-sm">
@@ -235,70 +242,95 @@ function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[96px]">Datum</TableHead>
-          <TableHead className="w-[130px]">Vrsta</TableHead>
-          <TableHead className="min-w-[150px]">Dokument</TableHead>
-          <TableHead className="min-w-[260px]">Opis</TableHead>
-          <TableHead className="w-[120px] text-right">Duguje</TableHead>
-          <TableHead className="w-[120px] text-right">Potražuje</TableHead>
-          <TableHead className="w-[120px] text-right">Saldo</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {ledger.entries.map((entry) => (
-          <TableRow key={entry.id}>
-            <TableCell>{formatDate(entry.postedAt)}</TableCell>
-            <TableCell>{SUPPLIER_LEDGER_ENTRY_TYPE_LABELS[entry.type]}</TableCell>
-            <TableCell>{entry.documentNumber ?? '—'}</TableCell>
-            <TableCell className="max-w-[360px]">
-              <span className="line-clamp-2">{entry.description}</span>
-              {entry.settledBy?.length ? (
-                <span className="text-muted-foreground mt-1 block text-xs">
-                  Zatvoreno uplatom:{' '}
-                  {entry.settledBy.map((settlement, index) => (
-                    <span key={`${settlement.transactionId}:${index}`}>
-                      {index > 0 ? ', ' : null}
-                      <Link
-                        href={paymentHref(settlement.transactionId)}
-                        className="text-primary underline-offset-2 hover:underline"
-                      >
-                        {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
-                      </Link>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-              {entry.type === 'FINANCE_PAYMENT' ? (
-                <Link
-                  href={paymentHref(entry.sourceId)}
-                  className="text-primary mt-1 block text-xs underline-offset-2 hover:underline"
-                >
-                  Otvori uplatu i povezivanja
-                </Link>
-              ) : null}
-            </TableCell>
-            <TableCell className="text-right">
-              {entry.debit ? formatMoney(entry.debit) : '—'}
-            </TableCell>
-            <TableCell className="text-right">
-              {entry.credit ? formatMoney(entry.credit) : '—'}
-            </TableCell>
-            <TableCell
-              className={cn(
-                'text-right font-medium',
-                entry.balance > 0
-                  ? 'text-rose-700 dark:text-rose-300'
-                  : 'text-emerald-700 dark:text-emerald-300',
-              )}
-            >
-              {formatMoney(entry.balance)}
-            </TableCell>
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[96px]">Datum</TableHead>
+            <TableHead className="w-[130px]">Vrsta</TableHead>
+            <TableHead className="min-w-[150px]">Dokument</TableHead>
+            <TableHead className="min-w-[260px]">Opis</TableHead>
+            <TableHead className="w-[120px] text-right">Duguje</TableHead>
+            <TableHead className="w-[120px] text-right">Potražuje</TableHead>
+            <TableHead className="w-[120px] text-right">Saldo</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {ledger.entries.map((entry) => (
+            <TableRow key={entry.id}>
+              <TableCell>{formatDate(entry.postedAt)}</TableCell>
+              <TableCell>{SUPPLIER_LEDGER_ENTRY_TYPE_LABELS[entry.type]}</TableCell>
+              <TableCell>{entry.documentNumber ?? '—'}</TableCell>
+              <TableCell className="max-w-[360px]">
+                <span className="line-clamp-2">{entry.description}</span>
+                {entry.settledBy?.length ? (
+                  <span className="text-muted-foreground mt-1 block text-xs">
+                    Zatvoreno uplatom:{' '}
+                    {entry.settledBy.map((settlement, index) => (
+                      <span key={`${settlement.transactionId}:${index}`}>
+                        {index > 0 ? ', ' : null}
+                        <Link
+                          href={paymentHref(settlement.transactionId)}
+                          className="text-primary underline-offset-2 hover:underline"
+                        >
+                          {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
+                        </Link>
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+                {entry.type === 'FINANCE_PAYMENT' ? (
+                  <span className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                    <Link
+                      href={paymentHref(entry.sourceId)}
+                      className="text-primary underline-offset-2 hover:underline"
+                    >
+                      Otvori uplatu i povezivanja
+                    </Link>
+                    <button
+                      type="button"
+                      className="text-destructive underline-offset-2 hover:underline"
+                      onClick={() =>
+                        setPaymentToDelete({
+                          id: entry.sourceId,
+                          amount: entry.credit || entry.debit,
+                          occurredAt: entry.postedAt,
+                        })
+                      }
+                    >
+                      Obriši (greška)
+                    </button>
+                  </span>
+                ) : null}
+              </TableCell>
+              <TableCell className="text-right">
+                {entry.debit ? formatMoney(entry.debit) : '—'}
+              </TableCell>
+              <TableCell className="text-right">
+                {entry.credit ? formatMoney(entry.credit) : '—'}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  'text-right font-medium',
+                  entry.balance > 0
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300',
+                )}
+              >
+                {formatMoney(entry.balance)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <DeleteTransactionDialog
+        transaction={paymentToDelete}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setPaymentToDelete(null);
+          }
+        }}
+      />
+    </>
   );
 }

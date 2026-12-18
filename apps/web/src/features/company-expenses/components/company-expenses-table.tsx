@@ -12,6 +12,7 @@ import Link from 'next/link';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { TableSkeleton } from '@/components/common/table-skeleton';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -30,6 +31,7 @@ import {
 } from '@/components/ui/table';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
 import { formatDate, formatMoney, formatMonthYear } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 interface CompanyExpensesTableProps {
   expenses: CompanyExpenseDto[];
@@ -117,6 +119,23 @@ export const sefExpenseWarning = (
     ? `Na SEF-u: ${SEF_PURCHASE_INVOICE_STATUS_LABELS[expense.sefPurchaseStatus].toLowerCase()}. Proverite ovaj trošak.`
     : null;
 
+/** Green when the bill is paid (cash bills are paid on the spot), red while it is still owed. */
+function ExpensePaymentStatus({ expense }: { expense: CompanyExpenseDto }) {
+  const isPaid = expense.paymentMethod === 'CASH' || expense.paidAt !== null;
+
+  return (
+    <Badge
+      className={cn(
+        'border-transparent whitespace-nowrap text-white',
+        isPaid ? 'bg-emerald-600' : 'bg-red-600',
+      )}
+      title={expense.paidAt ? `Plaćeno ${formatDate(expense.paidAt)}` : undefined}
+    >
+      {isPaid ? 'Plaćeno' : 'Nije plaćeno'}
+    </Badge>
+  );
+}
+
 export function CompanyExpensesTable({
   expenses,
   isLoading,
@@ -131,7 +150,7 @@ export function CompanyExpensesTable({
   const columnCount = (showVehicle ? 11 : 10) + (readOnly ? 0 : 1);
 
   const leadingColumns = showVehicle ? 7 : 6;
-  const trailingColumns = readOnly ? 1 : 2;
+  const trailingColumns = readOnly ? 2 : 3;
   const rows = groupBySupplyMonth ? groupedBySupplyMonth(expenses) : plainRows(expenses);
 
   const renderExpense = (expense: CompanyExpenseDto) => (
@@ -168,6 +187,8 @@ export function CompanyExpensesTable({
             <Link href={`/vehicles/${expense.vehicle.id}`} className="hover:underline">
               {vehicleLabel(expense.vehicle)}
             </Link>
+          ) : expense.allVehicles ? (
+            'Sva vozila'
           ) : (
             COMPANY_EXPENSE_SCOPE_LABELS[expense.scope]
           )}
@@ -186,6 +207,9 @@ export function CompanyExpensesTable({
         {formatMoney(expense.amountWithVat)}
       </TableCell>
       <TableCell>{PAYMENT_METHOD_LABELS[expense.paymentMethod]}</TableCell>
+      <TableCell>
+        <ExpensePaymentStatus expense={expense} />
+      </TableCell>
       {readOnly || !onEdit || !onRequestDelete ? null : (
         <TableCell className="text-right">
           <DropdownMenu>
@@ -245,6 +269,7 @@ export function CompanyExpensesTable({
           <TableHead className="text-right">PDV</TableHead>
           <TableHead className="text-right">Ukupno</TableHead>
           <TableHead>Način</TableHead>
+          <TableHead>Status</TableHead>
           {readOnly ? null : <TableHead className="w-[60px] text-right">Akcije</TableHead>}
         </TableRow>
       </TableHeader>
