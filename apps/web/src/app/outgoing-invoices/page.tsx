@@ -1,11 +1,6 @@
-import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
-import { SefSalesInvoicesManager } from '@/features/sef/components/sef-sales-invoices-manager';
-
-export const metadata: Metadata = {
-  title: 'Izlazni računi',
-};
-
-export default function OutgoingInvoicesPage() {
-  return <SefSalesInvoicesManager />;
+/** Moved into "Fakture"; old links and bookmarks land on its SEF tab. */
+export default function OutgoingInvoicesPage(): never {
+  redirect('/invoices?tab=sef');
 }

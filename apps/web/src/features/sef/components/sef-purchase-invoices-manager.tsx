@@ -100,7 +100,7 @@ const amountText = (invoice: SefPurchaseInvoiceDto): string =>
 const COLUMNS = 5;
 
 /** Incoming invoices on SEF: read the PDF, accept or reject, book as an expense. */
-export function SefPurchaseInvoicesManager() {
+export function SefPurchaseInvoicesManager({ embedded = false }: { embedded?: boolean }) {
   const [period, setPeriod] = useState(defaultPeriod);
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [answer, setAnswer] = useState<SefPurchaseAnswer | null>(null);
@@ -117,10 +117,12 @@ export function SefPurchaseInvoicesManager() {
 
   return (
     <>
-      <PageHeader
-        title="Ulazni računi"
-        description="Računi dobavljača sa SEF-a: pregled, prihvatanje ili odbijanje i prebacivanje u troškove."
-      />
+      {embedded ? null : (
+        <PageHeader
+          title="Ulazni računi"
+          description="Računi dobavljača sa SEF-a: pregled, prihvatanje ili odbijanje i prebacivanje u troškove."
+        />
+      )}
 
       <Card className="mb-4 shadow-none">
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">

@@ -23,6 +23,7 @@ import { driverRouter } from './driver.routes';
 import { fileRouter } from './file.routes';
 import { fuelLogRouter } from './fuel-log.routes';
 import { healthRouter } from './health.routes';
+import { invoiceRouter } from './invoice.routes';
 import { organizationRouter } from './organization.routes';
 import { partnerRouter } from './partner.routes';
 import { paymentCardRouter } from './payment-card.routes';
@@ -72,6 +73,7 @@ apiRouter.use(
 );
 apiRouter.use('/files', requireAuth, fileRouter);
 apiRouter.use('/fuel-logs', requireAuth, fuelLogRouter);
+apiRouter.use('/invoices', requireAuth, invoiceRouter);
 apiRouter.use('/organizations', requireAuth, requireRole('SUPERADMIN'), organizationRouter);
 apiRouter.use('/opening-balances', requireAuth, openingBalanceRouter);
 apiRouter.use('/partners', requireAuth, partnerRouter);

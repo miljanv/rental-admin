@@ -30,7 +30,13 @@ function BillingItem({ label, value }: { label: string; value: string }) {
  * The trip's invoice (or cash record) and its SEF card. Shown on the trip's details and on its
  * edit screen, so invoicing does not wait for the trip to be saved first.
  */
-export function TripBillingCard({ trip }: { trip: TripDto }) {
+interface TripBillingCardProps {
+  trip: TripDto;
+  /** The monthly series invoice this day belongs to, when shown from the invoices list. */
+  series?: { tripCount: number; totalAmount: number };
+}
+
+export function TripBillingCard({ trip, series }: TripBillingCardProps) {
   const sefLock = useTripSefLock(trip);
   const [invoiceTarget, setInvoiceTarget] = useState<TripDto | null>(null);
   const billingDate = trip.paymentMethod === 'CASH' ? trip.cashRecordedAt : trip.invoicedAt;
@@ -77,6 +83,11 @@ export function TripBillingCard({ trip }: { trip: TripDto }) {
                 Ne ulazi u dug kupca, prihod ni PDV. Za novu fakturu napravite novu vožnju.
               </p>
             ) : null}
+            {series ? (
+              <p className="bg-muted/50 rounded-lg border px-3 py-2 text-sm">
+                {`Mesečna faktura serije za ${series.tripCount} dana. Datumi i iznos ispod su sa prvog dana (${formatDate(trip.departureDate)}).`}
+              </p>
+            ) : null}
             <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <BillingItem
                 label={trip.paymentMethod === 'CASH' ? 'Datum evidencije' : 'Datum fakture'}
@@ -88,8 +99,14 @@ export function TripBillingCard({ trip }: { trip: TripDto }) {
                   value={trip.invoiceSupplyDate ? formatDate(trip.invoiceSupplyDate) : '—'}
                 />
               ) : null}
+              {series ? (
+                <BillingItem
+                  label="Ukupno za seriju"
+                  value={`${formatMoney(series.totalAmount)} · ${series.tripCount} dana`}
+                />
+              ) : null}
               <BillingItem
-                label="Ukupno"
+                label={trip.invoiceGroupId ? 'Iznos ovog dana' : 'Ukupno'}
                 value={formatMoney(
                   trip.paymentMethod === 'CASH'
                     ? (trip.cashAmount ?? trip.price)

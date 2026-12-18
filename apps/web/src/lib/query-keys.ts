@@ -1,4 +1,5 @@
 import type {
+  IssuedInvoiceListQueryInput,
   CounterpartyRequest,
   ContractSortField,
   CompanyExpenseDateField,
@@ -479,6 +480,8 @@ export const queryKeys = {
     series: (id: string) => ['trips', 'series', id] as const,
     settlement: (id: string) => ['trips', 'settlement', id] as const,
     billingDocuments: (id: string) => ['trips', id, 'billing-documents'] as const,
+    /** Issued invoices read from the trips: trip, payment and SEF changes all refresh them. */
+    invoices: (params: IssuedInvoiceListQueryInput) => ['trips', 'invoices', params] as const,
   },
   fuelLogs: {
     all: ['fuel-logs'] as const,

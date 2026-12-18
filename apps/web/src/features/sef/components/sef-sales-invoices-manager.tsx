@@ -67,7 +67,7 @@ function tripLabel(invoice: SefSalesInvoiceListItemDto): string {
  * Outgoing invoices: everything the firm sent to SEF, with its status. Sending, cancelling and
  * storno stay on the trip, where the invoice is made.
  */
-export function SefSalesInvoicesManager() {
+export function SefSalesInvoicesManager({ embedded = false }: { embedded?: boolean }) {
   const [filter, setFilter] = useState<SefSalesInvoiceFilter>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -84,24 +84,34 @@ export function SefSalesInvoicesManager() {
   const refresh = useRefreshOpenSefInvoices();
   const invoices = query.data?.invoices;
   const pagination = query.data?.pagination;
+  const refreshButton = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={refresh.isPending}
+      onClick={() => refresh.mutate()}
+    >
+      <RefreshCw className={cn('size-4', refresh.isPending && 'animate-spin')} aria-hidden />
+      {refresh.isPending ? 'Proveravam na SEF-u…' : 'Osveži statuse sa SEF-a'}
+    </Button>
+  );
 
   return (
     <>
-      <PageHeader
-        title="Izlazni računi"
-        description="Računi poslati kupcima preko SEF-a i njihov status. Slanje, otkazivanje i storno rade se na vožnji."
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={refresh.isPending}
-            onClick={() => refresh.mutate()}
-          >
-            <RefreshCw className={cn('size-4', refresh.isPending && 'animate-spin')} aria-hidden />
-            {refresh.isPending ? 'Proveravam na SEF-u…' : 'Osveži statuse sa SEF-a'}
-          </Button>
-        }
-      />
+      {embedded ? (
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-muted-foreground text-sm">
+            Svako slanje na SEF i njegov status, i ponovljeni pokušaji.
+          </p>
+          {refreshButton}
+        </div>
+      ) : (
+        <PageHeader
+          title="Izlazni računi"
+          description="Računi poslati kupcima preko SEF-a i njihov status. Slanje, otkazivanje i storno rade se na vožnji."
+          actions={refreshButton}
+        />
+      )}
 
       <Card className="mb-4 shadow-none">
         <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

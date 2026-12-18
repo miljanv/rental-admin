@@ -46,3 +46,4 @@ export * from './workshop';
 export * from './company-profile';
 export * from './sef';
 export * from './receivables-aging';
+export * from './issued-invoice';
