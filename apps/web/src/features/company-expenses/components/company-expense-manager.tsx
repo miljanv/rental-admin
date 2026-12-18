@@ -23,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CompanyExpenseForm } from '@/features/company-expenses/components/company-expense-form';
+import { CompanyExpenseSheet } from '@/features/company-expenses/components/company-expense-form';
 import {
   RefreshingContent,
   SearchSpinner,
@@ -101,12 +101,10 @@ export function CompanyExpenseManager() {
         title="Troškovi"
         description="Računi i keš troškovi firme, sa opcijom vezivanja za vozilo i kilometražu."
         actions={
-          isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj trošak
-            </Button>
-          )
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj trošak
+          </Button>
         }
       />
 
@@ -221,19 +219,17 @@ export function CompanyExpenseManager() {
         </label>
       </div>
 
-      {isFormOpen ? (
-        <div className="mb-6">
-          <CompanyExpenseForm
-            key={editing?.id ?? 'new'}
-            expense={editing}
-            supplyDateFocusRequest={supplyDateFocusRequest}
-            defaultVehicleId={
-              vehicleFilter === ALL || isScopeFilter(vehicleFilter) ? undefined : vehicleFilter
-            }
-            onDone={closeForm}
-          />
-        </div>
-      ) : null}
+      <CompanyExpenseSheet
+        open={isFormOpen}
+        expense={editing}
+        supplyDateFocusRequest={supplyDateFocusRequest}
+        defaultVehicleId={
+          vehicleFilter === ALL || isScopeFilter(vehicleFilter) ? undefined : vehicleFilter
+        }
+        onOpenChange={(open) => {
+          if (!open) closeForm();
+        }}
+      />
 
       {query.isError ? (
         <ErrorState

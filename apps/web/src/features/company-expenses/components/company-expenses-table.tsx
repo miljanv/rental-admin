@@ -1,18 +1,15 @@
 'use client';
 
 import {
-  PAYMENT_METHOD_LABELS,
   COMPANY_EXPENSE_SCOPE_LABELS,
   SEF_PURCHASE_INVOICE_STATUS_LABELS,
   type CompanyExpenseDto,
   type SefPurchaseInvoiceStatus,
 } from '@rental-admin/shared';
 import { MoreHorizontal, Pencil, ReceiptText, Trash2 } from 'lucide-react';
-import Link from 'next/link';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { TableSkeleton } from '@/components/common/table-skeleton';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -30,7 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
-import { formatDate, formatMoney, formatMonthYear } from '@/lib/format';
+import { formatDate, formatMoney, formatMonthYear, localTodayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface CompanyExpensesTableProps {
@@ -119,22 +116,42 @@ export const sefExpenseWarning = (
     ? `Na SEF-u: ${SEF_PURCHASE_INVOICE_STATUS_LABELS[expense.sefPurchaseStatus].toLowerCase()}. Proverite ovaj trošak.`
     : null;
 
-/** Green when the bill is paid (cash bills are paid on the spot), red while it is still owed. */
+/** Paid (cash bills are paid on the spot), late (past the due date), or still owed. */
 function ExpensePaymentStatus({ expense }: { expense: CompanyExpenseDto }) {
   const isPaid = expense.paymentMethod === 'CASH' || expense.paidAt !== null;
+  const isLate = !isPaid && expense.dueDate !== null && expense.dueDate < localTodayIso();
+  const tone = isPaid
+    ? { dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-400' }
+    : isLate
+      ? { dot: 'bg-red-500', text: 'text-red-700 dark:text-red-400' }
+      : { dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' };
 
   return (
-    <Badge
-      className={cn(
-        'border-transparent whitespace-nowrap text-white',
-        isPaid ? 'bg-emerald-600' : 'bg-red-600',
-      )}
-      title={expense.paidAt ? `Plaćeno ${formatDate(expense.paidAt)}` : undefined}
-    >
-      {isPaid ? 'Plaćeno' : 'Nije plaćeno'}
-    </Badge>
+    <span className={cn('inline-flex flex-col text-xs font-medium', tone.text)}>
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className={cn('size-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
+        {isPaid ? 'Plaćeno' : isLate ? 'Kasni' : 'Nije plaćeno'}
+      </span>
+      <span className="text-muted-foreground pl-3.5 font-normal">
+        {expense.paymentMethod === 'CASH'
+          ? 'keš'
+          : expense.paidAt
+            ? formatDate(expense.paidAt)
+            : expense.dueDate
+              ? `rok ${formatDate(expense.dueDate)}`
+              : null}
+      </span>
+    </span>
   );
 }
+
+/** Where the cost belongs: a vehicle, the whole fleet, or a scope such as "Zajednički". */
+const costCenter = (expense: CompanyExpenseDto): string =>
+  expense.vehicle
+    ? vehicleLabel(expense.vehicle)
+    : expense.allVehicles
+      ? 'Sva vozila'
+      : COMPANY_EXPENSE_SCOPE_LABELS[expense.scope];
 
 export function CompanyExpensesTable({
   expenses,
@@ -147,101 +164,104 @@ export function CompanyExpensesTable({
   emptyAction,
   groupBySupplyMonth = false,
 }: CompanyExpensesTableProps) {
-  const columnCount = (showVehicle ? 11 : 10) + (readOnly ? 0 : 1);
-
-  const leadingColumns = showVehicle ? 7 : 6;
-  const trailingColumns = readOnly ? 2 : 3;
+  const canEdit = !readOnly && Boolean(onEdit) && Boolean(onRequestDelete);
+  const columnCount = canEdit ? 5 : 4;
   const rows = groupBySupplyMonth ? groupedBySupplyMonth(expenses) : plainRows(expenses);
 
-  const renderExpense = (expense: CompanyExpenseDto) => (
-    <TableRow key={expense.id}>
-      <TableCell>
-        {expense.supplyDate ? (
-          formatDate(expense.supplyDate)
-        ) : onAddSupplyDate && !readOnly ? (
-          <button
-            type="button"
-            className="text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-2 hover:decoration-solid dark:text-amber-400"
-            aria-label={`Unesi datum prometa za račun ${expense.supplier}`}
-            onClick={() => onAddSupplyDate(expense)}
-          >
-            Nedostaje
-          </button>
-        ) : (
-          <span className="text-xs font-medium text-amber-700 dark:text-amber-400">Nedostaje</span>
-        )}
-      </TableCell>
-      <TableCell className="text-muted-foreground">{formatDate(expense.issuedAt)}</TableCell>
-      <TableCell className="text-muted-foreground">
-        {expense.invoiceNumber ?? '—'}
-        {expense.dueDate ? <p className="text-xs">rok {formatDate(expense.dueDate)}</p> : null}
-        {sefExpenseWarning(expense) ? (
-          <p className="text-xs font-medium text-rose-700 dark:text-rose-400">
-            {sefExpenseWarning(expense)}
-          </p>
-        ) : null}
-      </TableCell>
-      {showVehicle ? (
-        <TableCell>
-          {expense.vehicle ? (
-            <Link href={`/vehicles/${expense.vehicle.id}`} className="hover:underline">
-              {vehicleLabel(expense.vehicle)}
-            </Link>
-          ) : expense.allVehicles ? (
-            'Sva vozila'
+  const renderExpense = (expense: CompanyExpenseDto) => {
+    const warning = sefExpenseWarning(expense);
+    const details = [
+      expense.invoiceNumber ? `račun ${expense.invoiceNumber}` : null,
+      showVehicle ? costCenter(expense) : null,
+      expense.odometerKm !== null ? `${expense.odometerKm.toLocaleString('sr-RS')} km` : null,
+    ].filter(Boolean);
+
+    return (
+      <TableRow
+        key={expense.id}
+        className={cn(canEdit && 'cursor-pointer')}
+        onClick={canEdit ? () => onEdit?.(expense) : undefined}
+      >
+        <TableCell className="pl-6 align-top whitespace-nowrap">
+          {expense.supplyDate ? (
+            formatDate(expense.supplyDate)
+          ) : onAddSupplyDate && !readOnly ? (
+            <button
+              type="button"
+              className="text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-2 hover:decoration-solid dark:text-amber-400"
+              aria-label={`Unesi datum prometa za račun ${expense.supplier}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddSupplyDate(expense);
+              }}
+            >
+              Nedostaje promet
+            </button>
           ) : (
-            COMPANY_EXPENSE_SCOPE_LABELS[expense.scope]
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+              Nedostaje promet
+            </span>
           )}
+          <span className="text-muted-foreground block text-xs">
+            račun {formatDate(expense.issuedAt)}
+          </span>
         </TableCell>
-      ) : null}
-      <TableCell className="max-w-[140px] truncate">{expense.supplier}</TableCell>
-      <TableCell className="max-w-[220px] truncate">{expense.description}</TableCell>
-      <TableCell className="text-right tabular-nums">
-        {expense.odometerKm !== null ? `${expense.odometerKm.toLocaleString('sr-RS')} km` : '—'}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatMoney(expense.amountWithoutVat)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoney(expense.vatAmount)}</TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatMoney(expense.amountWithVat)}
-      </TableCell>
-      <TableCell>{PAYMENT_METHOD_LABELS[expense.paymentMethod]}</TableCell>
-      <TableCell>
-        <ExpensePaymentStatus expense={expense} />
-      </TableCell>
-      {readOnly || !onEdit || !onRequestDelete ? null : (
-        <TableCell className="text-right">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Akcije za trošak ${expense.supplier}`}
-              >
-                <MoreHorizontal className="size-4" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40">
-              <DropdownMenuItem className="gap-2" onClick={() => onEdit(expense)}>
-                <Pencil className="size-4" aria-hidden />
-                Izmeni
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                className="gap-2"
-                onClick={() => onRequestDelete(expense)}
-              >
-                <Trash2 className="size-4" aria-hidden />
-                Obriši
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        <TableCell className="max-w-0 align-top">
+          <span className="block truncate font-medium">{expense.supplier}</span>
+          <span className="text-muted-foreground block truncate text-xs">
+            {[expense.description, ...details].filter(Boolean).join(' · ')}
+          </span>
+          {warning ? (
+            <span className="block text-xs font-medium text-rose-700 dark:text-rose-400">
+              {warning}
+            </span>
+          ) : null}
         </TableCell>
-      )}
-    </TableRow>
-  );
+        <TableCell className="text-right align-top whitespace-nowrap tabular-nums">
+          <span className="font-semibold">{formatMoney(expense.amountWithVat)}</span>
+          <span className="text-muted-foreground block text-xs">
+            PDV {formatMoney(expense.vatAmount)}
+          </span>
+        </TableCell>
+        <TableCell className="align-top">
+          <ExpensePaymentStatus expense={expense} />
+        </TableCell>
+        {canEdit ? (
+          <TableCell
+            className="pr-6 text-right align-top"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Akcije za trošak ${expense.supplier}`}
+                >
+                  <MoreHorizontal className="size-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                <DropdownMenuItem className="gap-2" onClick={() => onEdit?.(expense)}>
+                  <Pencil className="size-4" aria-hidden />
+                  Izmeni
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  className="gap-2"
+                  onClick={() => onRequestDelete?.(expense)}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  Obriši
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TableCell>
+        ) : null}
+      </TableRow>
+    );
+  };
 
   if (!isLoading && expenses.length === 0) {
     return (
@@ -258,19 +278,11 @@ export function CompanyExpensesTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Datum prometa</TableHead>
-          <TableHead>Datum računa</TableHead>
-          <TableHead>Broj računa</TableHead>
-          {showVehicle ? <TableHead>Mesto utroška</TableHead> : null}
-          <TableHead>Dobavljač</TableHead>
-          <TableHead>Opis</TableHead>
-          <TableHead className="text-right">Km</TableHead>
-          <TableHead className="text-right">Bez PDV-a</TableHead>
-          <TableHead className="text-right">PDV</TableHead>
-          <TableHead className="text-right">Ukupno</TableHead>
-          <TableHead>Način</TableHead>
-          <TableHead>Status</TableHead>
-          {readOnly ? null : <TableHead className="w-[60px] text-right">Akcije</TableHead>}
+          <TableHead className="w-[130px] pl-6">Datum prometa</TableHead>
+          <TableHead>Dobavljač / opis</TableHead>
+          <TableHead className="w-[170px] text-right">Iznos</TableHead>
+          <TableHead className="w-[150px]">Plaćanje</TableHead>
+          {canEdit ? <TableHead className="w-[56px] pr-6" aria-label="Akcije" /> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -280,22 +292,19 @@ export function CompanyExpensesTable({
           rows.map((row) =>
             row.type === 'group' ? (
               <TableRow key={`group-${row.key}`} className="bg-muted/50 hover:bg-muted/50">
-                <TableCell colSpan={leadingColumns} className="font-medium">
+                <TableCell colSpan={2} className="pl-6 font-medium capitalize">
                   {row.label}
-                  <span className="text-muted-foreground ml-2 text-xs font-normal">
+                  <span className="text-muted-foreground ml-2 text-xs font-normal normal-case">
                     {row.count} {row.count === 1 ? 'račun' : 'računa'}
                   </span>
                 </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {formatMoney(row.withoutVat)}
-                </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {formatMoney(row.vat)}
-                </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
+                <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
                   {formatMoney(row.total)}
+                  <span className="text-muted-foreground block text-xs font-normal">
+                    PDV {formatMoney(row.vat)}
+                  </span>
                 </TableCell>
-                <TableCell colSpan={trailingColumns} />
+                <TableCell colSpan={canEdit ? 2 : 1} />
               </TableRow>
             ) : (
               renderExpense(row.expense)

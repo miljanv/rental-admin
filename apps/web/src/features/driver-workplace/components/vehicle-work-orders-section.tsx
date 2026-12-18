@@ -9,7 +9,7 @@ import { ClipboardList, Eye, SearchCheck, Wrench } from 'lucide-react';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
-import { TableSkeleton } from '@/components/common/table-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -200,7 +200,7 @@ function VehicleFaultChecks({ vehicleId }: { vehicleId: string }) {
             isRetrying={query.isFetching}
           />
         ) : !query.data ? (
-          <TableSkeleton columns={3} rows={1} />
+          <Skeleton className="h-16 w-full" />
         ) : query.data.length === 0 ? (
           <EmptyState
             icon={SearchCheck}
@@ -252,7 +252,10 @@ function VehicleWorkOrders({ vehicleId }: { vehicleId: string }) {
             isRetrying={query.isFetching}
           />
         ) : !query.data ? (
-          <TableSkeleton columns={3} rows={2} />
+          <div className="space-y-2">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
         ) : query.data.length === 0 ? (
           <EmptyState
             icon={ClipboardList}

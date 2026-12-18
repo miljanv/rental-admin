@@ -5,6 +5,7 @@ import { AlertTriangle, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteTravelPermitDialog } from '@/features/travel-permits/components/delete-travel-permit-dialog';
@@ -46,7 +47,19 @@ export function TravelPermitsTab({ contractId, isInternational }: TravelPermitsT
         </div>
       ) : null}
 
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+
+            setEditing(undefined);
+          }
+        }}
+
+        title={editing ? 'Izmena putne dozvole' : 'Nova putna dozvola'}
+      >
         <TravelPermitForm
           key={editing?.id ?? 'new'}
           contractId={contractId}
@@ -56,7 +69,7 @@ export function TravelPermitsTab({ contractId, isInternational }: TravelPermitsT
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -64,12 +77,10 @@ export function TravelPermitsTab({ contractId, isInternational }: TravelPermitsT
             <CardTitle>Putne dozvole</CardTitle>
             <CardDescription>Dozvole po zemlji za međunarodne rute.</CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj dozvolu
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj dozvolu
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

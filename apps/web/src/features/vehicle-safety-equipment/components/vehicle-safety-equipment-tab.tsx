@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteVehicleSafetyEquipmentDialog } from '@/features/vehicle-safety-equipment/components/delete-vehicle-safety-equipment-dialog';
@@ -45,10 +46,24 @@ export function VehicleSafetyEquipmentTab({ vehicleId }: VehicleSafetyEquipmentT
           isRetrying={query.isFetching}
         />
       ) : (
-        !query.isPending && <SafetyEquipmentStatusOverview equipment={equipment} todayIso={todayIso} />
+        !query.isPending && (
+          <SafetyEquipmentStatusOverview equipment={equipment} todayIso={todayIso} />
+        )
       )}
 
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+
+            setEditing(undefined);
+          }
+        }}
+
+        title={editing ? 'Izmena opreme' : 'Nova provera opreme'}
+      >
         <VehicleSafetyEquipmentForm
           key={editing?.id ?? 'new'}
           vehicleId={vehicleId}
@@ -58,7 +73,7 @@ export function VehicleSafetyEquipmentTab({ vehicleId }: VehicleSafetyEquipmentT
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -66,12 +81,10 @@ export function VehicleSafetyEquipmentTab({ vehicleId }: VehicleSafetyEquipmentT
             <CardTitle>Istorija provera</CardTitle>
             <CardDescription>Prva pomoć i PP aparat, sa rokovima važenja.</CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj proveru
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj proveru
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? null : (

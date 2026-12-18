@@ -24,6 +24,7 @@ import {
 import { useDownloadVehicleScan } from '@/features/vehicles/hooks/use-download-vehicle-scan';
 import { usePreviewVehicleScan } from '@/features/vehicles/hooks/use-preview-vehicle-scan';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 4;
 
@@ -75,7 +76,11 @@ export function VehicleDocumentsTable({
             const scan = document.file;
 
             return (
-              <TableRow key={document.id}>
+              <TableRow
+                key={document.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => onEdit(document))}
+              >
                 <TableCell className="font-medium">
                   {VEHICLE_DOCUMENT_TYPE_LABELS[document.type]}
                 </TableCell>

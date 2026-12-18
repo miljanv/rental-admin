@@ -25,6 +25,7 @@ import { InspectionExpiryBadge } from '@/features/vehicle-inspections/components
 import { useDownloadVehicleScan } from '@/features/vehicles/hooks/use-download-vehicle-scan';
 import { usePreviewVehicleScan } from '@/features/vehicles/hooks/use-preview-vehicle-scan';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 5;
 
@@ -79,7 +80,11 @@ export function VehicleInspectionsTable({
             const scan = inspection.file;
 
             return (
-              <TableRow key={inspection.id}>
+              <TableRow
+                key={inspection.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => onEdit(inspection))}
+              >
                 <TableCell className="font-medium">
                   {VEHICLE_INSPECTION_TYPE_LABELS[inspection.type]}
                 </TableCell>

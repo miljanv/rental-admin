@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteDriverDocumentDialog } from '@/features/driver-documents/components/delete-driver-document-dialog';
@@ -32,7 +33,16 @@ export function DriverDocumentsTab({ driver }: DriverDocumentsTabProps) {
 
   return (
     <div className="space-y-6">
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+            setEditing(undefined);
+          }
+        }}
+        title={editing ? 'Izmena dokumenta' : 'Novi dokument'}
+      >
         <DriverDocumentForm
           key={editing?.id ?? 'new'}
           driverId={driver.id}
@@ -42,23 +52,21 @@ export function DriverDocumentsTab({ driver }: DriverDocumentsTabProps) {
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>Dokumenti</CardTitle>
             <CardDescription>
-              Svi dokumenti zaposlenog sa rokovima važenja. Ugovor o radu i obrazac MA se generišu sa
-              Osnovnih podataka — ovde se mogu i ručno doraditi.
+              Svi dokumenti zaposlenog sa rokovima važenja. Ugovor o radu i obrazac MA se generišu
+              sa Osnovnih podataka — ovde se mogu i ručno doraditi.
             </CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj dokument
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj dokument
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

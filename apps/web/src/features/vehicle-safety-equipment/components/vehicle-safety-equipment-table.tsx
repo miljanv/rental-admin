@@ -25,6 +25,7 @@ import { SafetyEquipmentExpiryBadge } from '@/features/vehicle-safety-equipment/
 import { useDownloadVehicleScan } from '@/features/vehicles/hooks/use-download-vehicle-scan';
 import { usePreviewVehicleScan } from '@/features/vehicles/hooks/use-preview-vehicle-scan';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 5;
 
@@ -79,11 +80,17 @@ export function VehicleSafetyEquipmentTable({
             const scan = item.file;
 
             return (
-              <TableRow key={item.id}>
+              <TableRow
+                key={item.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => onEdit(item))}
+              >
                 <TableCell className="font-medium">
                   {SAFETY_EQUIPMENT_TYPE_LABELS[item.type]}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{formatDate(item.checkedAt)}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {formatDate(item.checkedAt)}
+                </TableCell>
                 <TableCell>
                   <SafetyEquipmentExpiryBadge expiresAt={item.expiresAt} todayIso={todayIso} />
                 </TableCell>

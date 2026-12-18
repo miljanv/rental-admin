@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteTachographCalibrationDialog } from '@/features/tachograph-calibrations/components/delete-tachograph-calibration-dialog';
@@ -49,7 +50,16 @@ export function TachographCalibrationsTab({
 
   return (
     <div className="space-y-6">
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+            setEditing(undefined);
+          }
+        }}
+        title={editing ? 'Izmena kalibracije' : 'Nova kalibracija tahografa'}
+      >
         <TachographCalibrationForm
           key={editing?.id ?? 'new'}
           vehicleId={vehicleId}
@@ -60,7 +70,7 @@ export function TachographCalibrationsTab({
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -70,12 +80,10 @@ export function TachographCalibrationsTab({
               Istorija kalibracija, sa rokom koji zavisi od tipa tahografa vozila.
             </CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj kalibraciju
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj kalibraciju
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

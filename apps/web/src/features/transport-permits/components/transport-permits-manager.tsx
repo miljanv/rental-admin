@@ -8,8 +8,8 @@ import { useDeferredValue, useState } from 'react';
 import { EmptyState } from '@/components/common/empty-state';
 import { ErrorState } from '@/components/common/error-state';
 import { PageHeader } from '@/components/common/page-header';
-import { TableSkeleton } from '@/components/common/table-skeleton';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   DropdownMenu,
@@ -40,6 +40,7 @@ import { useTransportPermits } from '@/features/transport-permits/hooks/use-tran
 import { deadlineLabel, deadlineTone } from '@/features/transport-permits/lib/transport-permit';
 import { formatDate, localTodayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { openRowOnClick } from '@/lib/row-click';
 
 const PAGE_SIZE = 20;
 
@@ -81,23 +82,30 @@ function PermitsTable({ permits, scope, onEdit, onReturn, onDelete }: PermitsTab
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Broj dozvole</TableHead>
-          <TableHead>Država</TableHead>
-          <TableHead>Zadužena</TableHead>
-          <TableHead>{scope === 'history' ? 'Razdužena' : 'Rok za razduženje'}</TableHead>
-          <TableHead>Vožnja</TableHead>
-          <TableHead>Stanje</TableHead>
-          <TableHead className="w-12">
-            <span className="sr-only">Akcije</span>
+          <TableHead className="pl-6">Dozvola</TableHead>
+          <TableHead className="w-[170px]">
+            {scope === 'history' ? 'Razdužena' : 'Rok za razduženje'}
           </TableHead>
+          <TableHead>Vožnja</TableHead>
+          <TableHead className="w-[150px]">Stanje</TableHead>
+          <TableHead className="w-[56px] pr-6" aria-label="Akcije" />
         </TableRow>
       </TableHeader>
       <TableBody>
         {permits.map((permit) => (
-          <TableRow key={permit.id}>
-            <TableCell className="font-medium tabular-nums">{permit.number}</TableCell>
-            <TableCell className="text-muted-foreground">{permit.country ?? '—'}</TableCell>
-            <TableCell className="tabular-nums">{formatDate(permit.assignedAt)}</TableCell>
+          <TableRow
+            key={permit.id}
+            className="cursor-pointer"
+            onClick={openRowOnClick(() => onEdit(permit))}
+          >
+            <TableCell className="pl-6">
+              <span className="block font-medium tabular-nums">{permit.number}</span>
+              <span className="text-muted-foreground block text-xs">
+                {[permit.country, `zadužena ${formatDate(permit.assignedAt)}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </TableCell>
             <TableCell className="tabular-nums">
               {permit.returnedAt ? (
                 formatDate(permit.returnedAt)
@@ -121,10 +129,10 @@ function PermitsTable({ permits, scope, onEdit, onReturn, onDelete }: PermitsTab
             <TableCell>
               <TransportPermitStateBadge state={permit.state} />
             </TableCell>
-            <TableCell className="text-right">
+            <TableCell className="pr-6 text-right">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label={`Akcije za ${permit.number}`}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Akcije za ${permit.number}`}>
                     <MoreHorizontal className="size-4" aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
@@ -235,8 +243,10 @@ export function TransportPermitsManager() {
               />
             </div>
           ) : !query.data ? (
-            <div className="px-6">
-              <TableSkeleton rows={4} columns={6} />
+            <div className="space-y-2 px-6">
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-12 w-full" />
+              ))}
             </div>
           ) : query.data.permits.length === 0 ? (
             <div className="px-6">

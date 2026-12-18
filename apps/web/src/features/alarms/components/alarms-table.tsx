@@ -1,6 +1,7 @@
 import type { AlarmItemDto } from '@rental-admin/shared';
 import { ArrowUpRight, Radar } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import { EmptyState } from '@/components/common/empty-state';
 import { TableSkeleton } from '@/components/common/table-skeleton';
@@ -14,8 +15,9 @@ import {
 } from '@/components/ui/table';
 import { AlarmUrgencyBadge } from '@/features/alarms/components/alarm-urgency-badge';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 4;
 
 interface AlarmsTableProps {
   items: AlarmItemDto[];
@@ -36,6 +38,8 @@ const daysLabel = (days: number): string => {
 };
 
 export function AlarmsTable({ items, isLoading, hasFilters }: AlarmsTableProps) {
+  const router = useRouter();
+
   if (!isLoading && items.length === 0) {
     return hasFilters ? (
       <EmptyState
@@ -56,12 +60,10 @@ export function AlarmsTable({ items, isLoading, hasFilters }: AlarmsTableProps) 
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Rok</TableHead>
-          <TableHead>Tip</TableHead>
-          <TableHead>Subjekt</TableHead>
-          <TableHead>Ističe</TableHead>
-          <TableHead>Hitnost</TableHead>
-          <TableHead className="w-10" />
+          <TableHead className="w-[150px] pl-6">Rok</TableHead>
+          <TableHead>Šta ističe / za koga</TableHead>
+          <TableHead className="w-[150px]">Hitnost</TableHead>
+          <TableHead className="w-[56px] pr-6" aria-label="Otvori" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -72,19 +74,27 @@ export function AlarmsTable({ items, isLoading, hasFilters }: AlarmsTableProps) 
             const subject = item.driver?.label ?? item.vehicle?.label ?? '—';
 
             return (
-              <TableRow key={item.id}>
-                <TableCell className="font-heading text-base font-semibold tabular-nums">
-                  {daysLabel(item.daysUntil)}
+              <TableRow
+                key={item.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => router.push(item.href))}
+              >
+                <TableCell className="pl-6">
+                  <span className="font-heading block text-base font-semibold tabular-nums">
+                    {daysLabel(item.daysUntil)}
+                  </span>
+                  <span className="text-muted-foreground block text-xs tabular-nums">
+                    {formatDate(item.expiresAt)}
+                  </span>
                 </TableCell>
-                <TableCell className="max-w-[220px] truncate font-medium">{item.title}</TableCell>
-                <TableCell className="text-muted-foreground max-w-[200px] truncate">
-                  {subject}
+                <TableCell className="max-w-0">
+                  <span className="block truncate font-medium">{item.title}</span>
+                  <span className="text-muted-foreground block truncate text-xs">{subject}</span>
                 </TableCell>
-                <TableCell className="tabular-nums">{formatDate(item.expiresAt)}</TableCell>
                 <TableCell>
                   <AlarmUrgencyBadge urgency={item.urgency} />
                 </TableCell>
-                <TableCell>
+                <TableCell className="pr-6 text-right">
                   <Link
                     href={item.href}
                     className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg"

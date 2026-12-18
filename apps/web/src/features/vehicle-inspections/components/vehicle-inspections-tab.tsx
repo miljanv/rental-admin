@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteVehicleInspectionDialog } from '@/features/vehicle-inspections/components/delete-vehicle-inspection-dialog';
@@ -32,7 +33,16 @@ export function VehicleInspectionsTab({ vehicleId }: VehicleInspectionsTabProps)
 
   return (
     <div className="space-y-6">
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+            setEditing(undefined);
+          }
+        }}
+        title={editing ? 'Izmena pregleda' : 'Novi tehnički pregled'}
+      >
         <VehicleInspectionForm
           key={editing?.id ?? 'new'}
           vehicleId={vehicleId}
@@ -42,7 +52,7 @@ export function VehicleInspectionsTab({ vehicleId }: VehicleInspectionsTabProps)
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -52,12 +62,10 @@ export function VehicleInspectionsTab({ vehicleId }: VehicleInspectionsTabProps)
               Redovni (godišnji), šestomesečni i mesečni pregled, sa automatski izračunatim rokom.
             </CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj pregled
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj pregled
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

@@ -97,7 +97,7 @@ const amountText = (invoice: SefPurchaseInvoiceDto): string =>
       ? formatMoney(invoice.grossAmount)
       : `${invoice.grossAmount.toFixed(2)} ${invoice.currency}`;
 
-const COLUMNS = 7;
+const COLUMNS = 5;
 
 /** Incoming invoices on SEF: read the PDF, accept or reject, book as an expense. */
 export function SefPurchaseInvoicesManager() {
@@ -182,12 +182,10 @@ export function SefPurchaseInvoicesManager() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-6">Stigao</TableHead>
-                    <TableHead>Dobavljač</TableHead>
-                    <TableHead>Broj računa</TableHead>
-                    <TableHead className="text-right">Za uplatu</TableHead>
-                    <TableHead>Rok</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="w-[110px] pl-6">Stigao</TableHead>
+                    <TableHead>Dobavljač / račun</TableHead>
+                    <TableHead className="w-[160px] text-right">Za uplatu</TableHead>
+                    <TableHead className="w-[130px]">Status</TableHead>
                     <TableHead className="pr-6 text-right">Akcije</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -200,25 +198,23 @@ export function SefPurchaseInvoicesManager() {
                         <TableCell className="pl-6 whitespace-nowrap">
                           {formatDate(invoice.sentAt?.slice(0, 10) ?? null)}
                         </TableCell>
-                        <TableCell className="max-w-64 whitespace-normal">
-                          <span className="font-medium">{invoice.supplierName}</span>
-                          <span className="text-muted-foreground block text-xs">
-                            PIB {invoice.supplierTaxId ?? '—'}
+                        <TableCell className="max-w-0">
+                          <span className="block truncate font-medium">{invoice.supplierName}</span>
+                          <span className="text-muted-foreground block truncate text-xs">
+                            {[
+                              `račun ${invoice.documentNumber}`,
+                              DOCUMENT_TYPE_LABELS[invoice.documentType] || null,
+                              `PIB ${invoice.supplierTaxId ?? '—'}`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </span>
                         </TableCell>
-                        <TableCell>
-                          {invoice.documentNumber}
-                          {DOCUMENT_TYPE_LABELS[invoice.documentType] ? (
-                            <span className="text-muted-foreground block text-xs">
-                              {DOCUMENT_TYPE_LABELS[invoice.documentType]}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
-                          {amountText(invoice)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {formatDate(invoice.dueDate)}
+                        <TableCell className="text-right whitespace-nowrap tabular-nums">
+                          <span className="font-semibold">{amountText(invoice)}</span>
+                          <span className="text-muted-foreground block text-xs">
+                            rok {formatDate(invoice.dueDate)}
+                          </span>
                         </TableCell>
                         <TableCell>
                           <Badge variant={STATUS_VARIANT[invoice.status]}>
@@ -229,13 +225,14 @@ export function SefPurchaseInvoicesManager() {
                           <div className="flex flex-wrap justify-end gap-1.5">
                             <Button
                               type="button"
-                              size="sm"
+                              size="icon-sm"
                               variant="ghost"
+                              aria-label={`PDF računa ${invoice.documentNumber}`}
+                              title="Preuzmi PDF"
                               disabled={pdf.isPending && pdf.variables === invoice.id}
                               onClick={() => pdf.mutate(invoice.id)}
                             >
                               <FileDown className="size-4" aria-hidden />
-                              PDF
                             </Button>
                             {isAnswerable(invoice) ? (
                               <>

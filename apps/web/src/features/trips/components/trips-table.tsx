@@ -12,6 +12,7 @@ import {
 } from '@rental-admin/shared';
 import { MoreHorizontal, Pencil, Repeat, Route, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Fragment, useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -39,13 +40,20 @@ import { tripClientDisplayName, tripLabel, tripRouteLabel } from '@/features/tri
 import { formatDate, formatMoney, formatWeekdayDate, localTodayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-const COLUMN_COUNT = 13;
+const COLUMN_COUNT = 6;
 
 const BILLING_STATUS_CLASS: Record<TripBillingStatus, string> = {
-  UNINVOICED: 'bg-orange-500 text-white hover:bg-orange-600',
-  INVOICED: 'bg-red-600 text-white hover:bg-red-700',
-  PAID: 'bg-emerald-600 text-white hover:bg-emerald-700',
-  VOIDED: 'bg-muted text-muted-foreground line-through hover:bg-muted',
+  UNINVOICED: 'bg-orange-500/10 text-orange-700 dark:text-orange-300',
+  INVOICED: 'bg-red-500/10 text-red-700 dark:text-red-300',
+  PAID: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  VOIDED: 'bg-muted text-muted-foreground line-through',
+};
+
+const BILLING_STATUS_DOT: Record<TripBillingStatus, string> = {
+  UNINVOICED: 'bg-orange-500',
+  INVOICED: 'bg-red-500',
+  PAID: 'bg-emerald-500',
+  VOIDED: 'bg-muted-foreground/50',
 };
 
 function TruncatedHint({
@@ -97,23 +105,6 @@ function TruncatedHint({
   );
 }
 
-function TruncatedText({ value, className }: { value: string; className?: string }) {
-  if (!value) {
-    return <span className="text-muted-foreground">—</span>;
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className={cn('block truncate', className)}>{value}</span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-sm text-left">
-        {value}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 function tripVehicleItems(trip: TripDto): string[] {
   const plates = trip.vehicles.map((vehicle) => vehicle.licensePlate).filter(Boolean);
   const count = Math.max(trip.vehicleCount, plates.length, 1);
@@ -160,88 +151,110 @@ function TripRow({
         : 'Za naplatu'
       : TRIP_BILLING_STATUS_LABELS[billingStatus];
 
+  const router = useRouter();
+  const dates =
+    trip.returnDate && trip.returnDate !== trip.departureDate
+      ? `${formatDate(trip.departureDate)} – ${formatDate(trip.returnDate)}`
+      : formatDate(trip.departureDate);
+  const foreign =
+    trip.country && trip.country.trim().toLowerCase() !== 'srbija' ? trip.country : null;
+  const drivers = trip.drivers.map((driver) => `${driver.firstName} ${driver.lastName}`.trim());
+
   return (
-    <TableRow className="group">
-      <TableCell className="sticky left-0 z-10 min-w-48 bg-background group-hover:bg-muted/50">
-        <div className="min-w-0">
-          <Link
-            href={`/trips/${trip.id}`}
-            className="hover:text-primary block truncate font-medium"
-          >
-            {trip.referenceNumber ?? 'Bez RN broja'}
-          </Link>
-          {trip.seriesId ? (
-            <Link
-              href={`/trips/series/${trip.seriesId}`}
-              className="text-primary block text-xs font-normal"
-            >
-              Izmeni seriju
-            </Link>
-          ) : null}
-          <DriverReportHint trip={trip} />
-        </div>
-      </TableCell>
-      <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-        {formatDate(trip.departureDate)}
-      </TableCell>
-      <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-        {formatDate(trip.returnDate ?? trip.departureDate)}
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[120px] min-w-0 text-sm">
-        <TruncatedText value={trip.country ?? ''} />
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[200px] min-w-0 text-sm">
-        <TruncatedText value={tripRouteLabel(trip)} />
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[160px] min-w-0 text-sm">
-        <TruncatedText value={tripClientDisplayName(trip)} />
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[200px] min-w-0 text-sm">
-        <TruncatedText value={trip.notes ?? ''} />
-      </TableCell>
-      <TableCell className="max-w-[180px] min-w-0">
-        <TruncatedHint items={tripVehicleItems(trip)} mono />
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-[160px] min-w-0">
-        <TruncatedHint
-          items={trip.drivers.map((driver) => `${driver.firstName} ${driver.lastName}`.trim())}
-        />
-      </TableCell>
-      <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-        {trip.paymentMethod ? PAYMENT_METHOD_LABELS[trip.paymentMethod] : '—'}
-      </TableCell>
-      <TableCell className="text-right whitespace-nowrap">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={cn(
-            'h-7',
-            billingStatus === 'UNINVOICED' &&
-              'border-red-500 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950',
-          )}
-          onClick={() => onInvoice(trip)}
-          disabled={billingStatus === 'VOIDED'}
-          title={billingStatus === 'VOIDED' ? 'Faktura je odbijena ili stornirana.' : undefined}
+    <TableRow className="cursor-pointer" onClick={() => router.push(`/trips/${trip.id}`)}>
+      <TableCell className="pl-6 align-top">
+        <Link
+          href={`/trips/${trip.id}`}
+          className="hover:text-primary block truncate font-medium"
+          onClick={(event) => event.stopPropagation()}
         >
-          {trip.price != null ? formatMoney(trip.price) : 'Fakturiši'}
-        </Button>
+          {trip.referenceNumber ?? 'Bez RN broja'}
+        </Link>
+        <span className="text-muted-foreground block text-xs whitespace-nowrap">
+          {dates}
+          {trip.departureTime ? ` · ${trip.departureTime}` : ''}
+        </span>
+        {trip.seriesId ? (
+          <span className="text-primary inline-flex items-center gap-1 text-xs">
+            <Repeat className="size-3" aria-hidden />
+            serija
+          </span>
+        ) : null}
+        <DriverReportHint trip={trip} />
       </TableCell>
-      <TableCell>
-        <Button
+      <TableCell className="max-w-0 align-top">
+        <span className="block truncate font-medium">
+          {tripRouteLabel(trip)}
+          {foreign ? <span className="text-muted-foreground font-normal"> · {foreign}</span> : null}
+        </span>
+        <span className="text-muted-foreground block truncate text-xs">
+          {[tripClientDisplayName(trip), trip.notes].filter(Boolean).join(' · ') || '—'}
+        </span>
+      </TableCell>
+      <TableCell className="max-w-0 align-top">
+        <TruncatedHint items={tripVehicleItems(trip)} mono />
+        <span className="text-muted-foreground block truncate text-xs">
+          {drivers.length > 0 ? drivers.join(', ') : 'Bez vozača'}
+        </span>
+      </TableCell>
+      <TableCell
+        className="text-right align-top whitespace-nowrap"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {trip.price != null ? (
+          <button
+            type="button"
+            className="font-semibold tabular-nums hover:underline disabled:no-underline"
+            onClick={() => onInvoice(trip)}
+            disabled={billingStatus === 'VOIDED'}
+            title={
+              billingStatus === 'VOIDED' ? 'Faktura je odbijena ili stornirana.' : 'Fakturisanje'
+            }
+          >
+            {formatMoney(trip.price)}
+          </button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 border-orange-500/50 bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300"
+            onClick={() => onInvoice(trip)}
+          >
+            Fakturiši
+          </Button>
+        )}
+        {trip.paymentMethod ? (
+          <span className="text-muted-foreground block text-xs">
+            {PAYMENT_METHOD_LABELS[trip.paymentMethod]}
+          </span>
+        ) : null}
+      </TableCell>
+      <TableCell className="align-top" onClick={(event) => event.stopPropagation()}>
+        <button
           type="button"
-          size="sm"
-          className={cn('h-7 border-transparent', BILLING_STATUS_CLASS[billingStatus])}
           aria-label={`Obračun, ${billingLabel}`}
           onClick={() => onSettle(trip)}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap hover:underline',
+            BILLING_STATUS_CLASS[billingStatus],
+          )}
         >
+          <span
+            className={cn('size-2 rounded-full', BILLING_STATUS_DOT[billingStatus])}
+            aria-hidden
+          />
           {billingLabel}
-        </Button>
+        </button>
       </TableCell>
-      <TableCell className="sticky right-0 z-10 bg-background text-right shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.35)] group-hover:bg-muted/50">
+      <TableCell className="pr-6 text-right align-top" onClick={(event) => event.stopPropagation()}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`Akcije za vožnju ${tripLabel(trip)}`}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Akcije za vožnju ${tripLabel(trip)}`}
+            >
               <MoreHorizontal className="size-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -339,21 +352,12 @@ export function TripsTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="sticky left-0 z-20 min-w-48 bg-background">RN broj</TableHead>
-            <TableHead>Odlazak</TableHead>
-            <TableHead>Zaključni dan</TableHead>
-            <TableHead>Država</TableHead>
-            <TableHead>Relacija</TableHead>
-            <TableHead>Naručilac</TableHead>
-            <TableHead>Napomena</TableHead>
-            <TableHead>Vozilo</TableHead>
-            <TableHead>Vozači</TableHead>
-            <TableHead>Način plaćanja</TableHead>
-            <TableHead className="text-right">Cena</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="sticky right-0 z-20 w-16 bg-background text-right shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.35)]">
-              Akcije
-            </TableHead>
+            <TableHead className="w-[150px] pl-6">RN / datum</TableHead>
+            <TableHead>Relacija / naručilac</TableHead>
+            <TableHead className="w-[200px]">Vozila / vozači</TableHead>
+            <TableHead className="w-[140px] text-right">Cena</TableHead>
+            <TableHead className="w-[150px]">Naplata</TableHead>
+            <TableHead className="w-[56px] pr-6" aria-label="Akcije" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -366,7 +370,7 @@ export function TripsTable({
                   <TableCell
                     colSpan={COLUMN_COUNT}
                     className={cn(
-                      'px-3 py-2 text-sm font-semibold whitespace-normal text-white',
+                      'px-6 py-2 text-sm font-semibold whitespace-normal text-white',
                       group.date === todayIso ? 'bg-emerald-700' : 'bg-emerald-600',
                     )}
                   >

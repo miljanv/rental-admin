@@ -26,6 +26,7 @@ import { DocumentExpiryBadge } from '@/features/driver-documents/components/docu
 import { useDownloadDocumentScan } from '@/features/driver-documents/hooks/use-download-document-scan';
 import { usePreviewDocumentScan } from '@/features/driver-documents/hooks/use-preview-document-scan';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 6;
 
@@ -84,7 +85,11 @@ export function DriverDocumentsTable({
             const scan = document.file;
 
             return (
-              <TableRow key={document.id}>
+              <TableRow
+                key={document.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => onEdit(document))}
+              >
                 <TableCell>
                   <span className="block font-medium">
                     {DRIVER_DOCUMENT_TYPE_LABELS[document.type]}

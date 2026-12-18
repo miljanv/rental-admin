@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -54,7 +55,19 @@ export function VehicleMaintenanceTab({ vehicleId }: VehicleMaintenanceTabProps)
         </CardContent>
       </Card>
 
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+
+            setEditing(undefined);
+          }
+        }}
+
+        title={editing ? 'Izmena zapisa' : 'Nova zamena dela'}
+      >
         <VehicleMaintenanceForm
           key={editing?.id ?? 'new'}
           vehicleId={vehicleId}
@@ -64,7 +77,7 @@ export function VehicleMaintenanceTab({ vehicleId }: VehicleMaintenanceTabProps)
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -72,12 +85,10 @@ export function VehicleMaintenanceTab({ vehicleId }: VehicleMaintenanceTabProps)
             <CardTitle>Istorija održavanja</CardTitle>
             <CardDescription>Zamenjeni delovi, dobavljači i troškovi.</CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj zamenu dela
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj zamenu dela
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

@@ -16,7 +16,14 @@ import { Controller, useForm, useWatch, type Resolver } from 'react-hook-form';
 
 import { DateField } from '@/components/common/date-field';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -69,6 +76,8 @@ const EXPENSE_SCOPE_OPTIONS: Array<{
   { value: 'BANK', description: 'Naknade, kamate i održavanje računa' },
 ];
 
+const FORM_ID = 'company-expense-form';
+
 function Field({ id, label, error, children }: FieldProps) {
   return (
     <div className="space-y-1.5">
@@ -79,7 +88,7 @@ function Field({ id, label, error, children }: FieldProps) {
   );
 }
 
-export function CompanyExpenseForm({
+function CompanyExpenseForm({
   expense,
   defaultVehicleId,
   supplyDateFocusRequest = 0,
@@ -157,13 +166,54 @@ export function CompanyExpenseForm({
   });
 
   return (
-    <Card className="shadow-none">
-      <CardHeader>
-        <CardTitle>{isEdit ? 'Izmena troška' : 'Novi trošak'}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <>
+      <form
+        id={FORM_ID}
+        onSubmit={onSubmit}
+        noValidate
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-6"
+      >
+        <FormSection title="Račun">
           <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Field id="supplier" label="Dobavljač" error={errors.supplier?.message}>
+                <SupplierNameInput
+                  id="supplier"
+                  disabled={isPending}
+                  ariaInvalid={Boolean(errors.supplier)}
+                  value={supplier}
+                  onChange={(value) => form.setValue('supplier', value, { shouldValidate: true })}
+                  onBlur={() => form.trigger('supplier')}
+                />
+              </Field>
+            </div>
+            <Field id="invoiceNumber" label="Broj računa" error={errors.invoiceNumber?.message}>
+              <Input
+                id="invoiceNumber"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.invoiceNumber)}
+                {...form.register('invoiceNumber')}
+              />
+            </Field>
+            <Field
+              id="dueDate"
+              label="Rok plaćanja (nije obavezno)"
+              error={errors.dueDate?.message}
+            >
+              <Controller
+                control={form.control}
+                name="dueDate"
+                render={({ field }) => (
+                  <DateField
+                    id="dueDate"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={isPending}
+                    aria-invalid={Boolean(errors.dueDate)}
+                  />
+                )}
+              />
+            </Field>
             <Field id="issuedAt" label="Datum izdavanja računa" error={errors.issuedAt?.message}>
               <Controller
                 control={form.control}
@@ -188,7 +238,6 @@ export function CompanyExpenseForm({
                 )}
               />
             </Field>
-
             <Field id="supplyDate" label="Datum prometa" error={errors.supplyDate?.message}>
               <Controller
                 control={form.control}
@@ -204,47 +253,81 @@ export function CompanyExpenseForm({
                 )}
               />
             </Field>
+          </div>
+        </FormSection>
 
-            <Field id="invoiceNumber" label="Broj računa" error={errors.invoiceNumber?.message}>
+        <FormSection title="Iznos i plaćanje">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="amount" label="Iznos sa PDV-om (RSD)" error={errors.amount?.message}>
               <Input
-                id="invoiceNumber"
+                id="amount"
+                type="number"
+                step="0.01"
+                inputMode="decimal"
                 disabled={isPending}
-                aria-invalid={Boolean(errors.invoiceNumber)}
-                {...form.register('invoiceNumber')}
+                aria-invalid={Boolean(errors.amount)}
+                className="text-base font-semibold tabular-nums"
+                {...form.register('amount', { valueAsNumber: true })}
               />
             </Field>
-
-            <Field id="supplier" label="Dobavljač" error={errors.supplier?.message}>
-              <SupplierNameInput
-                id="supplier"
-                disabled={isPending}
-                ariaInvalid={Boolean(errors.supplier)}
-                value={supplier}
-                onChange={(value) => form.setValue('supplier', value, { shouldValidate: true })}
-                onBlur={() => form.trigger('supplier')}
-              />
-            </Field>
-
-            <Field
-              id="dueDate"
-              label="Rok plaćanja (nije obavezno)"
-              error={errors.dueDate?.message}
-            >
-              <Controller
-                control={form.control}
-                name="dueDate"
-                render={({ field }) => (
-                  <DateField
-                    id="dueDate"
+            <Controller
+              control={form.control}
+              name="vatRate"
+              render={({ field }) => (
+                <Field id="vatRate" label="PDV" error={errors.vatRate?.message}>
+                  <Select
+                    value={String(isCash ? 0 : field.value)}
+                    onValueChange={(value) =>
+                      field.onChange(Number(value) as CompanyExpenseVatRate)
+                    }
+                    disabled={isPending || isCash}
+                  >
+                    <SelectTrigger id="vatRate" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMPANY_EXPENSE_VAT_RATES.map((rate) => (
+                        <SelectItem key={rate} value={String(rate)}>
+                          {COMPANY_EXPENSE_VAT_RATE_LABELS[rate]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {isCash ? (
+                    <p className="text-muted-foreground text-xs">Keš trošak se vodi bez PDV-a.</p>
+                  ) : null}
+                </Field>
+              )}
+            />
+            {splitPreview ? (
+              <p className="text-muted-foreground sm:col-span-2 text-sm">
+                Bez PDV-a {formatMoney(splitPreview.amountWithoutVat)} · PDV{' '}
+                {formatMoney(splitPreview.vatAmount)}
+              </p>
+            ) : null}
+            <Controller
+              control={form.control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <Field
+                  id="paymentMethod"
+                  label="Način plaćanja"
+                  error={errors.paymentMethod?.message}
+                >
+                  <PaymentMethodSelect
+                    id="paymentMethod"
                     value={field.value}
                     onChange={field.onChange}
                     disabled={isPending}
-                    aria-invalid={Boolean(errors.dueDate)}
                   />
-                )}
-              />
-            </Field>
+                </Field>
+              )}
+            />
+          </div>
+        </FormSection>
 
+        <FormSection title="Na šta se odnosi">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Controller
               control={form.control}
               name="scope"
@@ -254,7 +337,7 @@ export function CompanyExpenseForm({
                   <div
                     role="radiogroup"
                     aria-labelledby="expense-scope-label"
-                    className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+                    className="grid grid-cols-2 gap-2"
                   >
                     {EXPENSE_SCOPE_OPTIONS.map((option) => {
                       const isSelected = field.value === option.value;
@@ -295,7 +378,6 @@ export function CompanyExpenseForm({
                 </div>
               )}
             />
-
             {isVehicleExpense ? (
               <Field id="expenseVehicle" label="Vozilo" error={errors.vehicleId?.message}>
                 <Select
@@ -326,75 +408,6 @@ export function CompanyExpenseForm({
                 </Select>
               </Field>
             ) : null}
-
-            <Field id="amount" label="Iznos sa PDV-om (RSD)" error={errors.amount?.message}>
-              <Input
-                id="amount"
-                type="number"
-                step="0.01"
-                inputMode="decimal"
-                disabled={isPending}
-                aria-invalid={Boolean(errors.amount)}
-                {...form.register('amount', { valueAsNumber: true })}
-              />
-            </Field>
-
-            <Controller
-              control={form.control}
-              name="vatRate"
-              render={({ field }) => (
-                <Field id="vatRate" label="PDV" error={errors.vatRate?.message}>
-                  <Select
-                    value={String(isCash ? 0 : field.value)}
-                    onValueChange={(value) =>
-                      field.onChange(Number(value) as CompanyExpenseVatRate)
-                    }
-                    disabled={isPending || isCash}
-                  >
-                    <SelectTrigger id="vatRate" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {COMPANY_EXPENSE_VAT_RATES.map((rate) => (
-                        <SelectItem key={rate} value={String(rate)}>
-                          {COMPANY_EXPENSE_VAT_RATE_LABELS[rate]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {isCash ? (
-                    <p className="text-muted-foreground text-xs">Keš trošak se vodi bez PDV-a.</p>
-                  ) : null}
-                </Field>
-              )}
-            />
-
-            {splitPreview ? (
-              <p className="text-muted-foreground sm:col-span-2 text-sm">
-                Bez PDV-a {formatMoney(splitPreview.amountWithoutVat)} · PDV{' '}
-                {formatMoney(splitPreview.vatAmount)}
-              </p>
-            ) : null}
-
-            <Controller
-              control={form.control}
-              name="paymentMethod"
-              render={({ field }) => (
-                <Field
-                  id="paymentMethod"
-                  label="Način plaćanja"
-                  error={errors.paymentMethod?.message}
-                >
-                  <PaymentMethodSelect
-                    id="paymentMethod"
-                    value={field.value}
-                    onChange={field.onChange}
-                    disabled={isPending}
-                  />
-                </Field>
-              )}
-            />
-
             {isVehicleExpense ? (
               <Field id="odometerKm" label="Kilometraža vozila" error={errors.odometerKm?.message}>
                 <Input
@@ -413,7 +426,6 @@ export function CompanyExpenseForm({
               </Field>
             ) : null}
           </div>
-
           <Field id="description" label="Opis troška" error={errors.description?.message}>
             <Textarea
               id="description"
@@ -423,17 +435,68 @@ export function CompanyExpenseForm({
               {...form.register('description')}
             />
           </Field>
+        </FormSection>
+      </form>
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" onClick={onDone} disabled={isPending}>
-              Otkaži
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? 'Čuvanje…' : isEdit ? 'Sačuvaj izmene' : 'Dodaj trošak'}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+      <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-3">
+        <Button type="button" variant="ghost" onClick={onDone} disabled={isPending}>
+          Otkaži
+        </Button>
+        <Button type="submit" form={FORM_ID} disabled={isPending}>
+          {isPending ? 'Čuvanje…' : isEdit ? 'Sačuvaj izmene' : 'Dodaj trošak'}
+        </Button>
+      </SheetFooter>
+    </>
+  );
+}
+
+function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** New or edited expense in the side panel; the list stays visible behind it. */
+export function CompanyExpenseSheet({
+  open,
+  expense,
+  defaultVehicleId,
+  supplyDateFocusRequest,
+  onOpenChange,
+}: {
+  open: boolean;
+  expense?: CompanyExpenseDto;
+  defaultVehicleId?: string;
+  supplyDateFocusRequest?: number;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+      >
+        <SheetHeader className="border-b px-6 py-4 pr-12">
+          <SheetTitle>{expense ? 'Izmena troška' : 'Novi trošak'}</SheetTitle>
+          <SheetDescription>
+            {expense ? expense.supplier : 'Račun dobavljača ili keš trošak.'}
+          </SheetDescription>
+        </SheetHeader>
+        {open ? (
+          <CompanyExpenseForm
+            key={expense?.id ?? 'new'}
+            expense={expense}
+            defaultVehicleId={defaultVehicleId}
+            supplyDateFocusRequest={supplyDateFocusRequest}
+            onDone={() => onOpenChange(false)}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }

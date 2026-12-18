@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { FormSheet } from '@/components/common/form-sheet';
 import { DeleteFuelLogDialog } from '@/features/fuel-logs/components/delete-fuel-log-dialog';
 import { FuelBulkForm } from '@/features/fuel-logs/components/fuel-bulk-form';
 import { FuelLogForm } from '@/features/fuel-logs/components/fuel-log-form';
@@ -25,6 +26,7 @@ import { FuelSupplierField } from '@/features/fuel-logs/components/fuel-supplier
 import { useFuelLogs } from '@/features/fuel-logs/hooks/use-fuel-logs';
 import { useAllVehicles } from '@/features/vehicles/hooks/use-all-vehicles';
 import { vehicleLabel } from '@/features/vehicles/lib/vehicle';
+import { formatDate } from '@/lib/format';
 import { sortAlphabetically } from '@/lib/sort-options';
 
 const ALL = 'all';
@@ -63,18 +65,16 @@ export function FuelManager() {
         title="Gorivo"
         description="Unos sipanja sa grupnih računa. Sistem ih razvrstava po vozilu prema registraciji."
         actions={
-          formMode === 'none' ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setFormMode('single')}>
-                <Plus className="size-4" aria-hidden />
-                Pojedinačan unos
-              </Button>
-              <Button onClick={() => setFormMode('bulk')}>
-                <ListPlus className="size-4" aria-hidden />
-                Brzi unos
-              </Button>
-            </div>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setFormMode('single')}>
+              <Plus className="size-4" aria-hidden />
+              Pojedinačan unos
+            </Button>
+            <Button onClick={() => setFormMode('bulk')}>
+              <ListPlus className="size-4" aria-hidden />
+              Brzi unos
+            </Button>
+          </div>
         }
       />
 
@@ -119,21 +119,30 @@ export function FuelManager() {
         </div>
       </div>
 
-      {formMode === 'bulk' ? (
-        <div className="mb-6">
-          <FuelBulkForm onDone={closeForm} />
-        </div>
-      ) : null}
-      {formMode === 'single' || editing ? (
-        <div className="mb-6">
-          <FuelLogForm
-            key={editing?.id ?? 'new'}
-            fuelLog={editing}
-            defaultVehicleId={vehicleFilter === ALL ? undefined : vehicleFilter}
-            onDone={closeForm}
-          />
-        </div>
-      ) : null}
+      <FormSheet
+        open={formMode === 'bulk'}
+        onOpenChange={(open) => !open && closeForm()}
+        title="Brzi unos sa grupnog računa"
+        description="Više sipanja sa jednog računa; sistem ih razvrstava po vozilu."
+        size="lg"
+      >
+        <FuelBulkForm onDone={closeForm} />
+      </FormSheet>
+      <FormSheet
+        open={formMode === 'single' || Boolean(editing)}
+        onOpenChange={(open) => !open && closeForm()}
+        title={editing ? 'Izmena sipanja' : 'Pojedinačan unos'}
+        description={
+          editing ? `${formatDate(editing.fueledAt)} · ${vehicleLabel(editing.vehicle)}` : undefined
+        }
+      >
+        <FuelLogForm
+          key={editing?.id ?? 'new'}
+          fuelLog={editing}
+          defaultVehicleId={vehicleFilter === ALL ? undefined : vehicleFilter}
+          onDone={closeForm}
+        />
+      </FormSheet>
 
       {query.isError ? (
         <ErrorState

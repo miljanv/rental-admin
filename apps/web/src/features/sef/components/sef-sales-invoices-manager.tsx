@@ -9,6 +9,7 @@ import {
 } from '@rental-admin/shared';
 import { ExternalLink, FileText, RefreshCw, Send } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -41,8 +42,9 @@ import {
 } from '@/features/sef/hooks/use-sef-sales-invoices';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { openRowOnClick } from '@/lib/row-click';
 
-const COLUMNS = 7;
+const COLUMNS = 5;
 const PAGE_SIZE = 20;
 
 const EMPTY_TITLES: Record<SefSalesInvoiceFilter, string> = {
@@ -71,6 +73,7 @@ export function SefSalesInvoicesManager() {
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search.trim());
   const vatNotice = useDownloadSefVatNotice();
+  const router = useRouter();
   const query = useSefSalesInvoices({
     page,
     limit: PAGE_SIZE,
@@ -166,12 +169,10 @@ export function SefSalesInvoicesManager() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="pl-6">Poslat</TableHead>
-                      <TableHead>Broj računa</TableHead>
-                      <TableHead>Kupac</TableHead>
-                      <TableHead>Vožnja</TableHead>
-                      <TableHead className="text-right">Iznos</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead className="w-[150px] pl-6">Poslat</TableHead>
+                      <TableHead>Račun / kupac</TableHead>
+                      <TableHead className="w-[150px] text-right">Iznos</TableHead>
+                      <TableHead className="w-[180px]">Status</TableHead>
                       <TableHead className="pr-6 text-right">Akcije</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -182,7 +183,15 @@ export function SefSalesInvoicesManager() {
                       invoices.map((invoice) => (
                         <TableRow
                           key={invoice.id}
-                          className={cn(invoice.superseded && 'opacity-60')}
+                          className={cn(
+                            invoice.tripId && 'cursor-pointer',
+                            invoice.superseded && 'opacity-60',
+                          )}
+                          onClick={
+                            invoice.tripId
+                              ? openRowOnClick(() => router.push(`/trips/${invoice.tripId}`))
+                              : undefined
+                          }
                         >
                           <TableCell className="pl-6 whitespace-nowrap">
                             {invoice.sentAt ? formatDateTime(invoice.sentAt) : '—'}
@@ -192,7 +201,7 @@ export function SefSalesInvoicesManager() {
                               </span>
                             ) : null}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">
+                          <TableCell className="max-w-0">
                             <span className="font-medium">{invoice.invoiceNumber}</span>
                             {invoice.environment === 'DEMO' ? (
                               <Badge variant="outline" className="ml-2">
@@ -208,12 +217,13 @@ export function SefSalesInvoicesManager() {
                                 Storno {invoice.stornoNumber}
                               </span>
                             ) : null}
+                            <span className="text-muted-foreground block truncate text-xs">
+                              {[invoice.buyerName ?? 'Bez kupca', tripLabel(invoice)]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
                           </TableCell>
-                          <TableCell className="max-w-64 whitespace-normal">
-                            {invoice.buyerName ?? '—'}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">{tripLabel(invoice)}</TableCell>
-                          <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                          <TableCell className="text-right font-semibold tabular-nums whitespace-nowrap">
                             {formatMoney(invoice.grossAmount)}
                           </TableCell>
                           <TableCell className="max-w-56 whitespace-normal">

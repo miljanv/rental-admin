@@ -1,7 +1,7 @@
 'use client';
 
 import type { SupplierDto } from '@rental-admin/shared';
-import { MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
+import { BookOpen, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 
 import { EmptyState } from '@/components/common/empty-state';
@@ -21,8 +21,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { openRowOnClick } from '@/lib/row-click';
 
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 4;
 
 interface SuppliersTableProps {
   suppliers: SupplierDto[];
@@ -65,12 +66,10 @@ export function SuppliersTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Dobavljač</TableHead>
-          <TableHead>Kontakt</TableHead>
-          <TableHead>PIB</TableHead>
-          <TableHead>Računi</TableHead>
-          <TableHead>Adresa</TableHead>
-          <TableHead className="w-[60px] text-right">Akcije</TableHead>
+          <TableHead className="pl-6">Dobavljač</TableHead>
+          <TableHead className="w-[240px]">Kontakt</TableHead>
+          <TableHead className="w-[220px]">Bankovni račun</TableHead>
+          <TableHead className="w-[56px] pr-6" aria-label="Akcije" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -78,53 +77,65 @@ export function SuppliersTable({
           <TableSkeleton rows={5} columns={COLUMN_COUNT} />
         ) : (
           suppliers.map((supplier) => (
-            <TableRow key={supplier.id}>
-              <TableCell className="max-w-[260px]">
+            <TableRow
+              key={supplier.id}
+              className="cursor-pointer"
+              onClick={openRowOnClick(() => onOpenLedger(supplier))}
+            >
+              <TableCell className="max-w-0 pl-6">
                 <button
                   type="button"
                   onClick={() => onOpenLedger(supplier)}
                   className="hover:text-primary block max-w-full text-left"
                 >
                   <span className="block truncate font-medium">{supplier.name}</span>
-                  {supplier.note ? (
-                    <span className="text-muted-foreground block truncate text-xs">
-                      {supplier.note}
-                    </span>
-                  ) : null}
                 </button>
+                <span className="text-muted-foreground block truncate text-xs">
+                  {[
+                    supplier.pib ? `PIB ${supplier.pib}` : null,
+                    fullAddress(supplier),
+                    supplier.note,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </span>
               </TableCell>
-              <TableCell className="text-muted-foreground max-w-[220px]">
+              <TableCell className="text-muted-foreground max-w-0">
                 <span className="block truncate">{supplier.email ?? supplier.phone ?? '—'}</span>
                 {supplier.email && supplier.phone ? (
                   <span className="block truncate text-xs">{supplier.phone}</span>
                 ) : null}
               </TableCell>
-              <TableCell>{supplier.pib ?? '—'}</TableCell>
-              <TableCell className="text-muted-foreground max-w-[220px]">
+              <TableCell className="text-muted-foreground max-w-0">
                 {supplier.bankAccounts.length > 0 ? (
                   <>
-                    <span className="block truncate">
+                    <span className="block truncate font-mono text-xs">
                       {supplier.bankAccounts[0]?.accountNumber}
                     </span>
                     {supplier.bankAccounts.length > 1 ? (
-                      <span className="block text-xs">+{supplier.bankAccounts.length - 1}</span>
+                      <span className="block text-xs">još {supplier.bankAccounts.length - 1}</span>
                     ) : null}
                   </>
                 ) : (
                   '—'
                 )}
               </TableCell>
-              <TableCell className="text-muted-foreground max-w-[240px] truncate">
-                {fullAddress(supplier) || '—'}
-              </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="pr-6 text-right">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Akcije za ${supplier.name}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Akcije za ${supplier.name}`}
+                    >
                       <MoreHorizontal className="size-4" aria-hidden />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuItem className="gap-2" onClick={() => onOpenLedger(supplier)}>
+                      <BookOpen className="size-4" aria-hidden />
+                      Kartica
+                    </DropdownMenuItem>
                     <DropdownMenuItem asChild className="gap-2">
                       <Link href={`/suppliers/${supplier.id}/edit`}>
                         <Pencil className="size-4" aria-hidden />

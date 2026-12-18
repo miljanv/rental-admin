@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/table';
 import { useDownloadTravelPermit } from '@/features/travel-permits/hooks/use-download-travel-permit';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 4;
 
@@ -69,7 +70,11 @@ export function TravelPermitsTable({
           <TableSkeleton rows={3} columns={COLUMN_COUNT} />
         ) : (
           permits.map((permit) => (
-            <TableRow key={permit.id}>
+            <TableRow
+              key={permit.id}
+              className="cursor-pointer"
+              onClick={openRowOnClick(() => onEdit(permit))}
+            >
               <TableCell className="font-medium">{permit.country}</TableCell>
               <TableCell className="text-muted-foreground">{permit.permitNumber}</TableCell>
               <TableCell className="text-muted-foreground">{formatDate(permit.issuedAt)}</TableCell>

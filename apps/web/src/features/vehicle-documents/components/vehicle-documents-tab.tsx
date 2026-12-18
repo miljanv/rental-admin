@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
+import { FormSheet } from '@/components/common/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeleteVehicleDocumentDialog } from '@/features/vehicle-documents/components/delete-vehicle-document-dialog';
@@ -30,7 +31,16 @@ export function VehicleDocumentsTab({ vehicleId }: VehicleDocumentsTabProps) {
 
   return (
     <div className="space-y-6">
-      {isFormOpen ? (
+      <FormSheet
+        open={isFormOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false);
+            setEditing(undefined);
+          }
+        }}
+        title={editing ? 'Izmena dokumenta' : 'Novi dokument'}
+      >
         <VehicleDocumentForm
           key={editing?.id ?? 'new'}
           vehicleId={vehicleId}
@@ -40,7 +50,7 @@ export function VehicleDocumentsTab({ vehicleId }: VehicleDocumentsTabProps) {
             setEditing(undefined);
           }}
         />
-      ) : null}
+      </FormSheet>
 
       <Card className="shadow-none">
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -48,12 +58,10 @@ export function VehicleDocumentsTab({ vehicleId }: VehicleDocumentsTabProps) {
             <CardTitle>Dokumenti</CardTitle>
             <CardDescription>Saobraćajna dozvola i ostali dokumenti vozila.</CardDescription>
           </div>
-          {isFormOpen ? null : (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" aria-hidden />
-              Dodaj dokument
-            </Button>
-          )}
+          <Button onClick={openCreate}>
+            <Plus className="size-4" aria-hidden />
+            Dodaj dokument
+          </Button>
         </CardHeader>
         <CardContent className="px-0">
           {query.isError ? (

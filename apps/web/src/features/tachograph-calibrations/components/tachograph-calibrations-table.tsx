@@ -25,6 +25,7 @@ import { CalibrationExpiryBadge } from '@/features/tachograph-calibrations/compo
 import { useDownloadVehicleScan } from '@/features/vehicles/hooks/use-download-vehicle-scan';
 import { usePreviewVehicleScan } from '@/features/vehicles/hooks/use-preview-vehicle-scan';
 import { formatDate } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
 const COLUMN_COUNT = 4;
 
@@ -78,8 +79,14 @@ export function TachographCalibrationsTable({
             const scan = calibration.file;
 
             return (
-              <TableRow key={calibration.id}>
-                <TableCell className="font-medium">{formatDate(calibration.calibratedAt)}</TableCell>
+              <TableRow
+                key={calibration.id}
+                className="cursor-pointer"
+                onClick={openRowOnClick(() => onEdit(calibration))}
+              >
+                <TableCell className="font-medium">
+                  {formatDate(calibration.calibratedAt)}
+                </TableCell>
                 <TableCell>
                   <CalibrationExpiryBadge expiresAt={calibration.expiresAt} todayIso={todayIso} />
                 </TableCell>

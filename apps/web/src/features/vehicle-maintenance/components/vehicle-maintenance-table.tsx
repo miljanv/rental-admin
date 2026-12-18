@@ -22,8 +22,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatDate, formatMoney } from '@/lib/format';
+import { openRowOnClick } from '@/lib/row-click';
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 5;
 
 interface VehicleMaintenanceTableProps {
   records: VehicleMaintenanceDto[];
@@ -55,13 +56,11 @@ export function VehicleMaintenanceTable({
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Datum</TableHead>
-          <TableHead>Deo</TableHead>
-          <TableHead>Dobavljač</TableHead>
-          <TableHead>Majstor</TableHead>
-          <TableHead className="text-right">Km</TableHead>
-          <TableHead className="text-right">Cena</TableHead>
-          <TableHead className="w-[60px] text-right">Akcije</TableHead>
+          <TableHead className="w-[120px] pl-6">Datum</TableHead>
+          <TableHead>Deo / dobavljač</TableHead>
+          <TableHead className="w-[130px] text-right">Km</TableHead>
+          <TableHead className="w-[150px] text-right">Cena</TableHead>
+          <TableHead className="w-[56px] pr-6" aria-label="Akcije" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -69,21 +68,36 @@ export function VehicleMaintenanceTable({
           <TableSkeleton rows={5} columns={COLUMN_COUNT} />
         ) : (
           records.map((record) => (
-            <TableRow key={record.id}>
-              <TableCell className="text-muted-foreground">{formatDate(record.date)}</TableCell>
-              <TableCell className="font-medium">{record.partName}</TableCell>
-              <TableCell>{record.supplier}</TableCell>
-              <TableCell className="text-muted-foreground">{record.mechanic}</TableCell>
+            <TableRow
+              key={record.id}
+              className="cursor-pointer"
+              onClick={openRowOnClick(() => onEdit(record))}
+            >
+              <TableCell className="text-muted-foreground pl-6">
+                {formatDate(record.date)}
+              </TableCell>
+              <TableCell className="max-w-0">
+                <span className="block truncate font-medium">{record.partName}</span>
+                <span className="text-muted-foreground block truncate text-xs">
+                  {[record.supplier, record.mechanic ? `majstor ${record.mechanic}` : null]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </span>
+              </TableCell>
               <TableCell className="text-right tabular-nums">
                 {record.odometerKm.toLocaleString('sr-RS')} km
               </TableCell>
               <TableCell className="text-right font-medium tabular-nums">
                 {formatMoney(record.cost)}
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="pr-6 text-right">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Akcije za ${record.partName}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Akcije za ${record.partName}`}
+                    >
                       <MoreHorizontal className="size-4" aria-hidden />
                     </Button>
                   </DropdownMenuTrigger>
