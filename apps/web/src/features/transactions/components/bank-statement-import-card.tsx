@@ -9,7 +9,6 @@ import type {
 } from '@rental-admin/shared';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useImportBankStatementXml } from '@/features/transactions/hooks/use-import-bank-statement-xml';
 import { usePreviewBankStatementXml } from '@/features/transactions/hooks/use-preview-bank-statement-xml';
 import { BankStatementPreviewSheet } from '@/features/transactions/components/bank-statement-preview-sheet';
@@ -20,7 +19,8 @@ interface PendingImport {
   preview: BankStatementPreviewResult;
 }
 
-export function BankStatementImportCard() {
+/** "Uvezi XML izvod": reads a statement, shows the preview, and imports what was confirmed. */
+export function BankStatementImportButton() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const previewMutation = usePreviewBankStatementXml();
@@ -65,34 +65,18 @@ export function BankStatementImportCard() {
   };
 
   return (
-    <Card className="shadow-none">
-      <CardHeader>
-        <CardTitle>Import XML izvoda</CardTitle>
-        <CardDescription>
-          Izaberite XML, proverite pronađene partnere i račune, pa potvrdite uvoz i knjiženje.
-          Neraspoređeni iznosi ostaju u evidenciji za ručno povezivanje.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-end">
-        <div className="flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".xml,text/xml,application/xml"
-            className="hidden"
-            onChange={(event) => void onFileChange(event.target.files?.[0])}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isPending}
-            onClick={() => inputRef.current?.click()}
-          >
-            <Upload className="size-4" aria-hidden />
-            {previewMutation.isPending ? 'Analiza…' : 'Izaberi XML'}
-          </Button>
-        </div>
-      </CardContent>
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".xml,text/xml,application/xml"
+        className="hidden"
+        onChange={(event) => void onFileChange(event.target.files?.[0])}
+      />
+      <Button type="button" disabled={isPending} onClick={() => inputRef.current?.click()}>
+        <Upload className="size-4" aria-hidden />
+        {previewMutation.isPending ? 'Analiza izvoda…' : 'Uvezi XML izvod'}
+      </Button>
       <BankStatementPreviewSheet
         fileName={pendingImport?.fileName ?? null}
         preview={pendingImport?.preview ?? null}
@@ -115,6 +99,6 @@ export function BankStatementImportCard() {
         }
         onConfirm={() => void confirmImport()}
       />
-    </Card>
+    </>
   );
 }

@@ -7,17 +7,18 @@ import {
   type SettlementTargetDto,
   type TransactionDto,
 } from '@rental-admin/shared';
-import { Check, Link2, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Check, Link2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/common/error-state';
-import { LoadingBadge } from '@/components/common/search-status';
+import { SearchSpinner } from '@/components/common/search-status';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PaymentSettlementControls } from './payment-settlement-controls';
+import { StatementLinkBadge } from './statements-table';
 import { useCreatePaymentAllocation } from '@/features/transactions/hooks/use-create-payment-allocation';
 import { useSettlementTargets } from '@/features/transactions/hooks/use-settlement-targets';
 import { formatDate, formatEuro, formatMoney } from '@/lib/format';
@@ -26,9 +27,14 @@ import { cn } from '@/lib/utils';
 interface PaymentAllocationPanelProps {
   transaction: TransactionDto;
   onDone: () => void;
+  /** `sheet`: inside the payment side panel; `card` (default): inline on a page. */
+  variant?: 'card' | 'sheet';
+  /** Called with the payment after every change, so the list behind can follow. */
+  onUpdated?: (transaction: TransactionDto) => void;
 }
 
 const SEARCH_DEBOUNCE_MS = 250;
+const AMOUNT_SEARCH = /^\d[\d.,\s]*(rsd|din\.?)?$/iu;
 
 const normalizeSearchText = (value: string): string =>
   value
@@ -39,6 +45,8 @@ const normalizeSearchText = (value: string): string =>
 export function PaymentAllocationPanel({
   transaction: initialTransaction,
   onDone,
+  variant = 'card',
+  onUpdated,
 }: PaymentAllocationPanelProps) {
   const [transaction, setTransaction] = useState(initialTransaction);
   const [search, setSearch] = useState('');
@@ -65,7 +73,8 @@ export function PaymentAllocationPanel({
   const visibleTargets = useMemo(() => {
     const targets = targetsQuery.data?.targets ?? [];
     const normalizedSearch = normalizeSearchText(search.trim());
-    if (!normalizedSearch) return targets;
+    // An amount ("12.000,00") is matched by the API against the invoice totals.
+    if (!normalizedSearch || AMOUNT_SEARCH.test(search.trim())) return targets;
 
     return targets.filter((target) =>
       normalizeSearchText(`${target.counterparty} ${target.label}`).includes(normalizedSearch),
@@ -128,246 +137,314 @@ export function PaymentAllocationPanel({
         };
 
     try {
-      await mutation.mutateAsync({ transactionId: transaction.id, body });
-      onDone();
+      const result = await mutation.mutateAsync({ transactionId: transaction.id, body });
+      refresh(result.transaction);
     } catch {
       // Toast is handled by the mutation.
     }
   };
 
-  return (
-    <Card className="mb-6 shadow-none">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Link2 className="size-4" aria-hidden />
-          Rasknjižavanje
-        </CardTitle>
-        <CardDescription>
-          {isForeign ? (
-            <>
-              {formatEuro(freeCurrency)} je nerasknjiženo od uplate{' '}
-              {formatEuro(transaction.currencyAmount)} ({formatMoney(transaction.amount)} po kursu{' '}
-              {transaction.exchangeRate}) od {formatDate(transaction.occurredAt)}. Uplata u EUR
-              zatvara samo fakture u EUR.
-            </>
-          ) : (
-            <>
-              {formatMoney(transaction.unallocatedAmount)} je nerasknjiženo od transakcije{' '}
-              {formatMoney(transaction.amount)} od {formatDate(transaction.occurredAt)}.
-            </>
-          )}
-          {transaction.type === 'EXPENSE' && transaction.supplier ? (
-            <> Prepoznat dobavljač: {transaction.supplier}.</>
-          ) : transaction.type === 'INCOME' && transaction.partner ? (
-            <> Prepoznat kupac: {transaction.partner}.</>
-          ) : null}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <PaymentSettlementControls
-          transaction={transaction}
-          onUpdated={(updated) => {
-            setTransaction(updated);
-            setSelectedTarget(null);
-            setAmount(null);
-          }}
-        />
-        {targetsQuery.isError ? (
-          <ErrorState
-            error={targetsQuery.error}
-            title="Zaduženja nisu učitana"
-            onRetry={() => void targetsQuery.refetch()}
-          />
-        ) : !targetsQuery.isPending &&
-          !targetsQuery.isFetching &&
-          !isSearchDebouncing &&
-          visibleTargets.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Nema otvorenih računa za izabranu pretragu. Uplata ostaje u evidenciji dok je ne
-            povežete.
-          </p>
-        ) : null}
-        <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
-          <div className="space-y-1.5">
-            <Label htmlFor="settlement-search">Pretraga otvorenih zaduženja</Label>
-            <Input
-              id="settlement-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setSelectedTarget(null);
-                setAmount(null);
-              }}
-              placeholder={
-                transaction.type === 'EXPENSE'
-                  ? 'Dobavljač, broj računa, opis'
-                  : 'Kupac, RN, relacija'
-              }
-            />
-          </div>
-          <div className="flex items-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void targetsQuery.refetch()}
-              disabled={targetsQuery.isFetching}
-              className="w-full"
-            >
-              <RefreshCw
-                className={cn('size-4', targetsQuery.isFetching && 'animate-spin')}
-                aria-hidden
-              />
-              Osveži
-            </Button>
-          </div>
-        </div>
+  const isIncome = transaction.type === 'INCOME';
+  const total = isForeign ? (transaction.currencyAmount ?? 0) : transaction.amount;
+  const linked = isForeign
+    ? total - freeCurrency
+    : transaction.amount - transaction.unallocatedAmount;
+  const progress = total > 0 ? Math.min(100, Math.max(0, (linked / total) * 100)) : 0;
+  const hasRemainder = isForeign ? freeCurrency > 0.005 : transaction.unallocatedAmount > 0.005;
+  const money = (value: number | null | undefined) =>
+    isForeign ? formatEuro(value ?? 0) : formatMoney(value ?? 0);
+  const refresh = (updated: TransactionDto) => {
+    setTransaction(updated);
+    setSelectedTarget(null);
+    setAmount(null);
+    onUpdated?.(updated);
+  };
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <Label>Predložena otvorena zaduženja</Label>
-            {targetsQuery.isFetching || isSearchDebouncing ? (
-              <LoadingBadge label="Pretraživanje…" />
-            ) : null}
-          </div>
-          <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border p-2">
-            {visibleTargets.map((target) => {
-              const targetKey = `${target.targetType}:${target.targetId}`;
-              const selectedKey = selectedTarget
-                ? `${selectedTarget.targetType}:${selectedTarget.targetId}`
-                : null;
-              const isSelected = targetKey === selectedKey;
-
-              return (
-                <button
-                  key={targetKey}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setSelectedTarget(target);
-                    setAmount(null);
-                  }}
-                  className={cn(
-                    'hover:bg-muted/70 focus-visible:border-ring focus-visible:ring-ring/50 flex w-full items-start gap-3 rounded-md border p-3 text-left outline-none transition-colors focus-visible:ring-3',
-                    isSelected ? 'border-primary bg-primary/5' : 'border-transparent',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border',
-                      isSelected
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-muted-foreground/40',
-                    )}
-                  >
-                    {isSelected ? <Check className="size-3.5" aria-hidden /> : null}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      {target.counterparty}
-                      {target.recommended ? <Badge variant="secondary">Preporučeno</Badge> : null}
-                    </span>
-                    <span className="text-muted-foreground mt-1 block text-xs">
-                      {SETTLEMENT_TARGET_TYPE_LABELS[target.targetType]} · {target.label} ·{' '}
-                      {formatDate(target.issuedAt)}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right text-sm font-semibold">
-                    {target.currency !== 'RSD'
-                      ? formatEuro(target.currencyRemainingAmount)
-                      : formatMoney(target.remainingAmount)}
-                    <span className="text-muted-foreground block text-xs font-normal">
-                      {target.currency !== 'RSD'
-                        ? `preostalo · ${formatMoney(target.remainingAmount)}`
-                        : 'preostalo'}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {targetsQuery.isPending ? (
-              <p className="text-muted-foreground p-3 text-sm">Učitavanje otvorenih računa…</p>
-            ) : visibleTargets.length === 0 && !isSearchDebouncing ? (
-              <p className="text-muted-foreground p-3 text-sm">Nema rezultata.</p>
-            ) : visibleTargets.length === 0 ? (
-              <p className="text-muted-foreground p-3 text-sm">Pretraživanje…</p>
-            ) : null}
-          </div>
-          <p className="text-muted-foreground text-xs">
-            Pretraga obuhvata dobavljača ili kupca, broj računa i opis. Kliknite na račun koji
-            želite da zatvorite.
-          </p>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-[1fr_180px]">
-          <div className="space-y-1.5">
-            <Label>Izabrano zaduženje</Label>
-            {selectedTarget ? (
-              <div className="rounded-lg border p-3 text-sm">
-                <span className="font-medium">{selectedTarget.counterparty}</span>
-                <span className="text-muted-foreground block text-xs">
-                  {selectedTarget.label} · ukupno{' '}
-                  {selectedTarget.currency !== 'RSD'
-                    ? `${formatEuro(selectedTarget.currencyTotalAmount)} (kurs ${selectedTarget.exchangeRate})`
-                    : formatMoney(selectedTarget.totalAmount)}
-                </span>
-              </div>
-            ) : (
-              <div className="text-muted-foreground rounded-lg border border-dashed p-3 text-sm">
-                Izaberite račun iz predloga iznad.
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="settlement-amount">{isForeign ? 'Iznos (EUR)' : 'Iznos'}</Label>
-            <Input
-              id="settlement-amount"
-              type="number"
-              step="0.01"
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          </div>
-        </div>
-
-        {foreignPreview ? (
-          <p className="text-muted-foreground rounded-lg border p-3 text-sm">
-            Faktura se zatvara za {formatMoney(foreignPreview.invoiceSide)} (kurs fakture), a uplata
-            vredi {formatMoney(foreignPreview.paymentSide)} (kurs uplate).{' '}
-            <span
+  const content = (
+    <div className="space-y-5">
+      <div className="space-y-3 rounded-xl border p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p
               className={cn(
-                'font-medium',
-                foreignPreview.difference < 0 && 'text-rose-700 dark:text-rose-300',
-                foreignPreview.difference > 0 && 'text-emerald-700 dark:text-emerald-300',
+                'text-2xl font-semibold tabular-nums',
+                isIncome
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-700 dark:text-rose-400',
               )}
             >
-              {foreignPreview.difference === 0
-                ? 'Nema kursne razlike.'
-                : `${foreignPreview.difference > 0 ? 'Pozitivna' : 'Negativna'} kursna razlika: ${formatMoney(foreignPreview.difference)}.`}
+              {isIncome ? '+' : '−'} {money(total)}
+            </p>
+            <p className="text-muted-foreground text-sm">
+              {isIncome ? 'Uplata' : 'Isplata'} · {formatDate(transaction.occurredAt)}
+              {transaction.statementNumber ? ` · izvod ${transaction.statementNumber}` : ''}
+              {isForeign
+                ? ` · ${formatMoney(transaction.amount)} po kursu ${transaction.exchangeRate}`
+                : ''}
+            </p>
+          </div>
+          <StatementLinkBadge transaction={transaction} />
+        </div>
+        {transaction.note ? (
+          <p className="text-muted-foreground text-xs wrap-break-word">{transaction.note}</p>
+        ) : null}
+        <div className="space-y-1">
+          <div className="bg-muted h-2 overflow-hidden rounded-full">
+            <div
+              className={cn(
+                'h-full rounded-full transition-all',
+                progress >= 99.99 ? 'bg-emerald-500' : 'bg-amber-500',
+              )}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p className="text-muted-foreground flex justify-between text-xs tabular-nums">
+            <span>Povezano {money(linked)}</span>
+            <span>
+              {hasRemainder
+                ? `Ostalo ${money(isForeign ? freeCurrency : transaction.unallocatedAmount)}`
+                : 'Sve povezano'}
             </span>
           </p>
-        ) : null}
-
-        <div className="space-y-1.5">
-          <Label htmlFor="settlement-note">Napomena</Label>
-          <Input
-            id="settlement-note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Opcionalno"
-          />
         </div>
+      </div>
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={onDone} disabled={mutation.isPending}>
-            Otkaži
-          </Button>
-          <Button type="button" onClick={() => void submit()} disabled={!canSubmit}>
-            {mutation.isPending ? 'Čuvanje…' : 'Sačuvaj rasknjižavanje'}
-          </Button>
-        </div>
-      </CardContent>
+      <PanelStep number={1} title={isIncome ? 'Kupac' : 'Dobavljač'}>
+        <PaymentSettlementControls
+          transaction={transaction}
+          section="counterparty"
+          onUpdated={refresh}
+        />
+      </PanelStep>
+
+      <PanelStep number={2} title="Povezani računi">
+        <PaymentSettlementControls transaction={transaction} section="links" onUpdated={refresh} />
+      </PanelStep>
+
+      {hasRemainder ? (
+        <PanelStep number={3} title="Poveži sa računom">
+          <div className="space-y-3">
+            <div className="relative">
+              <Input
+                id="settlement-search"
+                aria-label="Pretraga otvorenih računa"
+                value={search}
+                className="pr-9"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setSelectedTarget(null);
+                  setAmount(null);
+                }}
+                placeholder={
+                  transaction.type === 'EXPENSE'
+                    ? 'Pretraži: dobavljač, broj računa, opis ili iznos'
+                    : 'Pretraži: kupac, RN, relacija ili iznos'
+                }
+              />
+              <SearchSpinner active={targetsQuery.isFetching || isSearchDebouncing} />
+            </div>
+
+            {targetsQuery.isError ? (
+              <ErrorState
+                error={targetsQuery.error}
+                title="Računi nisu učitani"
+                onRetry={() => void targetsQuery.refetch()}
+              />
+            ) : (
+              <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                {visibleTargets.map((target) => {
+                  const targetKey = `${target.targetType}:${target.targetId}`;
+                  const isSelected =
+                    selectedTarget !== null &&
+                    targetKey === `${selectedTarget.targetType}:${selectedTarget.targetId}`;
+
+                  return (
+                    <button
+                      key={targetKey}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setSelectedTarget(target);
+                        setAmount(null);
+                      }}
+                      className={cn(
+                        'focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-3',
+                        isSelected ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'flex size-5 shrink-0 items-center justify-center rounded-full border',
+                          isSelected
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-muted-foreground/40',
+                        )}
+                      >
+                        {isSelected ? <Check className="size-3.5" aria-hidden /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          <span className="truncate">{target.label}</span>
+                          {target.recommended ? <Badge variant="secondary">Predlog</Badge> : null}
+                        </span>
+                        <span className="text-muted-foreground block truncate text-xs">
+                          {SETTLEMENT_TARGET_TYPE_LABELS[target.targetType]} · {target.counterparty}{' '}
+                          · {formatDate(target.issuedAt)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-sm font-semibold tabular-nums">
+                        {target.currency !== 'RSD'
+                          ? formatEuro(target.currencyRemainingAmount)
+                          : formatMoney(target.remainingAmount)}
+                        <span className="text-muted-foreground block text-[11px] font-normal">
+                          otvoreno
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {targetsQuery.isPending ? (
+                  <p className="text-muted-foreground p-3 text-sm">Učitavanje otvorenih računa…</p>
+                ) : visibleTargets.length === 0 &&
+                  !isSearchDebouncing &&
+                  !targetsQuery.isFetching ? (
+                  <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+                    Nema otvorenih računa{search ? ' za ovu pretragu' : ''}.
+                  </p>
+                ) : null}
+              </div>
+            )}
+
+            {selectedTarget ? (
+              <div className="bg-muted/40 space-y-3 rounded-lg border p-3">
+                <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="settlement-note" className="text-xs">
+                      Napomena (opciono)
+                    </Label>
+                    <Input
+                      id="settlement-note"
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="settlement-amount" className="text-xs">
+                      {isForeign ? 'Iznos (EUR)' : 'Iznos'}
+                    </Label>
+                    <Input
+                      id="settlement-amount"
+                      type="number"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value)}
+                    />
+                  </div>
+                </div>
+                {foreignPreview ? (
+                  <p className="text-muted-foreground text-xs">
+                    Faktura se zatvara za {formatMoney(foreignPreview.invoiceSide)} (kurs fakture),
+                    uplata vredi {formatMoney(foreignPreview.paymentSide)} (kurs uplate).{' '}
+                    <span
+                      className={cn(
+                        'font-medium',
+                        foreignPreview.difference < 0 && 'text-rose-700 dark:text-rose-300',
+                        foreignPreview.difference > 0 && 'text-emerald-700 dark:text-emerald-300',
+                      )}
+                    >
+                      {foreignPreview.difference === 0
+                        ? 'Nema kursne razlike.'
+                        : `${foreignPreview.difference > 0 ? 'Pozitivna' : 'Negativna'} kursna razlika: ${formatMoney(foreignPreview.difference)}.`}
+                    </span>
+                  </p>
+                ) : null}
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={mutation.isPending}
+                    onClick={() => {
+                      setSelectedTarget(null);
+                      setAmount(null);
+                    }}
+                  >
+                    Odustani
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void submit()}
+                    disabled={!canSubmit}
+                  >
+                    <Link2 className="size-4" aria-hidden />
+                    {mutation.isPending ? 'Čuvanje…' : `Poveži ${money(typedAmount)}`}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <details className="group rounded-lg border">
+              <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium">
+                <span className="text-muted-foreground mr-1 inline-block transition-transform group-open:rotate-90">
+                  ›
+                </span>
+                Ili rasporedi automatski po najstarijim računima
+              </summary>
+              <div className="border-t p-3">
+                <PaymentSettlementControls
+                  transaction={transaction}
+                  section="auto"
+                  onUpdated={refresh}
+                />
+              </div>
+            </details>
+          </div>
+        </PanelStep>
+      ) : null}
+    </div>
+  );
+
+  if (variant === 'sheet') {
+    return content;
+  }
+
+  return (
+    <Card className="mb-6 shadow-none">
+      <CardHeader className="flex-row items-center justify-between">
+        <CardTitle className="flex items-center gap-2">
+          <Link2 className="size-4" aria-hidden />
+          Povezivanje uplate
+        </CardTitle>
+        <Button type="button" variant="outline" size="sm" onClick={onDone}>
+          Zatvori
+        </Button>
+      </CardHeader>
+      <CardContent>{content}</CardContent>
     </Card>
+  );
+}
+
+/** A numbered part of the payment panel. */
+function PanelStep({
+  number,
+  title,
+  children,
+}: {
+  number: number;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <span className="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-full text-xs">
+          {number}
+        </span>
+        {title}
+      </h3>
+      <div className="pl-8">{children}</div>
+    </section>
   );
 }

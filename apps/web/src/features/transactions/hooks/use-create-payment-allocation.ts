@@ -15,7 +15,7 @@ export const useCreatePaymentAllocation = () => {
     mutationFn: (variables: { transactionId: string; body: PaymentAllocationWriteRequest }) =>
       createPaymentAllocation(variables.transactionId, variables.body),
     onSuccess: async () => {
-      toast.success('Rasknjižavanje je sačuvano.');
+      toast.success('Povezivanje je sačuvano.');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.openingBalances.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
@@ -28,7 +28,7 @@ export const useCreatePaymentAllocation = () => {
       ]);
     },
     onError: (error) => {
-      toast.error('Rasknjižavanje nije sačuvano.', { description: getApiErrorMessage(error) });
+      toast.error('Povezivanje nije sačuvano.', { description: getApiErrorMessage(error) });
     },
   });
 };

@@ -14,6 +14,7 @@ import { ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { InfoHint } from '@/components/common/info-hint';
 import {
   Sheet,
   SheetContent,
@@ -228,19 +229,34 @@ export function BankStatementPreviewSheet({
                         )}
                         <p className="text-muted-foreground text-xs">{row.matchReason}</p>
                         {canRememberAccount ? (
-                          <label className="flex items-start gap-2 pt-1 text-xs">
-                            <Checkbox
-                              checked={decision?.rememberAccount ?? false}
-                              disabled={isImporting}
-                              onCheckedChange={(checked) =>
-                                updateDecision(row.id, {
-                                  counterpartyId: selectedId,
-                                  rememberAccount: checked === true,
-                                })
-                              }
-                            />
-                            Zapamti račun za izabranu stranku
-                          </label>
+                          <div className="flex items-center gap-2 pt-1">
+                            <label className="flex items-start gap-2 text-xs">
+                              <Checkbox
+                                checked={decision?.rememberAccount ?? false}
+                                disabled={isImporting}
+                                onCheckedChange={(checked) =>
+                                  updateDecision(row.id, {
+                                    counterpartyId: selectedId,
+                                    rememberAccount: checked === true,
+                                  })
+                                }
+                              />
+                              Zapamti račun za izabranu stranku
+                            </label>
+                            <InfoHint label="Šta znači zapamti bankovni račun">
+                              <p className="font-medium">Sledeći put se stranka prepoznaje sama.</p>
+                              <p>
+                                Broj računa sa ove stavke izvoda čuva se na kartici izabrane
+                                stranke. Kada naredni izvod ima isti račun, stranka se prepoznaje po
+                                računu (ne po nazivu), stavka je odmah „Spremno“ i predlažu se njeni
+                                otvoreni računi.
+                              </p>
+                              <p className="text-muted-foreground">
+                                Čekirajte samo kada ste sigurni da je stranka tačna. Jedan račun
+                                pripada samo jednoj stranci; zajednički račun Trezora se ne pamti.
+                              </p>
+                            </InfoHint>
+                          </div>
                         ) : null}
                       </div>
 

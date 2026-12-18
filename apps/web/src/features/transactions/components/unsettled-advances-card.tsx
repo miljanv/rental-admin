@@ -16,6 +16,11 @@ export function UnsettledAdvancesCard({ onSettle }: UnsettledAdvancesCardProps) 
   const query = useUnsettledAdvances();
   const groups = query.data?.groups ?? [];
 
+  // Only worth a card when something is waiting to be settled.
+  if (query.isSuccess && groups.length === 0) {
+    return null;
+  }
+
   return (
     <Card className="shadow-none">
       <CardHeader>
@@ -49,7 +54,8 @@ export function UnsettledAdvancesCard({ onSettle }: UnsettledAdvancesCardProps) 
                 <div>
                   <p className="font-medium">{group.supplier}</p>
                   <p className="text-muted-foreground text-sm">
-                    {group.count} {group.count === 1 ? 'avans' : 'avansa'} · {formatMoney(group.total)}
+                    {group.count} {group.count === 1 ? 'avans' : 'avansa'} ·{' '}
+                    {formatMoney(group.total)}
                   </p>
                 </div>
                 <Button size="sm" onClick={() => onSettle(group)}>

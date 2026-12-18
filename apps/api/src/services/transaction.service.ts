@@ -63,6 +63,7 @@ import {
 import { buildPaginationMeta } from '../utils/api-response';
 import { badRequest, conflict, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
+import { parseSearchAmount } from '../utils/search-amount';
 import { buildXlsx } from '../utils/xlsx';
 import {
   paymentSideAmount,
@@ -124,6 +125,18 @@ const statementNumberSearch = (search: string) => {
   }));
 };
 
+/** "185.000,00" or "185000" also finds rows of that amount, in any of the given columns. */
+const amountSearch = <TField extends string>(
+  search: string,
+  fields: readonly TField[],
+): Array<Record<TField, { gte: number; lt: number }>> => {
+  const range = parseSearchAmount(search);
+
+  return range
+    ? fields.map((field) => ({ [field]: range }) as Record<TField, { gte: number; lt: number }>)
+    : [];
+};
+
 const transactionListWhere = (query: TransactionListFilters) => ({
   ...(query.type ? { type: query.type } : {}),
   ...(query.category ? { category: query.category } : {}),
@@ -157,6 +170,7 @@ const transactionListWhere = (query: TransactionListFilters) => ({
           { contractId: { contains: query.search, mode: 'insensitive' as const } },
           ...statementNumberSearch(query.search),
           { bankReference: { contains: query.search, mode: 'insensitive' as const } },
+          ...amountSearch(query.search, ['amount', 'currencyAmount']),
         ],
       }
     : {}),
@@ -2010,6 +2024,7 @@ const listCompanyExpenseSettlementTargets = async (
               { supplier: { contains: search, mode: 'insensitive' } },
               { description: { contains: search, mode: 'insensitive' } },
               { invoiceNumber: { contains: search, mode: 'insensitive' } },
+              ...amountSearch(search, ['amountWithVat']),
             ],
           }
         : {}),
@@ -2146,6 +2161,7 @@ const listTripInvoiceSettlementTargets = async (
               { clientName: { contains: search, mode: 'insensitive' } },
               { invoiceDescription: { contains: search, mode: 'insensitive' } },
               { partner: { companyName: { contains: search, mode: 'insensitive' } } },
+              ...amountSearch(search, ['invoiceGrossAmount', 'invoiceCurrencyGrossAmount']),
             ],
           }
         : {}),

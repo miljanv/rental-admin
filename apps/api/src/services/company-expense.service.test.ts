@@ -31,9 +31,9 @@ vi.mock('./finance-reconciliation.service', () => ({ repostInvoiceCoveredSource:
 import {
   createCompanyExpense,
   deleteCompanyExpense,
-  parseSearchAmount,
   updateCompanyExpense,
 } from './company-expense.service';
+import { parseSearchAmount } from '../utils/search-amount';
 
 const input = {
   issuedAt: '2026-10-05',

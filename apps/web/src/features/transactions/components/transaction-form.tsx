@@ -6,9 +6,6 @@ import {
   CURRENCY_LABELS,
   TRANSACTION_CATEGORIES,
   TRANSACTION_CATEGORY_LABELS,
-  TRANSACTION_TYPE_LABELS,
-  TRANSACTION_TYPES,
-  PAYMENT_METHOD_LABELS,
   toDinars,
   type PaymentMethod,
   type TransactionDto,
@@ -19,7 +16,14 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { DateField } from '@/components/common/date-field';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -50,9 +54,9 @@ interface TransactionFormProps {
   transaction?: TransactionDto;
   onDone: () => void;
   fixedPaymentMethod?: PaymentMethod;
-  title?: string;
-  description?: string;
 }
+
+const FORM_ID = 'transaction-form';
 
 interface FieldProps {
   id: string;
@@ -76,13 +80,7 @@ const NONE = 'none';
 const positiveNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
-export function TransactionForm({
-  transaction,
-  onDone,
-  fixedPaymentMethod,
-  title,
-  description,
-}: TransactionFormProps) {
+function TransactionForm({ transaction, onDone, fixedPaymentMethod }: TransactionFormProps) {
   const isEdit = Boolean(transaction);
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
@@ -172,51 +170,264 @@ export function TransactionForm({
     }
   });
 
+  const type = useWatch({ control: form.control, name: 'type' });
+  const kind: 'INCOME' | 'EXPENSE' | 'ADVANCE' = isAdvance ? 'ADVANCE' : type;
+  const otherPartyFilled = Boolean(
+    kind === 'INCOME' ? transaction?.supplier : transaction?.partner,
+  );
+  const hasDetails = Boolean(
+    otherPartyFilled || transaction?.route || transaction?.vehicle || transaction?.driver,
+  );
+
+  const setKind = (next: typeof kind) => {
+    form.setValue('isAdvance', next === 'ADVANCE', { shouldDirty: true });
+    form.setValue('type', next === 'INCOME' ? 'INCOME' : 'EXPENSE', { shouldDirty: true });
+  };
+
+  const supplierField = (
+    <Controller
+      control={form.control}
+      name="supplier"
+      render={({ field }) => (
+        <Field id="supplier" label="Dobavljač" error={errors.supplier?.message}>
+          <SupplierNameInput
+            id="supplier"
+            value={field.value ?? ''}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            placeholder={kind === 'ADVANCE' ? 'NIS, OMV…' : 'Kome je plaćeno'}
+            disabled={isPending}
+            ariaInvalid={Boolean(errors.supplier)}
+          />
+        </Field>
+      )}
+    />
+  );
+  const partnerField = (
+    <Controller
+      control={form.control}
+      name="partner"
+      render={({ field }) => (
+        <Field
+          id="partner"
+          label={kind === 'INCOME' ? 'Kupac' : 'Kupac / partner'}
+          error={errors.partner?.message}
+        >
+          <PartnerNameInput
+            id="partner"
+            value={field.value ?? ''}
+            onChange={field.onChange}
+            onPartnerIdChange={(partnerId) =>
+              form.setValue('partnerId', partnerId, { shouldDirty: true })
+            }
+            onBlur={field.onBlur}
+            placeholder={kind === 'INCOME' ? 'Ko je platio' : 'Agencija, naručilac…'}
+            disabled={isPending}
+            ariaInvalid={Boolean(errors.partner)}
+          />
+        </Field>
+      )}
+    />
+  );
+
   return (
-    <Card className="shadow-none">
-      <CardHeader>
-        <CardTitle>{title ?? (isEdit ? 'Izmena transakcije' : 'Nova transakcija')}</CardTitle>
-        <CardDescription>
-          {description ??
-            'Ručni unos van automatskih knjiženja. Avans dobavljaču (NIS, OMV) označite posebno.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
+    <>
+      <form
+        id={FORM_ID}
+        onSubmit={onSubmit}
+        noValidate
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-6"
+      >
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Vrsta">
+          {(
+            [
+              ['INCOME', '+ Prihod', 'Novac je stigao', 'emerald'],
+              ['EXPENSE', '− Rashod', 'Novac je otišao', 'rose'],
+              ['ADVANCE', 'Avans', 'Dobavljaču goriva', 'amber'],
+            ] as const
+          ).map(([value, label, hint, tone]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={kind === value}
               disabled={isPending}
-              {...form.register('isAdvance')}
-            />
-            Avansna uplata dobavljaču
-          </label>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {isAdvance ? null : (
-              <Controller
-                control={form.control}
-                name="type"
-                render={({ field }) => (
-                  <Field id="type" label="Tip" error={errors.type?.message}>
-                    <Select value={field.value} onValueChange={field.onChange} disabled={isPending}>
-                      <SelectTrigger id="type" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {TRANSACTION_TYPES.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {TRANSACTION_TYPE_LABELS[value]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
+              onClick={() => setKind(value)}
+              className={cn(
+                'rounded-lg border-2 px-3 py-2.5 text-left transition-colors',
+                kind !== value && 'border-border hover:bg-muted/60',
+                kind === value && tone === 'emerald' && 'border-emerald-500 bg-emerald-500/10',
+                kind === value && tone === 'rose' && 'border-rose-500 bg-rose-500/10',
+                kind === value && tone === 'amber' && 'border-amber-500 bg-amber-500/10',
+              )}
+            >
+              <span
+                className={cn(
+                  'block text-sm font-semibold',
+                  tone === 'emerald' && 'text-emerald-700 dark:text-emerald-400',
+                  tone === 'rose' && 'text-rose-700 dark:text-rose-400',
+                  tone === 'amber' && 'text-amber-700 dark:text-amber-400',
                 )}
-              />
-            )}
+              >
+                {label}
+              </span>
+              <span className="text-muted-foreground text-xs">{hint}</span>
+            </button>
+          ))}
+        </div>
+        {kind === 'ADVANCE' ? (
+          <p className="text-muted-foreground -mt-2 text-xs">
+            Uplata dobavljaču unapred (npr. NIS, OMV). Razdužuje se kad stigne konačna faktura.
+          </p>
+        ) : null}
 
+        <div className="grid gap-4 sm:grid-cols-2">
+          {isForeign && canUseForeign ? (
+            <>
+              <Field
+                id="currencyAmount"
+                label="Iznos (EUR)"
+                error={errors.currencyAmount?.message ?? errors.amount?.message}
+              >
+                <Input
+                  id="currencyAmount"
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.currencyAmount)}
+                  className="text-base font-semibold tabular-nums"
+                  {...form.register('currencyAmount', { valueAsNumber: true })}
+                />
+              </Field>
+              <Field
+                id="exchangeRate"
+                label="Kurs na dan uplate"
+                error={errors.exchangeRate?.message}
+              >
+                <Input
+                  id="exchangeRate"
+                  type="number"
+                  step="0.0001"
+                  inputMode="decimal"
+                  placeholder="npr. 117,2000"
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.exchangeRate)}
+                  {...form.register('exchangeRate', { valueAsNumber: true })}
+                />
+                <p className="text-muted-foreground text-xs">
+                  U dinarima: {dinarValue != null ? formatMoney(dinarValue) : '—'}. Evri ostaju na
+                  deviznom računu.
+                </p>
+              </Field>
+            </>
+          ) : (
+            <Field id="amount" label="Iznos (RSD)" error={errors.amount?.message}>
+              <Input
+                id="amount"
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                disabled={isPending}
+                aria-invalid={Boolean(errors.amount)}
+                className="text-base font-semibold tabular-nums"
+                {...form.register('amount', { valueAsNumber: true })}
+              />
+            </Field>
+          )}
+
+          <Field id="occurredAt" label="Datum" error={errors.occurredAt?.message}>
+            <Controller
+              control={form.control}
+              name="occurredAt"
+              render={({ field }) => (
+                <DateField
+                  id="occurredAt"
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={isPending}
+                  aria-invalid={Boolean(errors.occurredAt)}
+                />
+              )}
+            />
+          </Field>
+
+          {fixedPaymentMethod ? null : (
+            <Controller
+              control={form.control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <Field
+                  id="paymentMethod"
+                  label="Način plaćanja"
+                  error={errors.paymentMethod?.message}
+                >
+                  <PaymentMethodSelect
+                    id="paymentMethod"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={isPending}
+                  />
+                </Field>
+              )}
+            />
+          )}
+
+          {canUseForeign ? (
+            <Controller
+              control={form.control}
+              name="currency"
+              render={({ field }) => (
+                <Field id="currency" label="Valuta" error={errors.currency?.message}>
+                  <Select
+                    value={field.value ?? 'RSD'}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      if (value !== 'RSD') {
+                        form.setValue('paymentMethod', 'ACCOUNT');
+                      }
+                    }}
+                    disabled={isPending}
+                  >
+                    <SelectTrigger id="currency" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CURRENCIES.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {CURRENCY_LABELS[value]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            />
+          ) : null}
+        </div>
+
+        {kind === 'INCOME' ? partnerField : supplierField}
+
+        <Field id="note" label="Opis" error={errors.note?.message}>
+          <Input
+            id="note"
+            placeholder="Za šta je plaćeno"
+            disabled={isPending}
+            aria-invalid={Boolean(errors.note)}
+            {...form.register('note')}
+          />
+        </Field>
+
+        <details className="group rounded-lg border" open={hasDetails}>
+          <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-medium">
+            <span className="text-muted-foreground mr-1 inline-block transition-transform group-open:rotate-90">
+              ›
+            </span>
+            Više detalja{' '}
+            <span className="text-muted-foreground font-normal">
+              (kategorija, {kind === 'INCOME' ? 'dobavljač' : 'kupac'}, relacija, vozilo, vozač)
+            </span>
+          </summary>
+          <div className="grid gap-4 border-t p-3 sm:grid-cols-2">
             <Controller
               control={form.control}
               name="category"
@@ -238,173 +449,7 @@ export function TransactionForm({
               )}
             />
 
-            <Field id="occurredAt" label="Datum" error={errors.occurredAt?.message}>
-              <Controller
-                control={form.control}
-                name="occurredAt"
-                render={({ field }) => (
-                  <DateField
-                    id="occurredAt"
-                    value={field.value}
-                    onChange={field.onChange}
-                    disabled={isPending}
-                    aria-invalid={Boolean(errors.occurredAt)}
-                  />
-                )}
-              />
-            </Field>
-
-            {canUseForeign ? (
-              <Controller
-                control={form.control}
-                name="currency"
-                render={({ field }) => (
-                  <Field id="currency" label="Valuta" error={errors.currency?.message}>
-                    <Select
-                      value={field.value ?? 'RSD'}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        if (value !== 'RSD') {
-                          form.setValue('paymentMethod', 'ACCOUNT');
-                        }
-                      }}
-                      disabled={isPending}
-                    >
-                      <SelectTrigger id="currency" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CURRENCIES.map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {CURRENCY_LABELS[value]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-              />
-            ) : null}
-
-            {isForeign && canUseForeign ? (
-              <>
-                <Field
-                  id="currencyAmount"
-                  label="Iznos (EUR)"
-                  error={errors.currencyAmount?.message ?? errors.amount?.message}
-                >
-                  <Input
-                    id="currencyAmount"
-                    type="number"
-                    step="0.01"
-                    inputMode="decimal"
-                    disabled={isPending}
-                    aria-invalid={Boolean(errors.currencyAmount)}
-                    {...form.register('currencyAmount', { valueAsNumber: true })}
-                  />
-                </Field>
-                <Field
-                  id="exchangeRate"
-                  label="Kurs na dan uplate"
-                  error={errors.exchangeRate?.message}
-                >
-                  <Input
-                    id="exchangeRate"
-                    type="number"
-                    step="0.0001"
-                    inputMode="decimal"
-                    placeholder="npr. 117,2000"
-                    disabled={isPending}
-                    aria-invalid={Boolean(errors.exchangeRate)}
-                    {...form.register('exchangeRate', { valueAsNumber: true })}
-                  />
-                  <p className="text-muted-foreground text-xs">
-                    U dinarima: {dinarValue != null ? formatMoney(dinarValue) : '—'}. Evri ostaju na
-                    deviznom računu.
-                  </p>
-                </Field>
-              </>
-            ) : (
-              <Field id="amount" label="Iznos (RSD)" error={errors.amount?.message}>
-                <Input
-                  id="amount"
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  disabled={isPending}
-                  aria-invalid={Boolean(errors.amount)}
-                  {...form.register('amount', { valueAsNumber: true })}
-                />
-              </Field>
-            )}
-
-            {fixedPaymentMethod ? (
-              <Field id="paymentMethod" label="Način plaćanja">
-                <Input
-                  id="paymentMethod"
-                  value={PAYMENT_METHOD_LABELS[fixedPaymentMethod]}
-                  disabled
-                />
-              </Field>
-            ) : (
-              <Controller
-                control={form.control}
-                name="paymentMethod"
-                render={({ field }) => (
-                  <Field
-                    id="paymentMethod"
-                    label="Način plaćanja"
-                    error={errors.paymentMethod?.message}
-                  >
-                    <PaymentMethodSelect
-                      id="paymentMethod"
-                      value={field.value}
-                      onChange={field.onChange}
-                      disabled={isPending}
-                    />
-                  </Field>
-                )}
-              />
-            )}
-
-            <Controller
-              control={form.control}
-              name="supplier"
-              render={({ field }) => (
-                <Field id="supplier" label="Dobavljač" error={errors.supplier?.message}>
-                  <SupplierNameInput
-                    id="supplier"
-                    value={field.value ?? ''}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    placeholder="NIS, OMV…"
-                    disabled={isPending}
-                    ariaInvalid={Boolean(errors.supplier)}
-                  />
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={form.control}
-              name="partner"
-              render={({ field }) => (
-                <Field id="partner" label="Partner" error={errors.partner?.message}>
-                  <PartnerNameInput
-                    id="partner"
-                    value={field.value ?? ''}
-                    onChange={field.onChange}
-                    onPartnerIdChange={(partnerId) =>
-                      form.setValue('partnerId', partnerId, { shouldDirty: true })
-                    }
-                    onBlur={field.onBlur}
-                    placeholder="Agencija, naručilac…"
-                    disabled={isPending}
-                    ariaInvalid={Boolean(errors.partner)}
-                  />
-                </Field>
-              )}
-            />
+            {kind === 'INCOME' ? supplierField : partnerField}
 
             <Field id="route" label="Relacija" error={errors.route?.message}>
               <Input
@@ -468,32 +513,60 @@ export function TransactionForm({
               )}
             />
           </div>
+        </details>
+      </form>
 
-          <Field id="note" label="Napomena" error={errors.note?.message}>
-            <textarea
-              id="note"
-              rows={3}
-              disabled={isPending}
-              aria-invalid={Boolean(errors.note)}
-              className={cn(
-                'border-input w-full min-w-0 rounded-lg border bg-transparent px-2.5 py-2 text-sm outline-none',
-                'placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-              )}
-              {...form.register('note')}
-            />
-          </Field>
+      <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-3">
+        <Button type="button" variant="ghost" onClick={onDone} disabled={isPending}>
+          Otkaži
+        </Button>
+        <Button type="submit" form={FORM_ID} disabled={isPending}>
+          {isPending ? 'Čuvanje…' : isEdit ? 'Sačuvaj izmene' : 'Sačuvaj'}
+        </Button>
+      </SheetFooter>
+    </>
+  );
+}
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" onClick={onDone} disabled={isPending}>
-              Otkaži
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? 'Čuvanje…' : isEdit ? 'Sačuvaj izmene' : 'Dodaj transakciju'}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+/** A manual (or cash) transaction, typed in the side panel like a statement row. */
+export function TransactionSheet({
+  open,
+  transaction,
+  onOpenChange,
+  fixedPaymentMethod,
+  title,
+  description,
+}: {
+  open: boolean;
+  transaction?: TransactionDto;
+  onOpenChange: (open: boolean) => void;
+  fixedPaymentMethod?: PaymentMethod;
+  title?: string;
+  description?: string;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+      >
+        <SheetHeader className="border-b px-6 py-4 pr-12">
+          <SheetTitle>
+            {title ?? (transaction ? 'Izmena transakcije' : 'Nova transakcija')}
+          </SheetTitle>
+          <SheetDescription>
+            {description ?? 'Ručni unos van izvoda i automatskih knjiženja.'}
+          </SheetDescription>
+        </SheetHeader>
+        {open ? (
+          <TransactionForm
+            key={transaction?.id ?? 'new'}
+            transaction={transaction}
+            fixedPaymentMethod={fixedPaymentMethod}
+            onDone={() => onOpenChange(false)}
+          />
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }

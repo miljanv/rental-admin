@@ -12,7 +12,7 @@ import {
 } from '@rental-admin/shared';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { DateField } from '@/components/common/date-field';
 import { ErrorState } from '@/components/common/error-state';
@@ -36,13 +36,14 @@ import {
 import { DeleteTransactionDialog } from '@/features/transactions/components/delete-transaction-dialog';
 import { FinanceExportMenu } from '@/features/transactions/components/finance-export-menu';
 import { FinanceOverview } from '@/features/transactions/components/finance-overview';
-import { BankStatementEntryForm } from '@/features/transactions/components/bank-statement-entry-form';
-import { BankStatementImportCard } from '@/features/transactions/components/bank-statement-import-card';
+import { BankStatementEntrySheet } from '@/features/transactions/components/bank-statement-entry-form';
+import { BankStatementImportButton } from '@/features/transactions/components/bank-statement-import-card';
 import { CashTripsLedger } from '@/features/transactions/components/cash-trips-ledger';
-import { PaymentAllocationPanel } from '@/features/transactions/components/payment-allocation-panel';
+import { PaymentSheet } from '@/features/transactions/components/payment-sheet';
+import { StatementsTable } from '@/features/transactions/components/statements-table';
 import { SettleAdvancesDialog } from '@/features/transactions/components/settle-advances-dialog';
-import { TransactionForm } from '@/features/transactions/components/transaction-form';
-import { TransactionsTable } from '@/features/transactions/components/transactions-table';
+import { TransactionSheet } from '@/features/transactions/components/transaction-form';
+import { TransactionDetailsSheet } from '@/features/transactions/components/transaction-details-sheet';
 import { UnsettledAdvancesCard } from '@/features/transactions/components/unsettled-advances-card';
 import { VatReportCard } from '@/features/transactions/components/vat-report-card';
 import { useTransaction } from '@/features/transactions/hooks/use-transaction';
@@ -58,7 +59,6 @@ const FINANCE_TABS = [
   { id: 'vat', label: 'PDV obračun' },
   { id: 'ledger', label: 'Transakcije' },
   { id: 'statements', label: 'Izvodi' },
-  { id: 'unallocated', label: 'Neraspoređene uplate' },
   { id: 'cash', label: 'Keš vožnje' },
 ] as const;
 
@@ -73,7 +73,6 @@ const escapeHtml = (value: string): string =>
     .replaceAll("'", '&#039;');
 
 export function FinanceManager() {
-  const formRef = useRef<HTMLDivElement | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -86,6 +85,10 @@ export function FinanceManager() {
   const [transactionToEdit, setTransactionToEdit] = useState<TransactionDto | null>(null);
   const [transactionToDelete, setTransactionToDelete] = useState<TransactionDto | null>(null);
   const [transactionToAllocate, setTransactionToAllocate] = useState<TransactionDto | null>(null);
+  // Where the open payment stood in the list: once it is fully linked it may drop out of a
+  // "Nepovezano" list, and "Sledeća" then takes the row that moved into its place.
+  const [allocateIndex, setAllocateIndex] = useState<number | null>(null);
+  const [unlinkedOnly, setUnlinkedOnly] = useState(false);
   const [groupToSettle, setGroupToSettle] = useState<UnsettledAdvanceGroupDto | null>(null);
   const [activeTab, setActiveTab] = useState<FinanceTabId>('overview');
   const router = useRouter();
@@ -111,8 +114,8 @@ export function FinanceManager() {
 
   const type = typeFilter === ALL ? undefined : typeFilter;
   const category = categoryFilter === ALL ? undefined : categoryFilter;
-  const sourceType =
-    activeTab === 'statements' || activeTab === 'unallocated' ? 'BANK_STATEMENT' : undefined;
+  const sourceType = activeTab === 'statements' ? 'BANK_STATEMENT' : undefined;
+  const isStatements = activeTab === 'statements';
   const paymentMethod =
     activeTab === 'cash' ? 'CASH' : activeTab === 'ledger' ? 'ACCOUNT' : undefined;
 
@@ -131,10 +134,10 @@ export function FinanceManager() {
     sortBy: 'occurredAt',
     sortOrder: 'desc',
     ...(search ? { search } : {}),
-    ...(type ? { type } : {}),
-    ...(category ? { category } : {}),
+    ...(type && !isStatements ? { type } : {}),
+    ...(category && !isStatements ? { category } : {}),
     ...(sourceType ? { sourceType } : {}),
-    ...(activeTab === 'unallocated' ? { unallocatedOnly: true } : {}),
+    ...(isStatements && unlinkedOnly ? { unallocatedOnly: true } : {}),
     ...(paymentMethod ? { paymentMethod } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
@@ -159,7 +162,7 @@ export function FinanceManager() {
     isStatementFormOpen || transactionToEdit?.sourceType === 'BANK_STATEMENT';
   const showTransactionForm =
     isFormOpen || (transactionToEdit !== null && transactionToEdit.sourceType !== 'BANK_STATEMENT');
-  const showForm = showStatementForm || showTransactionForm;
+  const [transactionToView, setTransactionToView] = useState<TransactionDto | null>(null);
 
   const closeForm = () => {
     setIsFormOpen(false);
@@ -174,22 +177,6 @@ export function FinanceManager() {
     window.scrollTo(0, 0);
   };
 
-  useEffect(() => {
-    if (!transactionToAllocate) {
-      return;
-    }
-
-    // The panel is inserted above the clicked table row. Scroll after React has
-    // committed it, then repeat after browser scroll anchoring has settled.
-    const afterRender = window.setTimeout(scrollPageToTop, 0);
-    const afterAnchoring = window.setTimeout(scrollPageToTop, 150);
-
-    return () => {
-      window.clearTimeout(afterRender);
-      window.clearTimeout(afterAnchoring);
-    };
-  }, [transactionToAllocate]);
-
   const requestFinanceTabsScroll = scrollPageToTop;
 
   const openTransactionForm = () => {
@@ -199,17 +186,23 @@ export function FinanceManager() {
 
   const openStatementForm = () => {
     setIsStatementFormOpen(true);
-    requestFinanceTabsScroll();
   };
 
   const openAllocation = (transaction: TransactionDto) => {
     setTransactionToAllocate(transaction);
-    requestFinanceTabsScroll();
+    setAllocateIndex(transactions.findIndex((row) => row.id === transaction.id));
   };
+
+  const openIndex = transactionToAllocate
+    ? transactions.findIndex((row) => row.id === transactionToAllocate.id)
+    : -1;
+  const baseIndex = openIndex >= 0 ? openIndex : (allocateIndex ?? -1);
+  const previousPayment = baseIndex > 0 ? (transactions[baseIndex - 1] ?? null) : null;
+  const nextPayment =
+    baseIndex < 0 ? null : (transactions[openIndex >= 0 ? openIndex + 1 : baseIndex] ?? null);
 
   const handleEdit = (transaction: TransactionDto) => {
     setTransactionToEdit(transaction);
-    requestFinanceTabsScroll();
   };
 
   const printCashReceipt = (transaction: TransactionDto) => {
@@ -270,14 +263,14 @@ export function FinanceManager() {
         title="Finansije"
         description="Finansijski promet preko izvoda, ručne transakcije i odvojeni pregled prihoda i rashoda."
         actions={
-          showForm ||
-          activeTab === 'overview' ||
-          activeTab === 'vat' ||
-          activeTab === 'unallocated' ? null : activeTab === 'statements' ? (
-            <Button onClick={openStatementForm}>
-              <Plus className="size-4" aria-hidden />
-              Nova stavka izvoda
-            </Button>
+          activeTab === 'overview' || activeTab === 'vat' ? null : isStatements ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={openStatementForm}>
+                <Plus className="size-4" aria-hidden />
+                Ručna stavka
+              </Button>
+              <BankStatementImportButton />
+            </div>
           ) : (
             <Button onClick={openTransactionForm}>
               <Plus className="size-4" aria-hidden />
@@ -297,6 +290,7 @@ export function FinanceManager() {
             onClick={() => {
               setActiveTab(tab.id);
               setPage(1);
+              setUnlinkedOnly(false);
               closeForm();
               setTransactionToAllocate(null);
             }}
@@ -308,7 +302,7 @@ export function FinanceManager() {
             )}
           >
             {tab.label}
-            {tab.id === 'unallocated' && unresolvedCount > 0 ? (
+            {tab.id === 'statements' && unresolvedCount > 0 ? (
               <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                 {unresolvedCount}
               </span>
@@ -333,20 +327,22 @@ export function FinanceManager() {
           title="Neraspoređene uplate nisu učitane"
           onRetry={() => void unresolvedQuery.refetch()}
         />
-      ) : unresolvedCount > 0 ? (
+      ) : unresolvedCount > 0 && !(isStatements && unlinkedOnly) ? (
         <div
           role="status"
           className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
         >
           <span>
-            {unresolvedCount} stavki izvoda čeka raspoređivanje. Uplate su evidentirane; preostali
-            iznosi nisu povezani sa računima.
+            {unresolvedCount}{' '}
+            {unresolvedCount === 1 ? 'stavka izvoda nije povezana' : 'stavki izvoda nije povezano'}{' '}
+            sa računima.
           </span>
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
-              setActiveTab('unallocated');
+              setActiveTab('statements');
+              setUnlinkedOnly(true);
               setPage(1);
               setSearchInput('');
               setSearch('');
@@ -357,7 +353,7 @@ export function FinanceManager() {
               closeForm();
             }}
           >
-            Pregledaj uplate
+            Prikaži nepovezane
           </Button>
         </div>
       ) : null}
@@ -374,80 +370,58 @@ export function FinanceManager() {
             </div>
           ) : null}
 
-          {transactionToAllocate ? (
-            <div className="mb-6">
-              <PaymentAllocationPanel
-                key={transactionToAllocate.id}
-                transaction={transactionToAllocate}
-                onDone={() => setTransactionToAllocate(null)}
-              />
-            </div>
-          ) : null}
-
-          {showTransactionForm ? (
-            <div ref={formRef} className="mb-6 scroll-mt-6">
-              <TransactionForm
-                transaction={transactionToEdit ?? undefined}
-                onDone={closeForm}
-                fixedPaymentMethod={activeTab === 'cash' ? 'CASH' : undefined}
-                title={
-                  activeTab === 'cash'
-                    ? transactionToEdit
-                      ? 'Izmena keš stavke'
-                      : 'Nova keš stavka'
-                    : undefined
-                }
-                description={
-                  activeTab === 'cash'
-                    ? 'Keš primanja i isplate vode se odvojeno od bankarskih izvoda.'
-                    : undefined
-                }
-              />
-            </div>
-          ) : null}
-
-          {showStatementForm ? (
-            <div ref={formRef} className="mb-6 scroll-mt-6">
-              <BankStatementEntryForm
-                transaction={transactionToEdit ?? undefined}
-                onDone={closeForm}
-              />
-            </div>
-          ) : null}
-
           {activeTab === 'ledger' ? (
             <div className="mb-6">
               <UnsettledAdvancesCard onSettle={setGroupToSettle} />
             </div>
           ) : null}
 
-          {activeTab === 'statements' ? (
-            <div className="mb-6">
-              <BankStatementImportCard />
-            </div>
-          ) : null}
-
           <Card className="shadow-none">
             <CardHeader>
               <CardTitle>
-                {activeTab === 'unallocated'
-                  ? 'Neraspoređene uplate i isplate iz izvoda'
-                  : activeTab === 'statements'
-                    ? 'Bankarski izvodi'
-                    : activeTab === 'cash'
-                      ? 'Ostale keš transakcije'
-                      : 'Sve transakcije'}
+                {isStatements
+                  ? 'Stavke izvoda'
+                  : activeTab === 'cash'
+                    ? 'Ostale keš transakcije'
+                    : 'Sve transakcije'}
               </CardTitle>
               <CardDescription>
-                {total === 0
-                  ? 'Još nema knjiženja.'
-                  : `${total} ${total === 1 ? 'transakcija' : 'transakcija'} u evidenciji.`}
+                {isStatements
+                  ? 'Kliknite na stavku da je povežete sa računima.'
+                  : total === 0
+                    ? 'Još nema knjiženja.'
+                    : `${total} ${total === 1 ? 'transakcija' : 'transakcija'} u evidenciji.`}
               </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-4 px-0">
-              <div className="flex flex-col gap-3 px-6 lg:flex-row lg:items-end">
-                <div className="flex-1 space-y-1.5">
+              {isStatements ? (
+                <div className="flex flex-wrap gap-2 px-6" role="group" aria-label="Prikaz stavki">
+                  {(
+                    [
+                      [false, 'Sve'],
+                      [true, `Nepovezano (${unresolvedCount})`],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Button
+                      key={label}
+                      type="button"
+                      size="sm"
+                      variant={unlinkedOnly === value ? 'default' : 'outline'}
+                      aria-pressed={unlinkedOnly === value}
+                      className="rounded-full"
+                      onClick={() => {
+                        setUnlinkedOnly(value);
+                        setPage(1);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-3 px-6 lg:flex-row lg:flex-wrap lg:items-end">
+                <div className="min-w-0 flex-1 space-y-1.5 lg:min-w-64">
                   <Label htmlFor="transaction-search" className="text-xs">
                     Pretraga
                   </Label>
@@ -456,58 +430,62 @@ export function FinanceManager() {
                       id="transaction-search"
                       value={searchInput}
                       onChange={(event) => setSearchInput(event.target.value)}
-                      placeholder="Stranka, napomena ili broj izvoda"
+                      placeholder="Stranka, napomena, broj izvoda ili iznos"
                       className="pr-9"
                     />
                     <SearchSpinner active={isSearching} />
                   </div>
                 </div>
 
-                <div className="space-y-1.5 lg:w-40">
-                  <Label className="text-xs">Tip</Label>
-                  <Select
-                    value={typeFilter}
-                    onValueChange={(value) => {
-                      setTypeFilter(value as typeof ALL | TransactionType);
-                      setPage(1);
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>Svi tipovi</SelectItem>
-                      {TRANSACTION_TYPES.map((value) => (
-                        <SelectItem key={value} value={value}>
-                          {TRANSACTION_TYPE_LABELS[value]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {isStatements ? null : (
+                  <>
+                    <div className="space-y-1.5 lg:w-40">
+                      <Label className="text-xs">Tip</Label>
+                      <Select
+                        value={typeFilter}
+                        onValueChange={(value) => {
+                          setTypeFilter(value as typeof ALL | TransactionType);
+                          setPage(1);
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={ALL}>Svi tipovi</SelectItem>
+                          {TRANSACTION_TYPES.map((value) => (
+                            <SelectItem key={value} value={value}>
+                              {TRANSACTION_TYPE_LABELS[value]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-1.5 lg:w-48">
-                  <Label className="text-xs">Kategorija</Label>
-                  <Select
-                    value={categoryFilter}
-                    onValueChange={(value) => {
-                      setCategoryFilter(value as typeof ALL | TransactionCategory);
-                      setPage(1);
-                    }}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>Sve kategorije</SelectItem>
-                      {TRANSACTION_CATEGORIES.map((value) => (
-                        <SelectItem key={value} value={value}>
-                          {TRANSACTION_CATEGORY_LABELS[value]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-1.5 lg:w-48">
+                      <Label className="text-xs">Kategorija</Label>
+                      <Select
+                        value={categoryFilter}
+                        onValueChange={(value) => {
+                          setCategoryFilter(value as typeof ALL | TransactionCategory);
+                          setPage(1);
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={ALL}>Sve kategorije</SelectItem>
+                          {TRANSACTION_CATEGORIES.map((value) => (
+                            <SelectItem key={value} value={value}>
+                              {TRANSACTION_CATEGORY_LABELS[value]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </>
+                )}
 
                 <div className="space-y-1.5 lg:w-40">
                   <Label htmlFor="from" className="text-xs">
@@ -573,35 +551,42 @@ export function FinanceManager() {
                 />
               ) : (
                 <RefreshingContent active={isSearching}>
-                  <TransactionsTable
-                    transactions={transactions}
-                    isLoading={query.isPending}
-                    hasFilters={
-                      search.length > 0 ||
-                      Boolean(type) ||
-                      Boolean(category) ||
-                      Boolean(from) ||
-                      Boolean(to)
-                    }
-                    onEdit={handleEdit}
-                    onAllocate={openAllocation}
-                    onPrintCashReceipt={printCashReceipt}
-                    onRequestDelete={setTransactionToDelete}
-                    emptyAction={
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          activeTab === 'statements' ? openStatementForm() : openTransactionForm()
-                        }
-                      >
-                        {activeTab === 'statements'
-                          ? 'Dodaj stavku izvoda'
-                          : activeTab === 'cash'
-                            ? 'Dodaj keš stavku'
-                            : 'Dodaj transakciju'}
-                      </Button>
-                    }
-                  />
+                  {isStatements ? (
+                    <StatementsTable
+                      transactions={transactions}
+                      isLoading={query.isPending}
+                      hasFilters={search.length > 0 || Boolean(from) || Boolean(to) || unlinkedOnly}
+                      openId={transactionToAllocate?.id ?? null}
+                      onOpen={openAllocation}
+                      onEdit={handleEdit}
+                      onRequestDelete={setTransactionToDelete}
+                      emptyAction={<BankStatementImportButton />}
+                    />
+                  ) : (
+                    <StatementsTable
+                      variant="all"
+                      transactions={transactions}
+                      isLoading={query.isPending}
+                      hasFilters={
+                        search.length > 0 ||
+                        Boolean(type) ||
+                        Boolean(category) ||
+                        Boolean(from) ||
+                        Boolean(to)
+                      }
+                      openId={transactionToAllocate?.id ?? null}
+                      onOpen={openAllocation}
+                      onEdit={handleEdit}
+                      onRequestDelete={setTransactionToDelete}
+                      onViewDetails={setTransactionToView}
+                      onPrintCashReceipt={printCashReceipt}
+                      emptyAction={
+                        <Button size="sm" onClick={openTransactionForm}>
+                          {activeTab === 'cash' ? 'Dodaj keš stavku' : 'Dodaj transakciju'}
+                        </Button>
+                      }
+                    />
+                  )}
                 </RefreshingContent>
               )}
 
@@ -634,6 +619,68 @@ export function FinanceManager() {
           </Card>
         </>
       ) : null}
+
+      <TransactionSheet
+        open={showTransactionForm}
+        transaction={
+          transactionToEdit && transactionToEdit.sourceType !== 'BANK_STATEMENT'
+            ? transactionToEdit
+            : undefined
+        }
+        onOpenChange={(open) => {
+          if (!open) closeForm();
+        }}
+        fixedPaymentMethod={activeTab === 'cash' ? 'CASH' : undefined}
+        title={
+          activeTab === 'cash'
+            ? transactionToEdit
+              ? 'Izmena keš stavke'
+              : 'Nova keš stavka'
+            : undefined
+        }
+        description={
+          activeTab === 'cash'
+            ? 'Keš primanja i isplate vode se odvojeno od bankarskih izvoda.'
+            : undefined
+        }
+      />
+
+      <TransactionDetailsSheet
+        transaction={transactionToView}
+        onOpenChange={(open) => {
+          if (!open) setTransactionToView(null);
+        }}
+      />
+
+      <BankStatementEntrySheet
+        open={showStatementForm}
+        transaction={transactionToEdit?.sourceType === 'BANK_STATEMENT' ? transactionToEdit : null}
+        onOpenChange={(open) => {
+          if (!open) closeForm();
+        }}
+        onSavedAndLink={(saved) => {
+          closeForm();
+          openAllocation(saved);
+        }}
+      />
+
+      <PaymentSheet
+        transaction={transactionToAllocate}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTransactionToAllocate(null);
+            setAllocateIndex(null);
+          }
+        }}
+        previous={previousPayment}
+        next={nextPayment}
+        onNavigate={openAllocation}
+        positionLabel={
+          baseIndex >= 0 && transactions.length > 0
+            ? `${Math.min(baseIndex + 1, transactions.length)} / ${transactions.length} na strani`
+            : null
+        }
+      />
 
       <DeleteTransactionDialog
         transaction={transactionToDelete}

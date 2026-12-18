@@ -898,6 +898,18 @@ describe('bank statement posting', () => {
       false,
     );
   });
+  it('finds payments by amount as the office types it', async () => {
+    vi.mocked(prisma.financeTransaction.count).mockResolvedValue(0);
+    vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([]);
+
+    await listTransactions(listTransactionsQuerySchema.parse({ search: '36.000,00' }));
+
+    const where = vi.mocked(prisma.financeTransaction.findMany).mock.calls.at(-1)?.[0]?.where;
+    expect(where?.OR).toEqual(
+      expect.arrayContaining([{ amount: { gte: 35999.995, lt: 36000.005 } }]),
+    );
+  });
+
   it('finds a statement by its number, with or without leading zeros', async () => {
     vi.mocked(prisma.financeTransaction.count).mockResolvedValue(0);
     vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([]);

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   FINANCE_AUDIT_ACTION_LABELS,
   isSharedTreasuryAccountNumber,
@@ -9,9 +9,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/common/error-state';
 import { SearchSpinner } from '@/components/common/search-status';
+import { InfoHint } from '@/components/common/info-hint';
 import { usePartners } from '@/features/partners/hooks/use-partners';
 import { useSuppliers } from '@/features/suppliers/hooks/use-suppliers';
 import {
@@ -25,13 +25,22 @@ import {
 } from '../hooks/use-payment-settlement';
 import { formatDate, formatEuro, formatMoney } from '@/lib/format';
 
+export type PaymentSettlementSection = 'counterparty' | 'links' | 'auto';
+
+/**
+ * One part of a payment's settlement: its counterparty, its existing links (with undo and
+ * history), or the automatic plan by age. The payment panel shows each under its own step.
+ */
 export function PaymentSettlementControls({
   transaction,
   onUpdated,
+  section,
 }: {
   transaction: TransactionDto;
   onUpdated: (transaction: TransactionDto) => void;
+  section: PaymentSettlementSection;
 }) {
+  const [isChangingParty, setIsChangingParty] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(
     transaction.type === 'INCOME' ? (transaction.partnerId ?? '') : (transaction.supplierId ?? ''),
@@ -39,6 +48,19 @@ export function PaymentSettlementControls({
   const [remember, setRemember] = useState(false);
   const [ignoreReference, setIgnoreReference] = useState(false);
   const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  /** Undo needs a reason; without one, point at the field instead of a silently grey button. */
+  const withReason = (work: () => void) => {
+    if (reason.trim().length < 3) {
+      setReasonMissing(true);
+      reasonRef.current?.focus();
+      return;
+    }
+
+    setReasonMissing(false);
+    work();
+  };
   const partners = usePartners({
     page: 1,
     limit: 100,
@@ -94,19 +116,57 @@ export function PaymentSettlementControls({
     }
   };
   return (
-    <div className="space-y-5 rounded-lg border p-4">
-      {transaction.sourceType !== 'OPENING_BALANCE' && !isVat ? (
+    <div className="space-y-3">
+      {section === 'counterparty' && (transaction.sourceType === 'OPENING_BALANCE' || isVat) ? (
+        <p className="text-muted-foreground text-sm">
+          {isVat ? 'PDV uplata nema kupca ni dobavljača.' : 'Stranka je data početnim stanjem.'}
+        </p>
+      ) : null}
+      {section === 'counterparty' &&
+      transaction.sourceType !== 'OPENING_BALANCE' &&
+      !isVat &&
+      linkedId &&
+      !isChangingParty ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate font-medium">
+              {isIncome ? transaction.partner : transaction.supplier}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {isIncome ? 'Kupac' : 'Dobavljač'} ove {isIncome ? 'uplate' : 'isplate'}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
+            disabled={busy || transaction.allocationCount > 0}
+            title={
+              transaction.allocationCount > 0
+                ? 'Stranka se menja tek kad se ponište povezani računi.'
+                : undefined
+            }
+            onClick={() => setIsChangingParty(true)}
+          >
+            Promeni
+          </Button>
+        </div>
+      ) : null}
+      {section === 'counterparty' &&
+      transaction.sourceType !== 'OPENING_BALANCE' &&
+      !isVat &&
+      (!linkedId || isChangingParty) ? (
         <div className="space-y-3">
-          <h3 className="font-semibold">{isIncome ? 'Kupac uplate' : 'Dobavljač uplate'}</h3>
-          <p className="text-muted-foreground text-sm">
-            Bankovni račun ima prednost, zatim jednoznačno poklapanje po nazivu. Ako stranka nije
-            prepoznata, izaberite je ovde. Povezivanje ne zatvara račune.
+          <p className="text-muted-foreground text-xs">
+            {linkedId
+              ? 'Izaberite drugu stranku.'
+              : `${isIncome ? 'Kupac' : 'Dobavljač'} nije prepoznat. Izaberite ga da bi se videli njegovi računi.`}
           </p>
           <div className="relative">
             <Input
               aria-label="Pretraga stranke"
               className="pr-9"
-              placeholder="Pretraži kupca ili dobavljača"
+              placeholder={isIncome ? 'Pretraži kupce' : 'Pretraži dobavljače'}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               disabled={busy}
@@ -146,63 +206,85 @@ export function PaymentSettlementControls({
             <p className="text-sm text-muted-foreground">Nema rezultata pretrage.</p>
           ) : null}
           {canRememberAccount ? (
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={remember}
-                onCheckedChange={(value) => setRemember(value === true)}
-                disabled={busy}
-              />
-              Zapamti bankovni račun za sledeći izvod
-            </label>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={remember}
+                  onCheckedChange={(value) => setRemember(value === true)}
+                  disabled={busy}
+                />
+                Zapamti bankovni račun za sledeći izvod
+              </label>
+              <InfoHint label="Šta znači zapamti bankovni račun">
+                <p className="font-medium">Sledeći put se stranka prepoznaje sama.</p>
+                <p>
+                  Broj računa sa ove stavke izvoda čuva se na kartici izabrane stranke. Kada naredni
+                  izvod ima isti račun, stranka se prepoznaje po računu (ne po nazivu), stavka je
+                  odmah „Spremno“ i predlažu se njeni otvoreni računi.
+                </p>
+                <p className="text-muted-foreground">
+                  Čekirajte samo kada ste sigurni da je stranka tačna. Jedan račun pripada samo
+                  jednoj stranci; zajednički račun Trezora se ne pamti.
+                </p>
+              </InfoHint>
+            </div>
           ) : null}
-          <Button
-            variant="outline"
-            disabled={
-              !selectedId || busy || (transaction.allocationCount > 0 && selectedId !== linkedId)
-            }
-            onClick={() =>
-              void change(() =>
-                link.mutateAsync({
-                  id: transaction.id,
-                  body: {
-                    partyType: isIncome ? 'PARTNER' : 'SUPPLIER',
-                    partyId: selectedId,
-                    rememberAccount: remember,
-                  },
-                }),
-              )
-            }
-          >
-            Poveži stranku bez raspoređivanja
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={
+                !selectedId || busy || (transaction.allocationCount > 0 && selectedId !== linkedId)
+              }
+              onClick={() =>
+                void change(async () => {
+                  const updated = await link.mutateAsync({
+                    id: transaction.id,
+                    body: {
+                      partyType: isIncome ? 'PARTNER' : 'SUPPLIER',
+                      partyId: selectedId,
+                      rememberAccount: remember,
+                    },
+                  });
+                  setIsChangingParty(false);
+                  return updated;
+                })
+              }
+            >
+              Sačuvaj stranku
+            </Button>
+            {isChangingParty ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setIsChangingParty(false)}
+              >
+                Odustani
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
-      {isVat ? (
+      {section !== 'auto' ? null : isVat ? (
         <p className="text-muted-foreground text-sm">
-          Transakcija kategorije PDV se povezuje ručno, ispod, sa PDV prijavom za mesec: uplata sa
-          prijavom „za uplatu“, povraćaj sa prijavom „za povraćaj“.
+          PDV uplata se povezuje sa PDV prijavom za mesec: uplata sa prijavom „za uplatu“, povraćaj
+          sa prijavom „za povraćaj“.
         </p>
       ) : transaction.currency !== 'RSD' ? (
         <p className="text-sm text-muted-foreground">
-          Uplata u EUR se povezuje ručno, ispod, sa fakturom u EUR. Raspored po starosti važi samo
-          za dinarske uplate.
+          Uplata u EUR se povezuje ručno sa fakturom u EUR; automatski raspored važi samo za dinare.
         </p>
       ) : (
         <div className="space-y-3">
-          <h3 className="font-semibold">Rasporedi po najstarijim dugovanjima stranke</h3>
           <p className="text-sm text-muted-foreground">
             {linkedId ? (
               <>
-                Raspoređuje se do {formatMoney(transaction.unallocatedAmount)} samo na otvorena
-                dugovanja stranke{' '}
-                <strong>{isIncome ? transaction.partner : transaction.supplier}</strong>. Račun može
-                biti delimično plaćen; višak ostaje dostupan za kasnije.
+                Do {formatMoney(transaction.unallocatedAmount)} na najstarije otvorene račune
+                stranke <strong>{isIncome ? transaction.partner : transaction.supplier}</strong>.
+                Višak ostaje za kasnije.
               </>
             ) : (
-              <>
-                Prvo izaberite i povežite kupca ili dobavljača. Raspored se nikada ne pravi preko
-                dugovanja različitih stranaka.
-              </>
+              <>Prvo izaberite stranku u koraku 1.</>
             )}
           </p>
           {transaction.note?.includes('Poziv ') ? (
@@ -229,7 +311,7 @@ export function PaymentSettlementControls({
             {preview.isPending
               ? 'Priprema…'
               : linkedId
-                ? 'Prikaži predlog'
+                ? 'Predloži raspored'
                 : 'Prvo povežite stranku'}
           </Button>
           {plan ? (
@@ -279,150 +361,178 @@ export function PaymentSettlementControls({
           ) : null}
         </div>
       )}
-      <div className="space-y-3">
-        <h3 className="font-semibold">Postojeća povezivanja</h3>
-        {history.isPending ? (
-          <p className="text-sm">Učitavanje…</p>
-        ) : history.isError ? (
-          <ErrorState
-            error={history.error}
-            title="Povezivanja nisu učitana"
-            onRetry={() => void history.refetch()}
-          />
-        ) : (
-          <>
-            {!history.data.allocations.length ? (
-              <p className="text-muted-foreground text-sm">
-                Uplata još nije povezana sa dugovanjem.
-              </p>
-            ) : (
-              <>
-                <Label htmlFor={`allocation-reason-${transaction.id}`}>
-                  Razlog poništavanja povezivanja
-                </Label>
-                <Input
-                  id={`allocation-reason-${transaction.id}`}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  disabled={busy}
-                  placeholder="Obavezan razlog"
-                />
-                {history.data.allocations.length > 1 ? (
-                  <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
-                    <label className="flex items-center gap-2">
-                      <Checkbox
-                        checked={
-                          selectedRows.length === history.data.allocations.length
-                            ? true
-                            : selectedRows.length > 0
-                              ? 'indeterminate'
-                              : false
-                        }
-                        disabled={busy}
-                        onCheckedChange={(checked) =>
-                          setCheckedIds(
-                            checked === true ? history.data.allocations.map((row) => row.id) : [],
-                          )
-                        }
-                      />
-                      Izaberi sve ({history.data.allocations.length})
-                    </label>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={busy || selectedRows.length === 0 || reason.trim().length < 3}
-                      onClick={() =>
-                        void change(async () => {
-                          const updated = await reverseMany.mutateAsync({
-                            id: transaction.id,
-                            allocationIds: selectedRows.map((row) => row.id),
-                            reason,
-                          });
-                          setCheckedIds([]);
-                          return updated;
-                        })
-                      }
-                    >
-                      {reverseMany.isPending
-                        ? 'Poništavam…'
-                        : `Poništi izabrana (${selectedRows.length})`}
-                    </Button>
-                  </div>
-                ) : null}
-                {history.data.allocations.map((row) => (
-                  <div key={row.id} className="flex items-center justify-between gap-3 text-sm">
-                    {history.data.allocations.length > 1 ? (
-                      <Checkbox
-                        aria-label={`Izaberi povezivanje ${row.label}`}
-                        checked={checkedIds.includes(row.id)}
-                        disabled={busy}
-                        onCheckedChange={(checked) =>
-                          setCheckedIds((current) =>
-                            checked === true
-                              ? [...current, row.id]
-                              : current.filter((id) => id !== row.id),
-                          )
-                        }
-                      />
+      {section === 'links' ? (
+        <div className="space-y-3">
+          {history.isPending ? (
+            <p className="text-sm">Učitavanje…</p>
+          ) : history.isError ? (
+            <ErrorState
+              error={history.error}
+              title="Povezivanja nisu učitana"
+              onRetry={() => void history.refetch()}
+            />
+          ) : (
+            <>
+              {!history.data.allocations.length ? (
+                <p className="text-muted-foreground text-sm">
+                  Još nije povezana ni sa jednim računom.
+                </p>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <Input
+                      ref={reasonRef}
+                      id={`allocation-reason-${transaction.id}`}
+                      aria-label="Razlog poništavanja povezivanja"
+                      aria-invalid={reasonMissing}
+                      value={reason}
+                      onChange={(event) => {
+                        setReason(event.target.value);
+                        if (event.target.value.trim().length >= 3) setReasonMissing(false);
+                      }}
+                      disabled={busy}
+                      placeholder="Razlog poništavanja, npr. pogrešan račun"
+                    />
+                    {reasonMissing ? (
+                      <p className="text-destructive text-xs">
+                        Upišite razlog (najmanje 3 slova), pa ponovo kliknite „Poništi“.
+                      </p>
                     ) : null}
-                    <span className="flex-1">
-                      {row.label} · {formatMoney(row.amount)}
-                      {row.currencyAmount != null ? ` (${formatEuro(row.currencyAmount)})` : ''}
-                      {row.exchangeDifference ? (
-                        <span className="text-muted-foreground block text-xs">
-                          Kursna razlika: {formatMoney(row.exchangeDifference)}
-                        </span>
-                      ) : null}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy || reason.trim().length < 3}
-                      onClick={() =>
-                        void change(() =>
-                          reverse.mutateAsync({ id: transaction.id, allocationId: row.id, reason }),
-                        )
-                      }
-                    >
-                      Poništi povezivanje
-                    </Button>
                   </div>
-                ))}
-              </>
-            )}
-            {history.data.rounding ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted p-3 text-sm">
-                <span>
-                  Ostalo je {formatMoney(history.data.rounding.amount)} zbog zaokruživanja. Dodaj
-                  razliku na fakturu {history.data.rounding.label} da bude zatvorena u celosti.
-                </span>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void change(() => roundToInvoice.mutateAsync(transaction.id))}
-                >
-                  {roundToInvoice.isPending ? 'Čuvanje…' : 'Zaokruži'}
-                </Button>
-              </div>
-            ) : null}
-            {history.data.history.length ? (
-              <details className="text-sm">
-                <summary className="cursor-pointer">Istorija promena</summary>
-                <ul className="mt-2 space-y-2">
-                  {history.data.history.map((event) => (
-                    <li key={event.id}>
-                      {FINANCE_AUDIT_ACTION_LABELS[event.action] ?? event.action} ·{' '}
-                      {event.actor ?? 'Sistem'} ·{' '}
-                      {new Date(event.createdAt).toLocaleString('sr-RS')}
-                      {event.reason ? ` · ${event.reason}` : ''}
-                    </li>
+                  {history.data.allocations.length > 1 ? (
+                    <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
+                      <label className="flex items-center gap-2">
+                        <Checkbox
+                          checked={
+                            selectedRows.length === history.data.allocations.length
+                              ? true
+                              : selectedRows.length > 0
+                                ? 'indeterminate'
+                                : false
+                          }
+                          disabled={busy}
+                          onCheckedChange={(checked) =>
+                            setCheckedIds(
+                              checked === true ? history.data.allocations.map((row) => row.id) : [],
+                            )
+                          }
+                        />
+                        Izaberi sve ({history.data.allocations.length})
+                      </label>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy || selectedRows.length === 0}
+                        onClick={() =>
+                          withReason(
+                            () =>
+                              void change(async () => {
+                                const updated = await reverseMany.mutateAsync({
+                                  id: transaction.id,
+                                  allocationIds: selectedRows.map((row) => row.id),
+                                  reason,
+                                });
+                                setCheckedIds([]);
+                                return updated;
+                              }),
+                          )
+                        }
+                      >
+                        {reverseMany.isPending
+                          ? 'Poništavam…'
+                          : `Poništi izabrana (${selectedRows.length})`}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {history.data.allocations.map((row) => (
+                    <div
+                      key={row.id}
+                      className="bg-muted/30 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"
+                    >
+                      {history.data.allocations.length > 1 ? (
+                        <Checkbox
+                          aria-label={`Izaberi povezivanje ${row.label}`}
+                          checked={checkedIds.includes(row.id)}
+                          disabled={busy}
+                          onCheckedChange={(checked) =>
+                            setCheckedIds((current) =>
+                              checked === true
+                                ? [...current, row.id]
+                                : current.filter((id) => id !== row.id),
+                            )
+                          }
+                        />
+                      ) : null}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{row.label}</span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {formatMoney(row.amount)}
+                        </span>
+                        {row.currencyAmount != null ? ` (${formatEuro(row.currencyAmount)})` : ''}
+                        {row.exchangeDifference ? (
+                          <span className="text-muted-foreground block text-xs">
+                            Kursna razlika: {formatMoney(row.exchangeDifference)}
+                          </span>
+                        ) : null}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
+                        disabled={busy}
+                        onClick={() =>
+                          withReason(
+                            () =>
+                              void change(() =>
+                                reverse.mutateAsync({
+                                  id: transaction.id,
+                                  allocationId: row.id,
+                                  reason,
+                                }),
+                              ),
+                          )
+                        }
+                      >
+                        Poništi
+                      </Button>
+                    </div>
                   ))}
-                </ul>
-              </details>
-            ) : null}
-          </>
-        )}
-      </div>
+                </>
+              )}
+              {history.data.rounding ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted p-3 text-sm">
+                  <span>
+                    Ostalo je {formatMoney(history.data.rounding.amount)} zbog zaokruživanja. Dodaj
+                    razliku na fakturu {history.data.rounding.label} da bude zatvorena u celosti.
+                  </span>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void change(() => roundToInvoice.mutateAsync(transaction.id))}
+                  >
+                    {roundToInvoice.isPending ? 'Čuvanje…' : 'Zaokruži'}
+                  </Button>
+                </div>
+              ) : null}
+              {history.data.history.length ? (
+                <details className="text-sm">
+                  <summary className="cursor-pointer">Istorija promena</summary>
+                  <ul className="mt-2 space-y-2">
+                    {history.data.history.map((event) => (
+                      <li key={event.id}>
+                        {FINANCE_AUDIT_ACTION_LABELS[event.action] ?? event.action} ·{' '}
+                        {event.actor ?? 'Sistem'} ·{' '}
+                        {new Date(event.createdAt).toLocaleString('sr-RS')}
+                        {event.reason ? ` · ${event.reason}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
