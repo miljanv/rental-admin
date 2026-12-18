@@ -12,7 +12,7 @@ const base = {
   dueDate: '',
   supplier: 'Auto delovi',
   description: 'Filter ulja',
-  paymentMethod: 'CASH' as const,
+  paymentMethod: 'ACCOUNT' as const,
   scope: 'COMMON' as const,
   vehicleId: '',
   odometerKm: null,
@@ -53,6 +53,12 @@ describe('toCompanyExpenseWriteRequest', () => {
       vatAmount: 2_000,
       amountWithVat: 12_000,
     });
+  });
+
+  it('books a cash expense without VAT, whatever rate the form holds', () => {
+    expect(
+      toCompanyExpenseWriteRequest({ ...base, paymentMethod: 'CASH', amount: 12_000, vatRate: 20 }),
+    ).toMatchObject({ amountWithoutVat: 12_000, vatAmount: 0, amountWithVat: 12_000 });
   });
 
   it('accepts 0% VAT', () => {
