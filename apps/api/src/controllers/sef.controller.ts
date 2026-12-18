@@ -87,6 +87,17 @@ export const stornoSefInvoice = async (req: Request, res: Response): Promise<voi
   sendSuccess(res, await sefInvoiceService.stornoSefInvoice(id, comment));
 };
 
+export const getSefVatDeductionNoticePdf = async (req: Request, res: Response): Promise<void> => {
+  const { id } = validated<SefInvoiceIdParams>(req, 'params');
+  const file = await sefInvoiceService.getSefVatDeductionNoticePdf(id);
+
+  res.status(200);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', buildContentDisposition(file.fileName));
+  res.setHeader('Content-Length', String(file.content.length));
+  res.end(file.content);
+};
+
 export const listSefPurchaseInvoices = async (req: Request, res: Response): Promise<void> => {
   const query = validated<SefPurchaseInvoiceListQuery>(req, 'query');
 

@@ -114,6 +114,16 @@ type TransactionListFilters = Omit<
   'page' | 'limit' | 'sortBy' | 'sortOrder'
 >;
 
+/** The whole statement number ("157" or "IZV-03"); "0157" finds 157 too. */
+const statementNumberSearch = (search: string) => {
+  const value = search.trim();
+  const withoutZeros = value.replace(/^0+(?=\d)/, '');
+
+  return [...new Set([value, withoutZeros])].map((number) => ({
+    statementNumber: { equals: number, mode: 'insensitive' as const },
+  }));
+};
+
 const transactionListWhere = (query: TransactionListFilters) => ({
   ...(query.type ? { type: query.type } : {}),
   ...(query.category ? { category: query.category } : {}),
@@ -145,6 +155,8 @@ const transactionListWhere = (query: TransactionListFilters) => ({
           { partner: { contains: query.search, mode: 'insensitive' as const } },
           { route: { contains: query.search, mode: 'insensitive' as const } },
           { contractId: { contains: query.search, mode: 'insensitive' as const } },
+          ...statementNumberSearch(query.search),
+          { bankReference: { contains: query.search, mode: 'insensitive' as const } },
         ],
       }
     : {}),
@@ -1178,6 +1190,7 @@ export const loadStatementAllocationTargets = async (
           })),
         ],
         invoicedAt: { not: null, lte: input.occurredAt },
+        invoiceVoidedAt: null,
         paymentMethod: 'ACCOUNT',
         // Statements are in dinars; EUR invoices are closed only by EUR payments.
         invoiceCurrency: 'RSD',
@@ -2097,6 +2110,7 @@ const listTripInvoiceSettlementTargets = async (
   const trips = await prisma.trip.findMany({
     where: {
       invoicedAt: { not: null },
+      invoiceVoidedAt: null,
       paidAt: null,
       paymentMethod: 'ACCOUNT',
       ...(currency ? { invoiceCurrency: currency } : {}),
@@ -2250,7 +2264,12 @@ export const getMissingSupplyDates = async (): Promise<MissingSupplyDatesDto> =>
       orderBy: [{ issuedAt: 'asc' }, { createdAt: 'asc' }],
     }),
     prisma.trip.findMany({
-      where: { invoicedAt: { not: null }, invoiceSupplyDate: null, paymentMethod: 'ACCOUNT' },
+      where: {
+        invoicedAt: { not: null },
+        invoiceVoidedAt: null,
+        invoiceSupplyDate: null,
+        paymentMethod: 'ACCOUNT',
+      },
       include: {
         partner: { select: { type: true, companyName: true, firstName: true, lastName: true } },
       },
@@ -2509,6 +2528,10 @@ export const getSettlementTarget = async (
       throw conflict('Keš vožnja se naplaćuje samo kroz keš evidenciju.');
     }
 
+    if (record.invoiceVoidedAt) {
+      throw conflict('Faktura je odbijena ili stornirana na SEF-u i ne zatvara se uplatom.');
+    }
+
     if (record.invoiceGroupId) throw conflict('Koristite mesečnu fakturu serije.');
     if (record.paidAt && allocatedAmount <= MONEY_EPSILON)
       throw conflict('Faktura je već označena kao plaćena.');
@@ -2535,7 +2558,12 @@ export const getSettlementTarget = async (
   }
 
   const rows = await tx.trip.findMany({
-    where: { invoiceGroupId: targetId, invoicedAt: { not: null }, paymentMethod: 'ACCOUNT' },
+    where: {
+      invoiceGroupId: targetId,
+      invoicedAt: { not: null },
+      invoiceVoidedAt: null,
+      paymentMethod: 'ACCOUNT',
+    },
     include: {
       partner: { select: { type: true, companyName: true, firstName: true, lastName: true } },
     },
@@ -3025,6 +3053,7 @@ export const getFinanceReport = async (
         : prisma.trip.findMany({
             where: {
               invoicedAt: { not: null },
+              invoiceVoidedAt: null,
               paymentMethod: 'ACCOUNT',
               OR: [
                 { invoiceSupplyDate: { gte: parseDate(from), lte: parseDate(to) } },
@@ -3139,6 +3168,7 @@ export const getVatReport = async (query: FinanceReportQueryRequest): Promise<Va
     prisma.trip.findMany({
       where: {
         invoiceVatAmount: { not: null },
+        invoiceVoidedAt: null,
         paymentMethod: 'ACCOUNT',
         OR: [
           { invoiceSupplyDate: { gte: parseDate(from), lte: parseDate(to) } },

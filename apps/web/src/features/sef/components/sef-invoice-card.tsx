@@ -2,13 +2,14 @@
 
 import {
   isSefInvoiceActive,
+  isSefInvoiceVoidStatus,
   SEF_INVOICE_CANCELLABLE_STATUSES,
   SEF_INVOICE_STORNO_STATUSES,
   type SefInvoiceDto,
   type SefInvoiceStatus,
   type TripDto,
 } from '@rental-admin/shared';
-import { Ban, RefreshCw, Send, Undo2 } from 'lucide-react';
+import { Ban, FileText, RefreshCw, Send, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
@@ -22,6 +23,7 @@ import { SefInvoiceStatusBadge } from '@/features/sef/components/sef-invoice-sta
 import { SefSendDialog } from '@/features/sef/components/sef-send-dialog';
 import {
   useRefreshSefInvoiceStatus,
+  useDownloadSefVatNotice,
   useTripSefState,
   type SefInvoiceAction,
 } from '@/features/sef/hooks/use-trip-sef';
@@ -98,6 +100,7 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
   const enabled = Boolean(usage.data?.features.sef) && trip.paymentMethod !== 'CASH';
   const state = useTripSefState(trip.id, enabled);
   const refresh = useRefreshSefInvoiceStatus();
+  const vatNotice = useDownloadSefVatNotice();
   const [isSending, setIsSending] = useState(false);
   const [action, setAction] = useState<SefInvoiceAction | null>(null);
   const refreshedFor = useRef<string | null>(null);
@@ -118,7 +121,10 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
     return null;
   }
 
-  const canSend = !current || !isSefInvoiceActive(current.status) || current.status === 'PENDING';
+  // A rejected or stornoed invoice stays the trip's last one; a new invoice needs a new trip.
+  const canSend =
+    !trip.invoiceVoidStatus &&
+    (!current || !isSefInvoiceActive(current.status) || current.status === 'PENDING');
   const isRetry = current !== null && RETRYABLE.includes(current.status);
 
   return (
@@ -155,6 +161,17 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
               <Button type="button" variant="outline" onClick={() => setAction('storno')}>
                 <Undo2 className="size-4" aria-hidden />
                 Storniraj
+              </Button>
+            ) : null}
+            {current && isSefInvoiceVoidStatus(current.status) ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={vatNotice.isPending}
+                onClick={() => vatNotice.mutate(current.id)}
+              >
+                <FileText className="size-4" aria-hidden />
+                {vatNotice.isPending ? 'Pripremam…' : 'Izjava o nekorišćenju PDV-a'}
               </Button>
             ) : null}
             {canSend ? (

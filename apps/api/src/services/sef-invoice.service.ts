@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   COMPANY_PROFILE_FIELD_LABELS,
   isSefInvoiceActive,
+  isSefInvoiceVoidStatus,
   missingCompanyProfileFields,
   partnerDisplayName,
   SEF_INVOICE_CANCELLABLE_STATUSES,
@@ -29,7 +30,8 @@ import { toSefInvoiceDto, type SefInvoiceRecord } from '../utils/sef-invoice-map
 import { buildSefUbl, calculateSefInvoice } from '../utils/sef-ubl';
 import { getTenantContext, requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
-import { getCompanyProfile } from './company-profile.service';
+import { getCompanyProfile, loadCompanyIdentity } from './company-profile.service';
+import { buildVatDeductionNoticePdf } from './pdf/vat-deduction-notice-pdf';
 import { findJbkjs } from './sef-budget-register';
 import {
   cancelSalesInvoice,
@@ -47,12 +49,14 @@ import {
   type SefDraftBudgetBuyer,
   type SefDraftSupplier,
 } from './sef-invoice-draft';
+import { assertTripInvoiceNotVoided } from './sef-invoice-lock';
 import { loadSefConfiguration, type SefConfiguration } from './sef.service';
 import {
   ensureRacunNumber,
   peekSeriesNumber,
   takeSeriesNumber,
 } from './trip-billing-document.service';
+import { assertVatPeriodsOpen, tripVatEffect } from './vat-period-lock.service';
 
 const tripSelect = {
   id: true,
@@ -63,6 +67,7 @@ const tripSelect = {
   status: true,
   paymentMethod: true,
   invoicedAt: true,
+  invoiceVoidStatus: true,
   invoiceSupplyDate: true,
   invoiceDescription: true,
   priceIncludesVat: true,
@@ -758,6 +763,10 @@ const sendTargetSefInvoice = async (
     throw conflict(`Račun ${active.invoiceNumber} je već na SEF-u.`);
   }
 
+  for (const trip of target.trips) {
+    assertTripInvoiceNotVoided(trip);
+  }
+
   if (
     retryable?.status === 'PENDING' &&
     Date.now() - retryable.updatedAt.getTime() < IN_FLIGHT_MS &&
@@ -942,6 +951,33 @@ const loadInvoice = async (id: string): Promise<SefInvoiceRecord> => {
   return invoice;
 };
 
+/**
+ * A rejected or stornoed invoice no longer counts: its trips leave receivables, revenue and VAT.
+ * The invoice data stays on the trips for the record.
+ */
+const voidTripsOfInvoice = async (
+  invoice: { targetType: SefInvoiceTargetType; targetId: string },
+  status: SefInvoiceStatus,
+): Promise<void> => {
+  if (!isSefInvoiceVoidStatus(status)) {
+    return;
+  }
+
+  const voided = await prisma.trip.updateMany({
+    where: {
+      ...(invoice.targetType === 'TRIP'
+        ? { id: invoice.targetId }
+        : { invoiceGroupId: invoice.targetId }),
+      invoiceVoidedAt: null,
+    },
+    data: { invoiceVoidedAt: new Date(), invoiceVoidStatus: status },
+  });
+
+  if (voided.count > 0) {
+    logger.info('Trip invoice voided', { ...invoice, status, trips: voided.count });
+  }
+};
+
 /** SEF-side actions use the environment the invoice was sent to, whatever is set now. */
 const connectionFor = async (invoice: SefInvoiceRecord): Promise<SefConnection> => {
   const configuration = await loadSefConfiguration();
@@ -1000,6 +1036,8 @@ export const refreshSefInvoiceStatus = async (id: string): Promise<SefInvoiceDto
     });
   }
 
+  await voidTripsOfInvoice(invoice, saved.status);
+
   return toSefInvoiceDto(saved);
 };
 
@@ -1010,6 +1048,8 @@ interface SyncableInvoice {
   id: string;
   status: SefInvoiceStatus;
   sefSalesInvoiceId: string | null;
+  targetType: SefInvoiceTargetType;
+  targetId: string;
 }
 
 /**
@@ -1033,6 +1073,7 @@ const syncLiveStatus = async (
         lastError: status === 'REJECTED' || status === 'MISTAKE' ? state.comment : null,
       },
     });
+    await voidTripsOfInvoice(invoice, status);
 
     if (status === invoice.status) {
       return 'same';
@@ -1067,7 +1108,7 @@ export const refreshOpenSefInvoices = async (): Promise<{ checked: number; chang
       sefSalesInvoiceId: { not: null },
       status: { in: [...SEF_SALES_INVOICE_FILTER_STATUSES.WAITING, 'UNKNOWN'] },
     },
-    select: { id: true, status: true, sefSalesInvoiceId: true },
+    select: { id: true, status: true, sefSalesInvoiceId: true, targetType: true, targetId: true },
     orderBy: { statusCheckedAt: { sort: 'asc', nulls: 'first' } },
     take: REFRESH_OPEN_LIMIT,
   });
@@ -1132,7 +1173,14 @@ export const syncSefInvoiceStatusChanges = async (
       environment: configuration.environment,
       sefSalesInvoiceId: { in: [...changedAt.keys()] },
     },
-    select: { id: true, status: true, sefSalesInvoiceId: true, statusCheckedAt: true },
+    select: {
+      id: true,
+      status: true,
+      sefSalesInvoiceId: true,
+      statusCheckedAt: true,
+      targetType: true,
+      targetId: true,
+    },
   });
   let changed = 0;
 
@@ -1177,6 +1225,7 @@ export const cancelSefInvoice = async (id: string, comment: string): Promise<Sef
   });
 
   logger.info('SEF invoice cancelled', { sefInvoiceId: id, status: saved.status });
+  await voidTripsOfInvoice(invoice, saved.status);
   await recordAuditEvent({
     action: 'SEF_INVOICE_CANCELLED',
     entityType: 'SefInvoice',
@@ -1195,6 +1244,23 @@ export const stornoSefInvoice = async (id: string, comment: string): Promise<Sef
       'Stornirati se može samo račun koji je kupac prihvatio. Račun koji još čeka odgovor se otkazuje.',
     );
   }
+
+  // Storno takes the invoice out of VAT, so a month whose return was filed stays as filed.
+  const stornoTrips = await prisma.trip.findMany({
+    where:
+      invoice.targetType === 'TRIP'
+        ? { id: invoice.targetId }
+        : { invoiceGroupId: invoice.targetId },
+    select: {
+      paymentMethod: true,
+      invoiceVatAmount: true,
+      invoiceSupplyDate: true,
+      invoicedAt: true,
+    },
+  });
+  await assertVatPeriodsOpen(
+    stornoTrips.map((trip) => ({ before: tripVatEffect(trip), after: null })),
+  );
 
   const salesInvoiceId = requireSalesInvoiceId(invoice);
   const connection = await connectionFor(invoice);
@@ -1218,6 +1284,7 @@ export const stornoSefInvoice = async (id: string, comment: string): Promise<Sef
   });
 
   logger.info('SEF invoice storno', { sefInvoiceId: id, status: saved.status });
+  await voidTripsOfInvoice(invoice, saved.status);
   await recordAuditEvent({
     action: 'SEF_INVOICE_STORNO',
     entityType: 'SefInvoice',
@@ -1226,4 +1293,80 @@ export const stornoSefInvoice = async (id: string, comment: string): Promise<Sef
   });
 
   return toSefInvoiceDto(saved);
+};
+
+const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
+
+const lastDayOfMonth = (isoDate: string): string => {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+  return `${isoDate.slice(0, 7)}-${String(day).padStart(2, '0')}`;
+};
+
+/**
+ * "Izjava o nekorišćenju PDV-a" for a rejected or stornoed invoice: the buyer confirms it reduced
+ * (or never used) the input VAT. The VAT period is the supply month; the certification date is
+ * the day the invoice was rejected or stornoed, the buyer writes the place.
+ */
+export const getSefVatDeductionNoticePdf = async (
+  id: string,
+): Promise<{ fileName: string; content: Buffer }> => {
+  const invoice = await loadInvoice(id);
+
+  if (!isSefInvoiceVoidStatus(invoice.status)) {
+    throw badRequest(
+      'Izjava o nekorišćenju PDV-a pravi se samo za fakturu koju je kupac odbio ili koja je stornirana.',
+    );
+  }
+
+  const trips = await prisma.trip.findMany({
+    where:
+      invoice.targetType === 'TRIP'
+        ? { id: invoice.targetId }
+        : { invoiceGroupId: invoice.targetId },
+    select: {
+      partnerId: true,
+      invoicedAt: true,
+      invoiceSupplyDate: true,
+      invoiceVoidedAt: true,
+    },
+    orderBy: { departureDate: 'asc' },
+  });
+  const first = trips[0];
+  const supplyDate = first?.invoiceSupplyDate ?? first?.invoicedAt;
+
+  if (!first || !supplyDate) {
+    throw notFound('Vožnja ove fakture nije pronađena.');
+  }
+
+  const partner = await loadPartner(first.partnerId);
+
+  if (!partner) {
+    throw badRequest('Faktura nema kupca iz evidencije, pa izjava ne može da se popuni.');
+  }
+
+  const supplyIso = toIsoDate(supplyDate);
+  const content = await buildVatDeductionNoticePdf({
+    supplier: await loadCompanyIdentity(),
+    buyer: {
+      name: partnerDisplayName(partner),
+      address: partner.address,
+      city: partner.city,
+      pib: partner.pib,
+      registrationNumber: partner.registrationNumber,
+    },
+    documentNumber: invoice.invoiceNumber,
+    // SEF dates an invoice the day it is sent.
+    documentDate: invoice.sentAt
+      ? belgradeToday(invoice.sentAt)
+      : toIsoDate(first.invoicedAt ?? supplyDate),
+    periodFrom: `${supplyIso.slice(0, 7)}-01`,
+    periodTo: lastDayOfMonth(supplyIso),
+    vatAmount: invoice.vatAmount,
+    certifiedOn: belgradeToday(first.invoiceVoidedAt ?? invoice.statusCheckedAt ?? new Date()),
+  });
+
+  return { fileName: `Izjava-PDV-${invoice.invoiceNumber}.pdf`, content };
 };

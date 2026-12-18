@@ -1238,6 +1238,10 @@ model Trip {
   invoiceGrossAmount         Float?
   /// Shared by every day of one monthly series invoice.
   invoiceGroupId             String?
+  /// Set when the buyer rejected the invoice on SEF or it was stornoed: the invoice stays on the
+  /// trip for the record but leaves receivables, revenue and VAT. A new invoice needs a new trip.
+  invoiceVoidedAt            DateTime?
+  invoiceVoidStatus          SefInvoiceStatus?
   /// Invoice currency. EUR invoices keep `invoiceDomesticAmount`/`invoiceForeignAmount` as typed in
   /// EUR; net/VAT/gross columns hold the dinar value at `invoiceExchangeRate`.
   invoiceCurrency            Currency       @default(RSD)

@@ -84,6 +84,15 @@ describe('tripVehicleShare', () => {
 });
 
 describe('tripRevenue', () => {
+  it('earns nothing on a trip whose invoice was rejected or stornoed', () => {
+    expect(
+      tripRevenue(trip({ invoiceGrossAmount: 66000, price: 60000, invoiceVoided: true })),
+    ).toEqual({
+      amount: 0,
+      source: 'NONE',
+    });
+  });
+
   it('uses the invoice, then cash, then the agreed price', () => {
     expect(tripRevenue(trip({ invoiceGrossAmount: 100, cashAmount: 50, price: 10 }))).toEqual({
       amount: 100,

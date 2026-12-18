@@ -12,8 +12,9 @@ import type {
   TripKmSource,
   TripStatus,
   TripVehicleDto,
+  SefInvoiceStatus,
 } from '@rental-admin/shared';
-import { tripVehicleDistanceKm } from '@rental-admin/shared';
+import { isSefInvoiceVoidStatus, tripVehicleDistanceKm } from '@rental-admin/shared';
 
 import { toTripTransportPermitDto } from './transport-permit-mapper';
 
@@ -117,6 +118,8 @@ export interface TripRecord {
   seriesId: string | null;
   paidAt: Date | null;
   invoicedAt: Date | null;
+  invoiceVoidedAt: Date | null;
+  invoiceVoidStatus: SefInvoiceStatus | null;
   invoiceSupplyDate: Date | null;
   invoiceDueDate: Date | null;
   startKm: number | null;
@@ -188,6 +191,11 @@ export const toTripDto = (record: TripRecord): TripDto => ({
   carrier: record.carrier ? toTripPartnerDto(record.carrier) : null,
   paidAt: record.paidAt ? toIsoDate(record.paidAt) : null,
   invoicedAt: record.invoicedAt ? toIsoDate(record.invoicedAt) : null,
+  invoiceVoidStatus:
+    record.invoiceVoidStatus && isSefInvoiceVoidStatus(record.invoiceVoidStatus)
+      ? record.invoiceVoidStatus
+      : null,
+  invoiceVoidedAt: record.invoiceVoidedAt ? record.invoiceVoidedAt.toISOString() : null,
   invoiceSupplyDate: record.invoiceSupplyDate ? toIsoDate(record.invoiceSupplyDate) : null,
   invoiceDueDate: record.invoiceDueDate ? toIsoDate(record.invoiceDueDate) : null,
   startKm: record.startKm,

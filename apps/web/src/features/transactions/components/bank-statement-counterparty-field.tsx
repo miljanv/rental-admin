@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { partnerSelectLabel, type BankStatementPreviewRowDto } from '@rental-admin/shared';
 
+import { SearchSpinner } from '@/components/common/search-status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePartners } from '@/features/partners/hooks/use-partners';
@@ -28,6 +29,7 @@ function CounterpartySelect({
   onSearchChange,
   options,
   isPending,
+  isSearching,
   isError,
   onChange,
 }: CounterpartyFieldProps & {
@@ -35,6 +37,7 @@ function CounterpartySelect({
   onSearchChange: (value: string) => void;
   options: CounterpartyOption[];
   isPending: boolean;
+  isSearching: boolean;
   isError: boolean;
 }) {
   const currentOption =
@@ -50,14 +53,17 @@ function CounterpartySelect({
 
   return (
     <div className="space-y-1.5">
-      <Input
-        aria-label={`Pretraga stranke za stavku ${row.id}`}
-        className="h-8"
-        placeholder={row.type === 'INCOME' ? 'Pretraži kupce' : 'Pretraži dobavljače'}
-        value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
-        disabled={disabled}
-      />
+      <div className="relative">
+        <Input
+          aria-label={`Pretraga stranke za stavku ${row.id}`}
+          className="h-8 pr-9"
+          placeholder={row.type === 'INCOME' ? 'Pretraži kupce' : 'Pretraži dobavljače'}
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          disabled={disabled}
+        />
+        <SearchSpinner active={isSearching} />
+      </div>
       <select
         aria-label={`Stranka za stavku ${row.id}`}
         className="border-input h-8 w-full rounded-md border bg-background px-2 text-xs"
@@ -76,7 +82,7 @@ function CounterpartySelect({
         ))}
       </select>
       {isError ? <p className="text-xs text-destructive">Stranke nisu učitane.</p> : null}
-      {!isPending && !isError && search && options.length === 0 ? (
+      {!isPending && !isSearching && !isError && search && options.length === 0 ? (
         <p className="text-xs text-muted-foreground">Nema rezultata pretrage.</p>
       ) : null}
     </div>
@@ -104,6 +110,7 @@ function PartnerField(props: CounterpartyFieldProps) {
       onSearchChange={setSearch}
       options={options}
       isPending={query.isPending}
+      isSearching={query.isFetching}
       isError={query.isError}
     />
   );
@@ -130,6 +137,7 @@ function SupplierField(props: CounterpartyFieldProps) {
       onSearchChange={setSearch}
       options={options}
       isPending={query.isPending}
+      isSearching={query.isFetching}
       isError={query.isError}
     />
   );

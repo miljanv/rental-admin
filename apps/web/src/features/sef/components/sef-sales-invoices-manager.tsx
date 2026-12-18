@@ -1,12 +1,13 @@
 'use client';
 
 import {
+  isSefInvoiceVoidStatus,
   SEF_SALES_INVOICE_FILTER_LABELS,
   SEF_SALES_INVOICE_FILTERS,
   type SefSalesInvoiceFilter,
   type SefSalesInvoiceListItemDto,
 } from '@rental-admin/shared';
-import { ExternalLink, RefreshCw, Send } from 'lucide-react';
+import { ExternalLink, FileText, RefreshCw, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useDeferredValue, useState } from 'react';
 
@@ -33,6 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { SefInvoiceStatusBadge } from '@/features/sef/components/sef-invoice-status-badge';
+import { useDownloadSefVatNotice } from '@/features/sef/hooks/use-trip-sef';
 import {
   useRefreshOpenSefInvoices,
   useSefSalesInvoices,
@@ -68,6 +70,7 @@ export function SefSalesInvoicesManager() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search.trim());
+  const vatNotice = useDownloadSefVatNotice();
   const query = useSefSalesInvoices({
     page,
     limit: PAGE_SIZE,
@@ -222,6 +225,18 @@ export function SefSalesInvoicesManager() {
                             ) : null}
                           </TableCell>
                           <TableCell className="pr-6 text-right">
+                            {isSefInvoiceVoidStatus(invoice.status) ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={vatNotice.isPending && vatNotice.variables === invoice.id}
+                                onClick={() => vatNotice.mutate(invoice.id)}
+                              >
+                                <FileText className="size-4" aria-hidden />
+                                Izjava PDV
+                              </Button>
+                            ) : null}
                             {invoice.tripId ? (
                               <Button type="button" size="sm" variant="ghost" asChild>
                                 <Link href={`/trips/${invoice.tripId}`}>

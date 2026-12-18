@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/common/error-state';
+import { SearchSpinner } from '@/components/common/search-status';
 import { usePartners } from '@/features/partners/hooks/use-partners';
 import { useSuppliers } from '@/features/suppliers/hooks/use-suppliers';
 import {
@@ -93,13 +94,17 @@ export function PaymentSettlementControls({
             Bankovni račun ima prednost, zatim jednoznačno poklapanje po nazivu. Ako stranka nije
             prepoznata, izaberite je ovde. Povezivanje ne zatvara račune.
           </p>
-          <Input
-            aria-label="Pretraga stranke"
-            placeholder="Pretraži kupca ili dobavljača"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            disabled={busy}
-          />
+          <div className="relative">
+            <Input
+              aria-label="Pretraga stranke"
+              className="pr-9"
+              placeholder="Pretraži kupca ili dobavljača"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              disabled={busy}
+            />
+            <SearchSpinner active={optionsQuery.isFetching} />
+          </div>
           {optionsQuery.isError ? (
             <ErrorState
               error={optionsQuery.error}
@@ -129,7 +134,7 @@ export function PaymentSettlementControls({
               ))}
             </select>
           )}
-          {!optionsQuery.isPending && !optionsQuery.isError && !options.length ? (
+          {!optionsQuery.isFetching && !optionsQuery.isError && !options.length ? (
             <p className="text-sm text-muted-foreground">Nema rezultata pretrage.</p>
           ) : null}
           {canRememberAccount ? (

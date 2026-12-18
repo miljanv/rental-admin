@@ -3,6 +3,7 @@
 import {
   groupTripsByDepartureDate,
   PAYMENT_METHOD_LABELS,
+  SEF_INVOICE_STATUS_LABELS,
   TRIP_BILLING_STATUS_LABELS,
   tripBillingStatus,
   tripVehicleCountLabel,
@@ -44,6 +45,7 @@ const BILLING_STATUS_CLASS: Record<TripBillingStatus, string> = {
   UNINVOICED: 'bg-orange-500 text-white hover:bg-orange-600',
   INVOICED: 'bg-red-600 text-white hover:bg-red-700',
   PAID: 'bg-emerald-600 text-white hover:bg-emerald-700',
+  VOIDED: 'bg-muted text-muted-foreground line-through hover:bg-muted',
 };
 
 function TruncatedHint({
@@ -150,8 +152,9 @@ function TripRow({
   onSettle: (trip: TripDto) => void;
 }) {
   const billingStatus = tripBillingStatus(trip);
-  const billingLabel =
-    trip.paymentMethod === 'CASH' && trip.cashRecordedAt
+  const billingLabel = trip.invoiceVoidStatus
+    ? SEF_INVOICE_STATUS_LABELS[trip.invoiceVoidStatus]
+    : trip.paymentMethod === 'CASH' && trip.cashRecordedAt
       ? billingStatus === 'PAID'
         ? 'Naplaćeno'
         : 'Za naplatu'
@@ -218,6 +221,8 @@ function TripRow({
               'border-red-500 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950',
           )}
           onClick={() => onInvoice(trip)}
+          disabled={billingStatus === 'VOIDED'}
+          title={billingStatus === 'VOIDED' ? 'Faktura je odbijena ili stornirana.' : undefined}
         >
           {trip.price != null ? formatMoney(trip.price) : 'Fakturiši'}
         </Button>

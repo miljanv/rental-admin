@@ -124,6 +124,17 @@ export const SEF_INVOICE_STORNO_STATUSES: readonly SefInvoiceStatus[] = [
   'ARCHIVED',
 ];
 
+/**
+ * The buyer rejected it, or it was stornoed: the invoice no longer counts. Its trip leaves
+ * receivables, revenue and VAT, and a new invoice needs a new trip.
+ */
+export const SEF_INVOICE_VOID_STATUSES = ['REJECTED', 'STORNO'] as const;
+
+export type SefInvoiceVoidStatus = (typeof SEF_INVOICE_VOID_STATUSES)[number];
+
+export const isSefInvoiceVoidStatus = (status: SefInvoiceStatus): status is SefInvoiceVoidStatus =>
+  (SEF_INVOICE_VOID_STATUSES as readonly SefInvoiceStatus[]).includes(status);
+
 export type SefInvoiceTargetType = 'TRIP' | 'TRIP_SERIES_MONTH';
 
 /** Groups of the outgoing invoices list ("Izlazni računi"). */

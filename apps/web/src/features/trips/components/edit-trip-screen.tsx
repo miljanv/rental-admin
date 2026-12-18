@@ -2,6 +2,7 @@
 
 import { ErrorState } from '@/components/common/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TripBillingCard } from '@/features/trips/components/trip-billing-card';
 import { TripForm } from '@/features/trips/components/trip-form';
 import { useTrip } from '@/features/trips/hooks/use-trip';
 
@@ -37,5 +38,10 @@ export function EditTripScreen({ tripId }: EditTripScreenProps) {
     );
   }
 
-  return <TripForm trip={query.data} />;
+  return (
+    <div className="space-y-6">
+      <TripForm trip={query.data} />
+      <TripBillingCard trip={query.data} />
+    </div>
+  );
 }

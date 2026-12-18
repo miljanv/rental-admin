@@ -2,14 +2,13 @@
 
 import {
   contractRouteLabel,
-  PAYMENT_METHOD_LABELS,
   tripClientDisplayName,
   tripPickupAddress,
   tripRouteLabel,
   tripVehicleDisplay,
   type TripDto,
 } from '@rental-admin/shared';
-import { FileText, Pencil, ReceiptText, Trash2 } from 'lucide-react';
+import { FileText, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -22,10 +21,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useGenerateContractDocument } from '@/features/contract-documents/hooks/use-generate-contract-document';
 import { transportPermitLabel } from '@/features/transport-permits/lib/transport-permit';
 import { DeleteTripDialog } from '@/features/trips/components/delete-trip-dialog';
-import { TripInvoiceSheet } from '@/features/trips/components/trip-invoice-sheet';
+import { TripBillingCard } from '@/features/trips/components/trip-billing-card';
 import { TripDriverReportsCard } from '@/features/driver-reports/components/trip-driver-reports-card';
-import { SefInvoiceCard } from '@/features/sef/components/sef-invoice-card';
-import { SefLockNotice } from '@/features/sef/components/sef-lock-notice';
 import { useTripSefLock } from '@/features/sef/hooks/use-trip-sef';
 import { TripSettlementSection } from '@/features/trips/components/trip-settlement-section';
 import { TripStatusBadge } from '@/features/trips/components/trip-status-badge';
@@ -50,10 +47,8 @@ function DetailItem({ label, value }: DetailItemProps) {
   );
 }
 
-function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => void }) {
-  const sefLock = useTripSefLock(trip);
+function TripOverview({ trip }: { trip: TripDto }) {
   const generateContractDocument = useGenerateContractDocument(trip.contract?.id ?? '');
-  const billingDate = trip.paymentMethod === 'CASH' ? trip.cashRecordedAt : trip.invoicedAt;
 
   return (
     <div className="space-y-6">
@@ -206,59 +201,7 @@ function TripOverview({ trip, onInvoice }: { trip: TripDto; onInvoice: () => voi
 
       <TripDriverReportsCard trip={trip} />
 
-      <Card className="shadow-none">
-        <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1.5">
-            <CardTitle>
-              {trip.paymentMethod === 'CASH' ? 'Keš evidencija' : 'Fakturisanje'}
-            </CardTitle>
-            <CardDescription>
-              {trip.paymentMethod === 'CASH'
-                ? 'Interna evidencija koja ne ulazi u zvanične finansije.'
-                : 'Cena i način plaćanja unose se kroz jedinstven tok fakturisanja.'}
-            </CardDescription>
-          </div>
-          <Button type="button" onClick={onInvoice} disabled={sefLock !== null}>
-            <ReceiptText className="size-4" aria-hidden />
-            {billingDate
-              ? trip.paymentMethod === 'CASH'
-                ? 'Izmeni keš vožnju'
-                : 'Izmeni fakturu'
-              : 'Fakturiši'}
-          </Button>
-        </CardHeader>
-        {billingDate ? (
-          <CardContent className="space-y-4">
-            {sefLock ? <SefLockNotice invoice={sefLock} /> : null}
-            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <DetailItem
-                label={trip.paymentMethod === 'CASH' ? 'Datum evidencije' : 'Datum fakture'}
-                value={formatDate(billingDate)}
-              />
-              {trip.paymentMethod === 'ACCOUNT' ? (
-                <DetailItem
-                  label="Datum prometa"
-                  value={trip.invoiceSupplyDate ? formatDate(trip.invoiceSupplyDate) : '—'}
-                />
-              ) : null}
-              <DetailItem
-                label="Ukupno"
-                value={formatMoney(
-                  trip.paymentMethod === 'CASH'
-                    ? (trip.cashAmount ?? trip.price)
-                    : (trip.invoiceGrossAmount ?? trip.price),
-                )}
-              />
-              <DetailItem
-                label="Način plaćanja"
-                value={trip.paymentMethod ? PAYMENT_METHOD_LABELS[trip.paymentMethod] : '—'}
-              />
-            </dl>
-          </CardContent>
-        ) : null}
-      </Card>
-
-      <SefInvoiceCard trip={trip} />
+      <TripBillingCard trip={trip} />
 
       {trip.itinerary ? (
         <Card className="shadow-none">
@@ -326,7 +269,6 @@ function DeleteTripButton({ trip, onDelete }: { trip: TripDto; onDelete: () => v
 export function TripProfile({ tripId }: TripProfileProps) {
   const query = useTrip(tripId);
   const [tripToDelete, setTripToDelete] = useState<TripDto | null>(null);
-  const [invoiceTarget, setInvoiceTarget] = useState<TripDto | null>(null);
 
   if (query.isPending) {
     return (
@@ -375,18 +317,9 @@ export function TripProfile({ tripId }: TripProfileProps) {
       />
 
       <div className="space-y-6">
-        <TripOverview trip={trip} onInvoice={() => setInvoiceTarget(trip)} />
+        <TripOverview trip={trip} />
         <TripSettlementSection tripId={trip.id} />
       </div>
-
-      <TripInvoiceSheet
-        trip={invoiceTarget}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
-            setInvoiceTarget(null);
-          }
-        }}
-      />
 
       <DeleteTripDialog
         trip={tripToDelete}

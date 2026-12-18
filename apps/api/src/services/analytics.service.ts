@@ -238,6 +238,7 @@ export const getBusinessAnalytics = async (
           { invoiceSupplyDate: null, invoicedAt: { gte: fromDate, lte: toDate } },
         ],
         invoiceGrossAmount: { not: null },
+        invoiceVoidedAt: null,
         paymentMethod: 'ACCOUNT',
       },
       select: {

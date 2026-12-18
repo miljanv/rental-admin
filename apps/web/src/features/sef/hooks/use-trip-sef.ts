@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import {
   cancelSefInvoice,
+  downloadSefVatNoticePdf,
   fetchSefInvoicePreview,
   fetchTripSefState,
   refreshSefInvoiceStatus,
@@ -19,6 +20,7 @@ import {
 } from '@/features/sef/api/sef-api';
 import { useOrganizationUsage } from '@/features/auth/hooks/use-organization-usage';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { saveBlob } from '@/lib/download';
 import { queryKeys } from '@/lib/query-keys';
 
 /** How often an open screen re-reads statuses the API synced from SEF (our database, not SEF). */
@@ -137,3 +139,13 @@ export const useSefInvoiceAction = () => {
     },
   });
 };
+
+/** Downloads the buyer's VAT notice ("Izjava o nekorišćenju PDV-a") of a rejected/stornoed invoice. */
+export const useDownloadSefVatNotice = () =>
+  useMutation({
+    mutationFn: (invoiceId: string) => downloadSefVatNoticePdf(invoiceId),
+    onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName),
+    onError: (error) => {
+      toast.error('Izjava nije preuzeta.', { description: getApiErrorMessage(error) });
+    },
+  });

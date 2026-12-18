@@ -232,6 +232,8 @@ export const getPartnerLedger = async (
   const trips = await prisma.trip.findMany({
     where: {
       invoicedAt: { not: null },
+      // A rejected or stornoed invoice is no longer owed.
+      invoiceVoidedAt: null,
       paymentMethod: 'ACCOUNT',
       OR: [{ partnerId: id }, ...legacyClientMatches],
       // An invoice belongs to the period of its supply date (invoice date when it has none).

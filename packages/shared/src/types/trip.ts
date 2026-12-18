@@ -2,6 +2,7 @@ import type { PartnerType } from './partner';
 import type { Currency, PaymentMethod } from './transaction';
 import type { PaginationMeta } from './api';
 import type { TripTransportPermitDto } from './transport-permit';
+import type { SefInvoiceVoidStatus } from './sef';
 
 export const TRIP_STATUSES = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'FREE'] as const;
 
@@ -16,7 +17,7 @@ export const TRIP_STATUS_LABELS: Record<TripStatus, string> = {
 };
 
 /** Customer billing state shown on the schedule. Operational `TripStatus` stays on the trip itself. */
-export const TRIP_BILLING_STATUSES = ['UNINVOICED', 'INVOICED', 'PAID'] as const;
+export const TRIP_BILLING_STATUSES = ['UNINVOICED', 'INVOICED', 'PAID', 'VOIDED'] as const;
 
 export type TripBillingStatus = (typeof TRIP_BILLING_STATUSES)[number];
 
@@ -24,13 +25,19 @@ export const TRIP_BILLING_STATUS_LABELS: Record<TripBillingStatus, string> = {
   UNINVOICED: 'Nije fakturisano',
   INVOICED: 'Fakturisano',
   PAID: 'Plaćeno',
+  VOIDED: 'Faktura poništena',
 };
 
 export const tripBillingStatus = (trip: {
   invoicedAt: string | null;
   paidAt: string | null;
   cashRecordedAt?: string | null;
+  invoiceVoidStatus?: SefInvoiceVoidStatus | null;
 }): TripBillingStatus => {
+  if (trip.invoiceVoidStatus) {
+    return 'VOIDED';
+  }
+
   if (trip.paidAt) {
     return 'PAID';
   }
@@ -283,6 +290,12 @@ export interface TripDto {
   carrier: TripPartnerDto | null;
   paidAt: string | null;
   invoicedAt: string | null;
+  /**
+   * Set when the buyer rejected the invoice on SEF or it was stornoed. The invoice data stays for
+   * the record, but it is out of receivables, revenue and VAT, and the trip cannot be invoiced again.
+   */
+  invoiceVoidStatus: SefInvoiceVoidStatus | null;
+  invoiceVoidedAt: string | null;
   /** Date when the invoiced transport service was supplied. */
   invoiceSupplyDate: string | null;
   /** Payment due date as saved with the invoice; null on invoices issued before it existed. */

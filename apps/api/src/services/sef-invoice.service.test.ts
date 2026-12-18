@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
     trip: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
     partner: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     tripBillingDocument: { findFirst: vi.fn() },
+    vatReturn: { findFirst: vi.fn() },
     sefInvoice: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -29,12 +30,20 @@ const mocks = vi.hoisted(() => ({
   ensureRacunNumber: vi.fn(),
   takeSeriesNumber: vi.fn(),
   peekSeriesNumber: vi.fn(),
+  loadCompanyIdentity: vi.fn(),
+  buildVatDeductionNoticePdf: vi.fn(),
 }));
 
 vi.mock('../config/prisma', () => ({ prisma: mocks.prisma, prismaUnscoped: mocks.prisma }));
 vi.mock('./audit.service', () => ({ recordAuditEvent: vi.fn() }));
 vi.mock('./sef.service', () => ({ loadSefConfiguration: mocks.loadSefConfiguration }));
-vi.mock('./company-profile.service', () => ({ getCompanyProfile: mocks.getCompanyProfile }));
+vi.mock('./company-profile.service', () => ({
+  getCompanyProfile: mocks.getCompanyProfile,
+  loadCompanyIdentity: mocks.loadCompanyIdentity,
+}));
+vi.mock('./pdf/vat-deduction-notice-pdf', () => ({
+  buildVatDeductionNoticePdf: mocks.buildVatDeductionNoticePdf,
+}));
 vi.mock('./sef-budget-register', () => ({ findJbkjs: mocks.findJbkjs }));
 vi.mock('./trip-billing-document.service', () => ({
   ensureRacunNumber: mocks.ensureRacunNumber,
@@ -59,6 +68,8 @@ import {
   syncSefInvoiceStatusChanges,
   sendTripSefInvoice,
   toSefInvoiceStatus,
+  stornoSefInvoice,
+  getSefVatDeductionNoticePdf,
 } from './sef-invoice.service';
 
 const asFirm = <T>(work: () => Promise<T>): Promise<T> =>
@@ -690,5 +701,121 @@ describe('syncSefInvoiceStatusChanges', () => {
 
     await expect(asFirm(() => syncSefInvoiceStatusChanges())).resolves.toEqual({ changed: 0 });
     expect(mocks.client.listSalesInvoiceChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe('rejected or stornoed invoices', () => {
+  it('takes the trip out of finance when SEF reports the buyer rejected it', async () => {
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      { id: 'a', status: 'SENT', sefSalesInvoiceId: '1', targetType: 'TRIP', targetId: 'trip-1' },
+      { id: 'b', status: 'SENT', sefSalesInvoiceId: '2', targetType: 'TRIP', targetId: 'trip-2' },
+    ]);
+    mocks.prisma.trip.updateMany.mockResolvedValue({ count: 1 });
+    mocks.client.getSalesInvoice
+      .mockResolvedValueOnce({ status: 'Rejected', comment: 'Pogrešan iznos' })
+      .mockResolvedValueOnce({ status: 'Approved', comment: null });
+
+    await asFirm(() => refreshOpenSefInvoices());
+
+    expect(mocks.prisma.trip.updateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.prisma.trip.updateMany).toHaveBeenCalledWith({
+      where: { id: 'trip-1', invoiceVoidedAt: null },
+      data: { invoiceVoidedAt: expect.any(Date), invoiceVoidStatus: 'REJECTED' },
+    });
+  });
+
+  it('voids every day of a stornoed monthly series invoice', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({
+        status: 'APPROVED',
+        sefSalesInvoiceId: '5896433',
+        targetType: 'TRIP_SERIES_MONTH',
+        targetId: 'group-1',
+      }),
+    );
+    mocks.prisma.trip.findMany.mockResolvedValueOnce([]);
+    mocks.prisma.trip.updateMany.mockResolvedValue({ count: 20 });
+    mocks.client.stornoSalesInvoice.mockResolvedValue({ status: 'Storno', comment: null });
+    mocks.prisma.sefInvoice.update.mockImplementation(async ({ data }) =>
+      row({ ...data, sefSalesInvoiceId: '5896433' }),
+    );
+
+    await asFirm(() => stornoSefInvoice('sef-1', 'Pogrešna cena'));
+
+    expect(mocks.prisma.trip.updateMany).toHaveBeenCalledWith({
+      where: { invoiceGroupId: 'group-1', invoiceVoidedAt: null },
+      data: { invoiceVoidedAt: expect.any(Date), invoiceVoidStatus: 'STORNO' },
+    });
+  });
+
+  it('does not storno an invoice whose VAT month was already filed', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({ status: 'APPROVED', sefSalesInvoiceId: '5896433' }),
+    );
+    mocks.prisma.trip.findMany.mockResolvedValueOnce([
+      {
+        paymentMethod: 'ACCOUNT',
+        invoiceVatAmount: 2200,
+        invoiceSupplyDate: new Date('2026-09-22T00:00:00.000Z'),
+        invoicedAt: new Date('2026-09-22T00:00:00.000Z'),
+      },
+    ]);
+    mocks.prisma.vatReturn.findFirst.mockResolvedValue({
+      year: 2026,
+      month: 9,
+      filedAt: new Date('2026-10-15T00:00:00.000Z'),
+    });
+
+    await expect(asFirm(() => stornoSefInvoice('sef-1', 'Pogrešna cena'))).rejects.toThrow(
+      'PDV prijava za 09/2026',
+    );
+    expect(mocks.client.stornoSalesInvoice).not.toHaveBeenCalled();
+  });
+});
+
+describe('getSefVatDeductionNoticePdf', () => {
+  it('fills the notice from the supply month and the day the buyer rejected it', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({
+        status: 'REJECTED',
+        invoiceNumber: '26-RN002000332',
+        vatAmount: 2200,
+        sentAt: new Date('2026-09-22T08:00:00.000Z'),
+      }),
+    );
+    mocks.prisma.trip.findMany.mockResolvedValueOnce([
+      {
+        partnerId: 'partner-1',
+        invoicedAt: new Date('2026-09-22T00:00:00.000Z'),
+        invoiceSupplyDate: new Date('2026-08-30T00:00:00.000Z'),
+        invoiceVoidedAt: new Date('2026-09-24T10:00:00.000Z'),
+      },
+    ]);
+    mocks.loadCompanyIdentity.mockResolvedValue({ legalName: 'Rental Travel' });
+    mocks.buildVatDeductionNoticePdf.mockResolvedValue(Buffer.from('%PDF'));
+
+    const file = await asFirm(() => getSefVatDeductionNoticePdf('sef-1'));
+
+    expect(file.fileName).toBe('Izjava-PDV-26-RN002000332.pdf');
+    expect(mocks.buildVatDeductionNoticePdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentNumber: '26-RN002000332',
+        documentDate: '2026-09-22',
+        periodFrom: '2026-08-01',
+        periodTo: '2026-08-31',
+        vatAmount: 2200,
+        certifiedOn: '2026-09-24',
+        buyer: expect.objectContaining({ name: 'OMV Srbija doo', pib: '101987198' }),
+      }),
+    );
+  });
+
+  it('is only for a rejected or stornoed invoice', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(row({ status: 'APPROVED' }));
+
+    await expect(asFirm(() => getSefVatDeductionNoticePdf('sef-1'))).rejects.toThrow(
+      'samo za fakturu koju je kupac odbio ili koja je stornirana',
+    );
+    expect(mocks.buildVatDeductionNoticePdf).not.toHaveBeenCalled();
   });
 });

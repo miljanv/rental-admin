@@ -41,6 +41,8 @@ const record: TripRecord = {
   seriesId: null,
   paidAt: new Date('2026-09-05T00:00:00.000Z'),
   invoicedAt: new Date('2026-09-02T00:00:00.000Z'),
+  invoiceVoidedAt: null,
+  invoiceVoidStatus: null,
   invoiceSupplyDate: new Date('2026-09-01T00:00:00.000Z'),
   invoiceDueDate: new Date('2026-09-17T00:00:00.000Z'),
   startKm: 120_000,

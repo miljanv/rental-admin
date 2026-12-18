@@ -456,7 +456,7 @@ export function FinanceManager() {
                       id="transaction-search"
                       value={searchInput}
                       onChange={(event) => setSearchInput(event.target.value)}
-                      placeholder="Dobavljač ili napomena"
+                      placeholder="Stranka, napomena ili broj izvoda"
                       className="pr-9"
                     />
                     <SearchSpinner active={isSearching} />

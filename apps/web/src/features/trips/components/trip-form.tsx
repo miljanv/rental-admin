@@ -14,7 +14,7 @@ import {
   type TripWriteRequest,
 } from '@rental-admin/shared';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { DateField } from '@/components/common/date-field';
@@ -94,6 +94,18 @@ export function TripForm({ trip }: TripFormProps) {
     resolver: zodResolver(tripFormSchema),
     defaultValues: trip ? toTripFormValues(trip) : EMPTY_TRIP_FORM,
   });
+
+  // Invoicing from the edit screen changes price and payment method on the server; take them over,
+  // or saving the form afterwards would write the old values back.
+  const billedPrice = trip?.price;
+  const billedPaymentMethod = trip?.paymentMethod;
+  useEffect(() => {
+    if (!isEdit) {
+      return;
+    }
+    form.resetField('price', { defaultValue: billedPrice ?? null });
+    form.resetField('paymentMethod', { defaultValue: billedPaymentMethod ?? null });
+  }, [form, isEdit, billedPrice, billedPaymentMethod]);
 
   const errors = form.formState.errors;
   const vehicleIds = useWatch({ control: form.control, name: 'vehicleIds' }) ?? [];

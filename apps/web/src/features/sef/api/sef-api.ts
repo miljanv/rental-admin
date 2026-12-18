@@ -154,6 +154,27 @@ export const fetchSefPurchaseInvoices = async (
   return unwrap(response.data);
 };
 
+/** "Izjava o nekorišćenju PDV-a" for a rejected or stornoed invoice, filled for its buyer. */
+export const downloadSefVatNoticePdf = async (
+  invoiceId: string,
+): Promise<{ blob: Blob; fileName: string }> => {
+  try {
+    const response = await apiClient.get<Blob>(`/sef/invoices/${invoiceId}/vat-notice`, {
+      responseType: 'blob',
+    });
+
+    return {
+      blob: response.data,
+      fileName: fileNameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        'Izjava-PDV.pdf',
+      ),
+    };
+  } catch (error) {
+    throw await readBlobError(error);
+  }
+};
+
 /** The PDF SEF made of an incoming invoice. */
 export const downloadSefPurchaseInvoicePdf = async (
   invoiceId: string,

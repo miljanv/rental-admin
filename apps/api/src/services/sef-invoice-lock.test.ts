@@ -6,7 +6,7 @@ const { prismaMock } = vi.hoisted(() => ({
 
 vi.mock('../config/prisma', () => ({ prisma: prismaMock, prismaUnscoped: prismaMock }));
 
-import { assertNoActiveSefInvoice } from './sef-invoice-lock';
+import { assertNoActiveSefInvoice, assertTripInvoiceNotVoided } from './sef-invoice-lock';
 
 beforeEach(() => {
   prismaMock.sefInvoice.findFirst.mockReset();
@@ -42,5 +42,14 @@ describe('assertNoActiveSefInvoice', () => {
     await expect(assertNoActiveSefInvoice({ tripIds: ['trip-1'] })).resolves.toBeUndefined();
     await expect(assertNoActiveSefInvoice({ groupIds: [null] })).resolves.toBeUndefined();
     expect(prismaMock.sefInvoice.findFirst).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('assertTripInvoiceNotVoided', () => {
+  it('refuses a new invoice on a trip whose invoice was rejected or stornoed', () => {
+    expect(() => assertTripInvoiceNotVoided({ invoiceVoidStatus: 'REJECTED' })).toThrow(
+      'napravite novu vožnju',
+    );
+    expect(() => assertTripInvoiceNotVoided({ invoiceVoidStatus: null })).not.toThrow();
   });
 });

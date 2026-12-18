@@ -8,6 +8,7 @@ import type { CompanyIdentity } from '../company-profile.service';
 import { buildAbsenceAttestationPdf } from './absence-attestation-pdf';
 import { buildEmploymentContractPdf } from './employment-contract-pdf';
 import { buildMaFormPdf } from './ma-form-pdf';
+import { buildVatDeductionNoticePdf } from './vat-deduction-notice-pdf';
 
 const driver: DriverRecord = {
   id: 'drv_1',
@@ -134,6 +135,27 @@ describe('generated PDFs', () => {
         contractSignedAt: '2026-04-01',
         passportNumber: null,
       },
+    });
+
+    await isPdf(pdf, 1);
+  });
+
+  it('builds a buyer VAT deduction notice with Serbian letters', async () => {
+    const pdf = await buildVatDeductionNoticePdf({
+      supplier: company,
+      buyer: {
+        name: 'Rvački savez Srbije',
+        address: 'Španskih boraca 24B/3',
+        city: 'Beograd (Novi Beograd)',
+        pib: '100121133',
+        registrationNumber: '07062745',
+      },
+      documentNumber: '26-RN002000332',
+      documentDate: '2026-09-22',
+      periodFrom: '2026-09-01',
+      periodTo: '2026-09-30',
+      vatAmount: 2200,
+      certifiedOn: '2026-09-24',
     });
 
     await isPdf(pdf, 1);

@@ -38,6 +38,8 @@ export interface VehicleTripInput {
   endKm: number | null;
   price: number | null;
   invoiceGrossAmount: number | null;
+  /** The buyer rejected the invoice on SEF or it was stornoed: the trip earned nothing. */
+  invoiceVoided?: boolean;
   cashAmount: number | null;
   vehicles: TripVehicleKmInput[];
   /** Non-fuel trip expenses; fuel is counted through the vehicle's fuel logs. */
@@ -95,9 +97,12 @@ export const tripVehicleShare = (trip: VehicleTripInput, vehicleId: string): num
 };
 
 export const tripRevenue = (
-  trip: Pick<VehicleTripInput, 'status' | 'invoiceGrossAmount' | 'cashAmount' | 'price'>,
+  trip: Pick<
+    VehicleTripInput,
+    'status' | 'invoiceGrossAmount' | 'invoiceVoided' | 'cashAmount' | 'price'
+  >,
 ): { amount: number; source: VehicleTripRevenueSource } => {
-  if (trip.status === 'FREE') {
+  if (trip.status === 'FREE' || trip.invoiceVoided) {
     return { amount: 0, source: 'NONE' };
   }
 
@@ -339,6 +344,7 @@ export const getVehicleTripsSummary = async (
         endKm: true,
         price: true,
         invoiceGrossAmount: true,
+        invoiceVoidedAt: true,
         cashAmount: true,
         partner: { select: { type: true, companyName: true, firstName: true, lastName: true } },
         vehicles: {
@@ -389,6 +395,7 @@ export const getVehicleTripsSummary = async (
       endKm: trip.endKm,
       price: trip.price,
       invoiceGrossAmount: trip.invoiceGrossAmount,
+      invoiceVoided: trip.invoiceVoidedAt !== null,
       cashAmount: trip.cashAmount,
       vehicles: trip.vehicles,
       expenseTotal: trip.expenses.reduce((total, expense) => total + expense.amount, 0),

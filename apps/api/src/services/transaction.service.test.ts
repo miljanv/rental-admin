@@ -884,6 +884,21 @@ describe('bank statement posting', () => {
       false,
     );
   });
+  it('finds a statement by its number, with or without leading zeros', async () => {
+    vi.mocked(prisma.financeTransaction.count).mockResolvedValue(0);
+    vi.mocked(prisma.financeTransaction.findMany).mockResolvedValue([]);
+
+    await listTransactions(listTransactionsQuerySchema.parse({ search: '0157' }));
+
+    const where = vi.mocked(prisma.financeTransaction.findMany).mock.calls.at(-1)?.[0]?.where;
+    expect(where?.OR).toEqual(
+      expect.arrayContaining([
+        { statementNumber: { equals: '0157', mode: 'insensitive' } },
+        { statementNumber: { equals: '157', mode: 'insensitive' } },
+        { bankReference: { contains: '0157', mode: 'insensitive' } },
+      ]),
+    );
+  });
 });
 
 describe('finance report invoice recognition', () => {

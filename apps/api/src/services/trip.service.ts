@@ -35,7 +35,7 @@ import { deleteOperationalPosting } from './finance-posting.service';
 import { getInvoicePaymentDays } from './payment-terms.service';
 import { auditVoidedDocuments, voidTripDocuments } from './trip-billing-document.service';
 import { assertVatPeriodsOpen, tripVatEffect, type VatEffect } from './vat-period-lock.service';
-import { assertNoActiveSefInvoice } from './sef-invoice-lock';
+import { assertNoActiveSefInvoice, assertTripInvoiceNotVoided } from './sef-invoice-lock';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
@@ -609,6 +609,7 @@ const invoiceSeriesMonth = async (
 export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): Promise<TripDto> => {
   const current = await getTrip(id);
   const previousGroupId = current.invoiceGroupId;
+  assertTripInvoiceNotVoided(current);
   await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [previousGroupId] });
   await assertDocumentHasNoAllocations([
     { targetType: 'TRIP_INVOICE', targetId: id },
@@ -962,6 +963,7 @@ export const getTripStats = async (query: TripStatsQueryRequest): Promise<TripSt
       origin: true,
       destination: true,
       price: true,
+      invoiceVoidedAt: true,
       paymentMethod: true,
       distanceKm: true,
       partnerId: true,
@@ -976,7 +978,8 @@ export const getTripStats = async (query: TripStatsQueryRequest): Promise<TripSt
       departureDate: toIsoDate(record.departureDate),
       origin: record.origin,
       destination: record.destination,
-      price: record.price,
+      // A rejected or stornoed invoice brought no revenue; the trip itself still counts.
+      price: record.invoiceVoidedAt ? null : record.price,
       paymentMethod: record.paymentMethod,
       distanceKm: record.distanceKm,
       partnerId: record.partnerId,

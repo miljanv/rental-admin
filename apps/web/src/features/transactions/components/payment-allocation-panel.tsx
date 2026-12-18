@@ -7,11 +7,12 @@ import {
   type SettlementTargetDto,
   type TransactionDto,
 } from '@rental-admin/shared';
-import { Check, Link2, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Check, Link2, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/common/error-state';
+import { LoadingBadge } from '@/components/common/search-status';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -225,10 +226,7 @@ export function PaymentAllocationPanel({
           <div className="flex items-center justify-between gap-3">
             <Label>Predložena otvorena zaduženja</Label>
             {targetsQuery.isFetching || isSearchDebouncing ? (
-              <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                <LoaderCircle className="size-3 animate-spin" aria-hidden />
-                Pretraživanje…
-              </span>
+              <LoadingBadge label="Pretraživanje…" />
             ) : null}
           </div>
           <div className="max-h-64 space-y-2 overflow-y-auto rounded-lg border p-2">
