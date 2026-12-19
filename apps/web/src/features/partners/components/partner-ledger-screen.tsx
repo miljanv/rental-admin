@@ -223,6 +223,32 @@ function LedgerSummary({ ledger }: { ledger: PartnerLedgerDto }) {
   );
 }
 
+/** What is still owed on one invoice, said in words where the bare amount would repeat Duguje. */
+function OpenAmount({ entry }: { entry: PartnerLedgerDto['entries'][number] }) {
+  if (entry.remainingAmount === null) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  if (entry.remainingAmount <= 0.005) {
+    return (
+      <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">plaćeno</span>
+    );
+  }
+
+  const nothingPaid = entry.remainingAmount >= entry.debit - 0.005;
+
+  return (
+    <>
+      <span className="block font-medium text-rose-700 dark:text-rose-300">
+        {formatMoney(entry.remainingAmount)}
+      </span>
+      <span className="text-muted-foreground block text-xs">
+        {nothingPaid ? 'ništa uplaćeno' : `od ${formatMoney(entry.debit)}`}
+      </span>
+    </>
+  );
+}
+
 /** Finance opens this payment with its links, where a wrong one can be undone. */
 const paymentHref = (transactionId: string): string =>
   `/finance?payment=${encodeURIComponent(transactionId)}`;
@@ -252,10 +278,12 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
               <TableHead className="min-w-[140px]">Broj dokumenta</TableHead>
               <TableHead className="min-w-[220px]">Opis</TableHead>
               <TableHead className="w-[110px]">Dospeće</TableHead>
-              <TableHead className="w-[120px] text-right">Preostalo</TableHead>
               <TableHead className="w-[120px] text-right">Duguje</TableHead>
               <TableHead className="w-[120px] text-right">Potražuje</TableHead>
               <TableHead className="w-[120px] text-right">Saldo</TableHead>
+              {/* Last and apart from Duguje: next to it, an unpaid invoice read as one amount booked
+                  twice. */}
+              <TableHead className="w-[130px] text-right">Otvoreno</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -324,7 +352,6 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
                     </span>
                   ) : null}
                 </TableCell>
-                <TableCell className="text-right">{formatMoney(entry.remainingAmount)}</TableCell>
                 <TableCell className="text-right">
                   {entry.debit ? formatMoney(entry.debit) : '—'}
                 </TableCell>
@@ -340,6 +367,9 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
                   )}
                 >
                   {formatMoney(entry.balance)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <OpenAmount entry={entry} />
                 </TableCell>
               </TableRow>
             ))}

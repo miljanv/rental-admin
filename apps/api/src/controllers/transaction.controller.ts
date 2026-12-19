@@ -60,6 +60,10 @@ export const getMissingSupplyDates = async (_req: Request, res: Response): Promi
   sendSuccess(res, await transactionService.getMissingSupplyDates());
 };
 
+export const getMissingBankStatements = async (_req: Request, res: Response): Promise<void> => {
+  sendSuccess(res, await transactionService.getMissingBankStatements());
+};
+
 export const getOpenItemsTotals = async (_req: Request, res: Response): Promise<void> => {
   sendSuccess(res, await transactionService.getOpenItemsTotals());
 };

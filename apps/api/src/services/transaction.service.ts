@@ -15,6 +15,7 @@ import type {
   FinanceReportQueryRequest,
   ListTransactionsQuery,
   ListSettlementTargetsQuery,
+  MissingBankStatementsDto,
   MissingSupplyDatesDto,
   OpenItemsTotalsDto,
   PaginationMeta,
@@ -64,6 +65,7 @@ import { buildPaginationMeta } from '../utils/api-response';
 import { badRequest, conflict, notFound } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { parseSearchAmount } from '../utils/search-amount';
+import { findStatementGaps } from '../utils/statement-gaps';
 import { buildXlsx } from '../utils/xlsx';
 import {
   paymentSideAmount,
@@ -2269,6 +2271,32 @@ export const listAllSettlementTargets = async (
 };
 
 /** Bills and account invoices that have no supply date yet, oldest first. */
+/** Statement numbers skipped between two imported statements: a statement nobody imported. */
+export const getMissingBankStatements = async (): Promise<MissingBankStatementsDto> => {
+  const rows = await prisma.financeTransaction.groupBy({
+    by: ['statementNumber'],
+    where: { sourceType: 'BANK_STATEMENT', statementNumber: { not: null } },
+    _min: { occurredAt: true },
+    _max: { occurredAt: true },
+  });
+
+  return {
+    gaps: findStatementGaps(
+      rows.flatMap((row) =>
+        row.statementNumber && row._min.occurredAt && row._max.occurredAt
+          ? [
+              {
+                statementNumber: row.statementNumber,
+                firstDate: toIsoDate(row._min.occurredAt),
+                lastDate: toIsoDate(row._max.occurredAt),
+              },
+            ]
+          : [],
+      ),
+    ),
+  };
+};
+
 export const getMissingSupplyDates = async (): Promise<MissingSupplyDatesDto> => {
   const [expenses, trips] = await Promise.all([
     prisma.companyExpense.findMany({

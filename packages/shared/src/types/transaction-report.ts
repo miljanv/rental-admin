@@ -338,3 +338,18 @@ export const buildFinanceReport = (
     byRoute: [...byRoute.values()].sort(compareProfitDesc),
   };
 };
+
+/** A run of bank statement numbers that never made it into the app, between two that did. */
+export interface MissingBankStatementGap {
+  /** First and last missing number, as the bank prints them (equal when one statement is missing). */
+  firstMissing: string;
+  lastMissing: string;
+  missingCount: number;
+  previous: { statementNumber: string; date: string };
+  next: { statementNumber: string; date: string };
+}
+
+export interface MissingBankStatementsDto {
+  /** Newest gap first. */
+  gaps: MissingBankStatementGap[];
+}

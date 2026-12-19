@@ -39,6 +39,7 @@ import { FinanceOverview } from '@/features/transactions/components/finance-over
 import { BankStatementEntrySheet } from '@/features/transactions/components/bank-statement-entry-form';
 import { BankStatementImportButton } from '@/features/transactions/components/bank-statement-import-card';
 import { CashTripsLedger } from '@/features/transactions/components/cash-trips-ledger';
+import { MissingStatementsAlert } from '@/features/transactions/components/missing-statements-alert';
 import { PaymentSheet } from '@/features/transactions/components/payment-sheet';
 import { StatementsTable } from '@/features/transactions/components/statements-table';
 import { SettleAdvancesDialog } from '@/features/transactions/components/settle-advances-dialog';
@@ -368,6 +369,19 @@ export function FinanceManager() {
             <div className="mb-6">
               <CashTripsLedger />
             </div>
+          ) : null}
+
+          {isStatements ? (
+            <MissingStatementsAlert
+              onShowPeriod={(periodFrom, periodTo) => {
+                setUnlinkedOnly(false);
+                setSearchInput('');
+                setSearch('');
+                setFrom(periodFrom);
+                setTo(periodTo);
+                setPage(1);
+              }}
+            />
           ) : null}
 
           {activeTab === 'ledger' ? (

@@ -3,6 +3,7 @@ import type {
   ApiResponse,
   BankStatementImportResult,
   BankStatementPreviewResult,
+  MissingBankStatementsDto,
   MissingSupplyDatesDto,
   OpenItemsTotalsDto,
   ReceivablesAgingDto,
@@ -192,6 +193,17 @@ export const fetchFinanceReport = async (
     params,
     signal,
   });
+
+  return unwrap(response.data);
+};
+
+export const fetchMissingBankStatements = async (
+  signal?: AbortSignal,
+): Promise<MissingBankStatementsDto> => {
+  const response = await apiClient.get<ApiResponse<MissingBankStatementsDto>>(
+    '/transactions/bank-statements/missing',
+    { signal },
+  );
 
   return unwrap(response.data);
 };

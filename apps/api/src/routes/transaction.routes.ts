@@ -112,6 +112,11 @@ transactionRouter.post(
 );
 
 transactionRouter.get(
+  '/bank-statements/missing',
+  asyncHandler(transactionController.getMissingBankStatements),
+);
+
+transactionRouter.get(
   '/reports/missing-supply-dates',
   asyncHandler(transactionController.getMissingSupplyDates),
 );

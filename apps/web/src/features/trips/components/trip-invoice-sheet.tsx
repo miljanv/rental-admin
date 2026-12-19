@@ -7,6 +7,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
   TRANSPORT_VAT_RATE,
+  TRIP_STATUS_LABELS,
   computeCurrencyTransportFare,
   computeSplitTransportFare,
   invoiceMonthBounds,
@@ -46,7 +47,7 @@ import { SefLockNotice } from '@/features/sef/components/sef-lock-notice';
 import { useTripSefLock } from '@/features/sef/hooks/use-trip-sef';
 import { useInvoiceTrip } from '@/features/trips/hooks/use-invoice-trip';
 import { useTrips } from '@/features/trips/hooks/use-trips';
-import { formatEuro, formatMoney, formatMonthYear, localTodayIso } from '@/lib/format';
+import { formatDate, formatEuro, formatMoney, formatMonthYear, localTodayIso } from '@/lib/format';
 
 /** Kinds of re-invoiced costs; stored as the extra cost description. */
 const DEFAULT_EXTRA_COST = 'Putarina';
@@ -171,12 +172,17 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
       from: month?.from,
       to: month?.to,
     },
-    Boolean(trip?.seriesId) && Boolean(billSeriesMonth) && !isCash,
+    // Loaded unticked too: billing one day of a series is a mistake worth flagging.
+    Boolean(trip?.seriesId) && !isCash,
   );
-  const seriesDays =
-    seriesQuery.data?.trips.filter(
-      (row) => row.status !== 'CANCELLED' && row.status !== 'FREE' && !row.paidAt,
-    ).length ?? 0;
+  const seriesTrips = seriesQuery.data?.trips ?? [];
+  const billableSeriesTrips = seriesTrips.filter(
+    (row) => row.status !== 'CANCELLED' && row.status !== 'FREE' && !row.paidAt,
+  );
+  const seriesDays = billableSeriesTrips.length;
+  const skippedSeriesTrips = seriesTrips.filter((row) => !billableSeriesTrips.includes(row));
+  const firstSeriesDay = billableSeriesTrips[0]?.departureDate ?? null;
+  const lastSeriesDay = billableSeriesTrips.at(-1)?.departureDate ?? null;
   const dayCount = billSeriesMonth ? seriesDays : 1;
   const typedDomestic = typeof domesticPrice === 'number' ? domesticPrice : 0;
   const typedForeign = typeof foreignPrice === 'number' ? foreignPrice : 0;
@@ -353,6 +359,28 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                   </label>
                 )}
               />
+            ) : null}
+
+            {trip?.seriesId && !isCash && !billSeriesMonth && seriesDays > 1 ? (
+              <div
+                role="status"
+                className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+              >
+                <p>
+                  Faktura će biti <span className="font-semibold">samo za ovaj dan</span>, a serija
+                  u ovom mesecu ima {seriesDays} dana za fakturisanje. Ako kupac plaća ceo mesec,
+                  uključite mesečnu fakturu.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={invoiceMutation.isPending}
+                  onClick={() => form.setValue('billSeriesMonth', true)}
+                >
+                  Fakturiši ceo mesec ({seriesDays} dana)
+                </Button>
+              </div>
             ) : null}
 
             {canUseForeign || !billSeriesMonth ? (
@@ -673,10 +701,32 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
               <p className="text-muted-foreground text-sm">Brojanje vožnji u mesecu…</p>
             ) : null}
             {billSeriesMonth && !seriesQuery.isPending ? (
-              <p className="text-muted-foreground text-xs">
-                U finansijama je jedan račun za ceo mesec. Na rasporedu svaki dan pokazuje iznos tog
-                dana.
-              </p>
+              <div className="text-muted-foreground space-y-1 text-xs">
+                {firstSeriesDay && lastSeriesDay ? (
+                  // The day count is what the customer is billed for: a day missing from the series
+                  // or cancelled by mistake shows up here before the invoice goes out.
+                  <p>
+                    Računa se {seriesDays} {seriesDays === 1 ? 'dan' : 'dana'} (
+                    {formatDate(firstSeriesDay)} – {formatDate(lastSeriesDay)}).
+                    {skippedSeriesTrips.length > 0
+                      ? ` Nisu uračunati: ${skippedSeriesTrips
+                          .map(
+                            (row) =>
+                              `${formatDate(row.departureDate)} (${
+                                row.paidAt
+                                  ? 'plaćeno'
+                                  : TRIP_STATUS_LABELS[row.status].toLowerCase()
+                              })`,
+                          )
+                          .join(', ')}.`
+                      : null}
+                  </p>
+                ) : null}
+                <p>
+                  U finansijama je jedan račun za ceo mesec. Na rasporedu svaki dan pokazuje iznos
+                  tog dana.
+                </p>
+              </div>
             ) : null}
 
             <SheetFooter className="px-0">

@@ -468,6 +468,7 @@ export const queryKeys = {
     receivablesAging: ['transactions', 'receivables-aging'] as const,
     reconciliation: ['transactions', 'reconciliation'] as const,
     missingSupplyDates: ['transactions', 'missing-supply-dates'] as const,
+    missingStatements: ['transactions', 'missing-statements'] as const,
   },
   trips: {
     all: ['trips'] as const,
