@@ -27,6 +27,6 @@ const readVersion = (): string => {
   return FALLBACK_VERSION;
 };
 
-export const APP_NAME = 'Rental Admin API';
+export const APP_NAME = 'ProRuta API';
 export const APP_VERSION = readVersion();
 export const API_PREFIX = '/api/v1';
