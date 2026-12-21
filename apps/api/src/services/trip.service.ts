@@ -4,6 +4,7 @@ import {
   computeCurrencyTransportFare,
   defaultTripStatsRange,
   invoiceMonthBounds,
+  partnerDisplayName,
   seriesInvoiceGroupId,
   type CashTripLedgerDto,
   type CashTripLedgerQuery,
@@ -522,6 +523,63 @@ export const resolveInvoiceDueDate = async (
   return input.dueDate ?? addIsoDays(input.invoicedAt, await getInvoicePaymentDays());
 };
 
+/**
+ * One account invoice number belongs to one invoice. Refuses a number already on another live
+ * invoice: another trip, or another series or month (e.g. a series copied with its RN broj).
+ * The days of the series month being invoiced together are the same invoice and do not count.
+ */
+export const assertInvoiceNumberFree = async (
+  trip: Pick<TripDto, 'id' | 'seriesId' | 'departureDate'>,
+  input: Pick<TripInvoiceWriteRequest, 'paymentMethod' | 'referenceNumber' | 'billSeriesMonth'>,
+): Promise<void> => {
+  const number = input.referenceNumber?.trim();
+
+  if (input.paymentMethod !== 'ACCOUNT' || !number) {
+    return;
+  }
+
+  const sameSeriesMonth =
+    input.billSeriesMonth && trip.seriesId ? invoiceMonthBounds(trip.departureDate) : null;
+  const clash = await prisma.trip.findFirst({
+    where: {
+      id: { not: trip.id },
+      referenceNumber: { equals: number, mode: 'insensitive' },
+      invoicedAt: { not: null },
+      invoiceVoidedAt: null,
+      ...(sameSeriesMonth && trip.seriesId
+        ? {
+            OR: [
+              { seriesId: null },
+              { seriesId: { not: trip.seriesId } },
+              { departureDate: { lt: parseDate(sameSeriesMonth.from) } },
+              { departureDate: { gt: parseDate(sameSeriesMonth.to) } },
+            ],
+          }
+        : {}),
+    },
+    select: {
+      departureDate: true,
+      clientName: true,
+      partner: { select: { type: true, companyName: true, firstName: true, lastName: true } },
+    },
+    orderBy: { departureDate: 'asc' },
+  });
+
+  if (!clash) {
+    return;
+  }
+
+  const customer =
+    clash.clientName?.trim() ||
+    (clash.partner ? partnerDisplayName(clash.partner) : 'drugog kupca');
+  const [year, month, day] = toIsoDate(clash.departureDate).split('-');
+
+  throw badRequest(
+    `Broj računa ${number} već postoji na fakturi za ${customer} (vožnja ${day}.${month}.${year}.). ` +
+      'Upišite drugi broj ili prvo ispravite tu fakturu.',
+  );
+};
+
 /** What the invoice being saved adds to the VAT report. */
 const invoiceVatEffect = (input: TripInvoiceWriteRequest, vatAmount: number): VatEffect | null =>
   input.paymentMethod === 'ACCOUNT'
@@ -622,6 +680,8 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
     occurredAt: parseDate(input.invoicedAt),
     paymentMethod: input.paymentMethod,
   });
+
+  await assertInvoiceNumberFree(current, input);
 
   if (!input.billSeriesMonth) {
     await assertVatPeriodsOpen([
