@@ -100,6 +100,13 @@ export const toSupplierBankAccount = (value: string | null): string | null => {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The PDF SEF puts in its envelope next to the UBL document, as base64; null when it sent none. */
+export const extractSefEnvelopePdf = (envelope: string): string | null => {
+  const pdf = /<env:DocumentPdf(?:\s[^>]*)?>([^<]+)<\/env:DocumentPdf>/.exec(envelope)?.[1];
+
+  return pdf ? pdf.replace(/\s+/g, '') : null;
+};
+
 export const parseSefPurchaseDocument = (envelope: string): SefPurchaseDocument | null => {
   const bodyStart = envelope.search(/<(?:[\w-]+:)?(?:Invoice|CreditNote)[\s>]/);
 
@@ -125,14 +132,13 @@ export const parseSefPurchaseDocument = (envelope: string): SefPurchaseDocument 
         .filter((name): name is string => name !== null),
     ),
   ];
-  const pdf = /<env:DocumentPdf(?:\s[^>]*)?>([^<]+)<\/env:DocumentPdf>/.exec(envelope)?.[1];
   const name = first(section(supplierParty, 'cac:PartyName'), 'cbc:Name');
   const registrationName = first(legalEntity, 'cbc:RegistrationName');
   const postalAddress = section(supplierParty, 'cac:PostalAddress');
   const email = first(section(supplierParty, 'cac:Contact'), 'cbc:ElectronicMail');
 
   return {
-    pdfBase64: pdf ? pdf.replace(/\s+/g, '') : null,
+    pdfBase64: extractSefEnvelopePdf(envelope),
     documentNumber: first(body, 'cbc:ID') ?? '',
     typeCode: first(body, 'cbc:InvoiceTypeCode'),
     isCreditNote,

@@ -7,7 +7,7 @@ import {
   type SefSalesInvoiceFilter,
   type SefSalesInvoiceListItemDto,
 } from '@rental-admin/shared';
-import { ExternalLink, FileText, RefreshCw, Send } from 'lucide-react';
+import { ExternalLink, FileDown, FileText, RefreshCw, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useDeferredValue, useState } from 'react';
@@ -35,7 +35,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { SefInvoiceStatusBadge } from '@/features/sef/components/sef-invoice-status-badge';
-import { useDownloadSefVatNotice } from '@/features/sef/hooks/use-trip-sef';
+import {
+  useDownloadSefSalesInvoicePdf,
+  useDownloadSefVatNotice,
+} from '@/features/sef/hooks/use-trip-sef';
 import {
   useRefreshOpenSefInvoices,
   useSefSalesInvoices,
@@ -73,6 +76,7 @@ export function SefSalesInvoicesManager({ embedded = false }: { embedded?: boole
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search.trim());
   const vatNotice = useDownloadSefVatNotice();
+  const pdf = useDownloadSefSalesInvoicePdf();
   const router = useRouter();
   const query = useSefSalesInvoices({
     page,
@@ -245,6 +249,18 @@ export function SefSalesInvoicesManager({ embedded = false }: { embedded?: boole
                             ) : null}
                           </TableCell>
                           <TableCell className="pr-6 text-right">
+                            {invoice.sefSalesInvoiceId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={pdf.isPending && pdf.variables === invoice.id}
+                                onClick={() => pdf.mutate(invoice.id)}
+                              >
+                                <FileDown className="size-4" aria-hidden />
+                                PDF
+                              </Button>
+                            ) : null}
                             {isSefInvoiceVoidStatus(invoice.status) ? (
                               <Button
                                 type="button"

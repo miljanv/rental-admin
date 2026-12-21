@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   client: {
     uploadSalesInvoiceUbl: vi.fn(),
     getSalesInvoice: vi.fn(),
+    getSalesInvoiceXml: vi.fn(),
     cancelSalesInvoice: vi.fn(),
     stornoSalesInvoice: vi.fn(),
     checkSefCompany: vi.fn(),
@@ -70,6 +71,7 @@ import {
   toSefInvoiceStatus,
   stornoSefInvoice,
   getSefVatDeductionNoticePdf,
+  getSefSalesInvoicePdf,
 } from './sef-invoice.service';
 
 const asFirm = <T>(work: () => Promise<T>): Promise<T> =>
@@ -817,5 +819,45 @@ describe('getSefVatDeductionNoticePdf', () => {
       'samo za fakturu koju je kupac odbio ili koja je stornirana',
     );
     expect(mocks.buildVatDeductionNoticePdf).not.toHaveBeenCalled();
+  });
+});
+
+describe('getSefSalesInvoicePdf', () => {
+  const envelope = (pdf: string) =>
+    `<env:DocumentEnvelope><env:DocumentHeader>${pdf}</env:DocumentHeader></env:DocumentEnvelope>`;
+
+  it("returns the PDF from SEF's envelope, named after the invoice number", async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({ status: 'SENT', sefSalesInvoiceId: '5896433', invoiceNumber: 'RC 2026/0007' }),
+    );
+    mocks.client.getSalesInvoiceXml.mockResolvedValue(
+      envelope('<env:DocumentPdf mimeCode="application/pdf">JVBERi0x\n LjQK</env:DocumentPdf>'),
+    );
+
+    const file = await asFirm(() => getSefSalesInvoicePdf('sef-1'));
+
+    expect(mocks.client.getSalesInvoiceXml.mock.calls[0]![1]).toBe('5896433');
+    expect(file.fileName).toBe('SEF-RC_2026_0007.pdf');
+    expect(file.content.toString('latin1')).toBe('%PDF-1.4\n');
+  });
+
+  it('refuses an invoice SEF never confirmed, without calling SEF', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(row({ status: 'PENDING' }));
+
+    await expect(asFirm(() => getSefSalesInvoicePdf('sef-1'))).rejects.toThrow(
+      'Nije poznato da li je SEF primio ovaj račun',
+    );
+    expect(mocks.client.getSalesInvoiceXml).not.toHaveBeenCalled();
+  });
+
+  it('says so when SEF sent the invoice without a PDF', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({ status: 'SENT', sefSalesInvoiceId: '5896433' }),
+    );
+    mocks.client.getSalesInvoiceXml.mockResolvedValue(envelope(''));
+
+    await expect(asFirm(() => getSefSalesInvoicePdf('sef-1'))).rejects.toThrow(
+      'SEF nije poslao PDF ovog računa.',
+    );
   });
 });

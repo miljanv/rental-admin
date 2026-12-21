@@ -27,6 +27,7 @@ import { buildPaginationMeta } from '../utils/api-response';
 import { badRequest, conflict, notFound, sefError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { toSefInvoiceDto, type SefInvoiceRecord } from '../utils/sef-invoice-mapper';
+import { extractSefEnvelopePdf } from '../utils/sef-purchase-xml';
 import { buildSefUbl, calculateSefInvoice } from '../utils/sef-ubl';
 import { getTenantContext, requireOrganizationId } from '../utils/tenant-context';
 import { recordAuditEvent } from './audit.service';
@@ -37,6 +38,7 @@ import {
   cancelSalesInvoice,
   checkSefCompany,
   getSalesInvoice,
+  getSalesInvoiceXml,
   listSalesInvoiceChanges,
   SefApiError,
   stornoSalesInvoice,
@@ -1293,6 +1295,29 @@ export const stornoSefInvoice = async (id: string, comment: string): Promise<Sef
   });
 
   return toSefInvoiceDto(saved);
+};
+
+/** The PDF SEF made of a sent invoice, the same file its portal offers for download. */
+export const getSefSalesInvoicePdf = async (
+  id: string,
+): Promise<{ fileName: string; content: Buffer }> => {
+  const invoice = await loadInvoice(id);
+  const salesInvoiceId = requireSalesInvoiceId(invoice);
+  const connection = await connectionFor(invoice);
+  const envelope = await getSalesInvoiceXml(connection, salesInvoiceId).catch(toSefFailure);
+  const pdfBase64 = extractSefEnvelopePdf(envelope);
+
+  if (!pdfBase64) {
+    logger.warn('SEF sales invoice envelope has no PDF', {
+      sefInvoiceId: id,
+      length: envelope.length,
+    });
+    throw notFound('SEF nije poslao PDF ovog računa.');
+  }
+
+  const safeNumber = invoice.invoiceNumber.replace(/[^\w.-]+/g, '_') || salesInvoiceId;
+
+  return { fileName: `SEF-${safeNumber}.pdf`, content: Buffer.from(pdfBase64, 'base64') };
 };
 
 const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
