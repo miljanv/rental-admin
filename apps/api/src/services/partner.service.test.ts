@@ -98,8 +98,8 @@ describe('getPartnerLedger', () => {
 
     expect(paid?.remainingAmount).toBe(0);
     expect(paid?.settledBy).toEqual([
-      { transactionId: 'pay-1', occurredAt: '2026-10-10', amount: 600 },
-      { transactionId: 'pay-2', occurredAt: '2026-10-20', amount: 400 },
+      { transactionId: 'pay-1', occurredAt: '2026-10-10', amount: 600, automatic: false },
+      { transactionId: 'pay-2', occurredAt: '2026-10-20', amount: 400, automatic: false },
     ]);
     expect(open?.remainingAmount).toBe(500);
     expect(open?.settledBy).toEqual([]);
@@ -111,7 +111,7 @@ describe('getPartnerLedger', () => {
 
     expect(invoice?.remainingAmount).toBe(400);
     expect(invoice?.settledBy).toEqual([
-      { transactionId: 'pay-1', occurredAt: '2026-10-10', amount: 600 },
+      { transactionId: 'pay-1', occurredAt: '2026-10-10', amount: 600, automatic: false },
     ]);
   });
 

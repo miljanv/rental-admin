@@ -115,6 +115,7 @@ describe('summarizeFuelLogs', () => {
     paymentMethod: null,
     supplier: 'NIS',
     note: null,
+    bookedOnTrip: false,
     kmDriven: 500,
     consumptionPer100Km: 8,
     createdAt: '2026-08-16T00:00:00.000Z',

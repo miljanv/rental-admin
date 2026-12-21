@@ -18,7 +18,7 @@ vi.mock('../utils/supplier-mapper', () => ({
 }));
 
 import { prisma } from '../config/prisma';
-import { getSupplierLedger } from './supplier.service';
+import { getSupplierLedger, supplierTextWhere } from './supplier.service';
 
 const day = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 
@@ -55,6 +55,7 @@ describe('getSupplierLedger', () => {
         targetId: 'paid',
         transactionId: 'tx-1',
         amount: 135000,
+        note: 'Automatski iz izvoda',
         transaction: { occurredAt: day('2026-09-11') },
       },
       {
@@ -79,8 +80,8 @@ describe('getSupplierLedger', () => {
     const paid = ledger.entries.find((entry) => entry.sourceId === 'paid');
     const open = ledger.entries.find((entry) => entry.sourceId === 'open');
     expect(paid?.settledBy).toEqual([
-      { transactionId: 'tx-1', occurredAt: '2026-09-11', amount: 135000 },
-      { transactionId: 'tx-2', occurredAt: '2026-09-30', amount: 15000 },
+      { transactionId: 'tx-1', occurredAt: '2026-09-11', amount: 135000, automatic: true },
+      { transactionId: 'tx-2', occurredAt: '2026-09-30', amount: 15000, automatic: false },
     ]);
     expect(open?.settledBy).toEqual([]);
   });
@@ -104,5 +105,21 @@ describe('getSupplierLedger', () => {
     expect(prisma.financeTransaction.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ paymentMethod: 'ACCOUNT' }) }),
     );
+  });
+});
+
+describe('supplierTextWhere', () => {
+  it('matches a typed name only at the start and only on rows not linked to another supplier', () => {
+    const where = supplierTextWhere({ id: 'nis', name: 'NIS' });
+
+    expect(where.OR).toEqual([
+      { supplierId: 'nis' },
+      { supplierId: null, supplier: { equals: 'NIS', mode: 'insensitive' } },
+      { supplierId: null, supplier: { startsWith: 'NIS ', mode: 'insensitive' } },
+      { supplierId: null, supplier: { startsWith: 'NIS,', mode: 'insensitive' } },
+      { supplierId: null, supplier: { startsWith: 'NIS.', mode: 'insensitive' } },
+    ]);
+    // "MINISTARSTVO" and "DENIS" contain "nis" but match none of these.
+    expect(JSON.stringify(where)).not.toContain('contains');
   });
 });

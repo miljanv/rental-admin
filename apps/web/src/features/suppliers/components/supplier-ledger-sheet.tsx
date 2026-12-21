@@ -241,8 +241,36 @@ function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
     );
   }
 
+  // Fuel and repairs booked "na račun" stand as debt on their own until a supplier invoice covers
+  // them. When the supplier bills them on a monthly invoice, the same money is owed twice.
+  const withoutInvoice = ledger.entries.filter(
+    (entry) => entry.type === 'FUEL_LOG' || entry.type === 'MAINTENANCE',
+  );
+  const withoutInvoiceTotal = withoutInvoice.reduce((sum, entry) => sum + entry.debit, 0);
+
   return (
     <>
+      {withoutInvoice.length > 0 ? (
+        <div
+          role="status"
+          className="mx-6 mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <p>
+            <span className="font-semibold">
+              {withoutInvoice.length}{' '}
+              {withoutInvoice.length === 1
+                ? 'stavka goriva ili servisa'
+                : 'stavki goriva ili servisa'}{' '}
+              na račun bez fakture ({formatMoney(withoutInvoiceTotal)})
+            </span>{' '}
+            {withoutInvoice.length === 1 ? 'ulazi' : 'ulaze'} u dug kao poseban račun.
+          </p>
+          <p className="mt-1 text-xs">
+            Ako ih dobavljač već naplaćuje zbirnom fakturom, dug se broji dvaput. Tada u Gorivu ili
+            Održavanju kod te stavke uklonite način plaćanja „Račun”.
+          </p>
+        </div>
+      ) : null}
       <Table>
         <TableHeader>
           <TableRow>
@@ -263,6 +291,11 @@ function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
               <TableCell>{entry.documentNumber ?? '—'}</TableCell>
               <TableCell className="max-w-[360px]">
                 <span className="line-clamp-2">{entry.description}</span>
+                {entry.type === 'FUEL_LOG' || entry.type === 'MAINTENANCE' ? (
+                  <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">
+                    Na račun, bez fakture dobavljača
+                  </span>
+                ) : null}
                 {entry.settledBy?.length ? (
                   <span className="text-muted-foreground mt-1 block text-xs">
                     Zatvoreno uplatom:{' '}
@@ -275,6 +308,9 @@ function SupplierLedgerTable({ ledger }: { ledger: SupplierLedgerDto }) {
                         >
                           {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
                         </Link>
+                        {settlement.automatic ? (
+                          <span title="Povezano automatski pri uvozu izvoda"> · automatski</span>
+                        ) : null}
                       </span>
                     ))}
                   </span>

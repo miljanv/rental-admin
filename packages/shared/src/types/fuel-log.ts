@@ -39,6 +39,11 @@ export interface FuelLogDto {
   paymentMethod: PaymentMethod | null;
   supplier: string;
   note: string | null;
+  /**
+   * Entered by the driver with a trip report: the cost is already booked on the trip, so it must
+   * not also be owed to the station "na račun".
+   */
+  bookedOnTrip: boolean;
   /** Null when there is no earlier reading for this vehicle to compare against. */
   kmDriven: number | null;
   /** L/100km. Null whenever `kmDriven` is null or zero (can't be computed meaningfully). */

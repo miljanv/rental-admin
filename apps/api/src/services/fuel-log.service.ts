@@ -37,6 +37,7 @@ const parseDate = (isoDate: string): Date => new Date(`${isoDate}T00:00:00.000Z`
 const fuelLogInclude = {
   driver: { select: { id: true, firstName: true, lastName: true } },
   vehicle: { select: { id: true, make: true, model: true, licensePlate: true } },
+  driverReportExpense: { select: { id: true } },
 } as const;
 
 const expenseNote = (input: {
@@ -331,10 +332,21 @@ export const updateFuelLog = async (
   fuelLogId: string,
   input: FuelLogCreateRequest,
 ): Promise<FuelLogDto> => {
-  const existing = await prisma.fuelLog.findFirst({ where: { id: fuelLogId } });
+  const existing = await prisma.fuelLog.findFirst({
+    where: { id: fuelLogId },
+    include: { driverReportExpense: { select: { id: true } } },
+  });
 
   if (!existing) {
     throw notFound('Zapis o točenju nije pronađen.');
+  }
+
+  // The driver's trip report already booked this cost; owing it to the station as well put it on
+  // the supplier card a second time, next to the station's monthly invoice.
+  if (existing.driverReportExpense && input.paymentMethod === 'ACCOUNT') {
+    throw badRequest(
+      'Ovo sipanje je uneo vozač i trošak je već knjižen na vožnji. Ne može se voditi i kao dug pumpi „na račun”.',
+    );
   }
 
   await assertVehicleExists(input.vehicleId);

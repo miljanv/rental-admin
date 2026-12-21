@@ -316,6 +316,9 @@ function PartnerLedgerTable({ ledger }: { ledger: PartnerLedgerDto }) {
                           >
                             {formatDate(settlement.occurredAt)} · {formatMoney(settlement.amount)}
                           </Link>
+                          {settlement.automatic ? (
+                            <span title="Povezano automatski pri uvozu izvoda"> · automatski</span>
+                          ) : null}
                         </span>
                       ))}
                     </span>

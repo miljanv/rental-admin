@@ -11,7 +11,7 @@ import type {
   PartnerWriteRequest,
   SortOrder,
 } from '@rental-admin/shared';
-import { invoiceDueDate, partnerSelectLabel } from '@rental-admin/shared';
+import { AUTO_ALLOCATION_NOTE, invoiceDueDate, partnerSelectLabel } from '@rental-admin/shared';
 
 import { openingLedgerEntries } from './opening-balance.service';
 import { getInvoicePaymentDays } from './payment-terms.service';
@@ -402,6 +402,7 @@ export const getPartnerLedger = async (
           transactionId: allocation.transactionId,
           occurredAt: transactionDate,
           amount: allocation.amount,
+          automatic: allocation.note === AUTO_ALLOCATION_NOTE,
         },
       ]);
     }

@@ -80,6 +80,14 @@ export function PaymentAllocationPanel({
       normalizeSearchText(`${target.counterparty} ${target.label}`).includes(normalizedSearch),
     );
   }, [search, targetsQuery.data?.targets]);
+  const counterpartyName =
+    transaction.type === 'EXPENSE'
+      ? transaction.supplierId
+        ? transaction.supplier
+        : null
+      : transaction.partnerId
+        ? transaction.partner
+        : null;
   const isForeign = transaction.currency !== 'RSD';
   const freeCurrency = transaction.unallocatedCurrencyAmount ?? 0;
   const suggested = selectedTarget
@@ -308,9 +316,19 @@ export function PaymentAllocationPanel({
                 ) : visibleTargets.length === 0 &&
                   !isSearchDebouncing &&
                   !targetsQuery.isFetching ? (
-                  <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
-                    Nema otvorenih računa{search ? ' za ovu pretragu' : ''}.
-                  </p>
+                  <div className="text-muted-foreground space-y-1 rounded-lg border border-dashed p-4 text-center text-sm">
+                    <p>Nema otvorenih računa{search ? ' za ovu pretragu' : ''}.</p>
+                    {/* Only this party's invoices are listed, so a search for another name finds
+                        nothing until the party in step 1 is changed. */}
+                    {counterpartyName ? (
+                      <p className="text-xs">
+                        Prikazuju se samo računi{' '}
+                        {transaction.type === 'EXPENSE' ? 'dobavljača' : 'kupca'}{' '}
+                        <span className="text-foreground font-medium">{counterpartyName}</span>. Ako
+                        je račun kod drugog, kliknite „Promeni” u koraku 1.
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             )}

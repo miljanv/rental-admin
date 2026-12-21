@@ -1,12 +1,14 @@
 import { API_ERROR_CODES, DRIVER_ACCESS_HEADER } from '@rental-admin/shared';
+import type { Request } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 import { env } from '../config/env';
+import { verifyAccessToken } from '../utils/access-token';
 import { buildErrorBody } from '../utils/api-response';
 
 const rateLimitedBody = buildErrorBody({
   code: API_ERROR_CODES.RATE_LIMITED,
-  message: 'Too many requests, please try again later.',
+  message: 'Previše zahteva u kratkom roku. Sačekajte minut pa pokušajte ponovo.',
 });
 
 const baseOptions = {
@@ -21,11 +23,50 @@ const baseOptions = {
   },
 } as const;
 
+const signedInUsers = new WeakMap<Request, string | null>();
+
+/** The account a request is signed in as, when its token verifies; null otherwise. */
+const signedInUserId = (req: Request): string | null => {
+  if (signedInUsers.has(req)) {
+    return signedInUsers.get(req) ?? null;
+  }
+
+  const header = req.header('authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+  let userId: string | null = null;
+
+  if (token) {
+    try {
+      userId = verifyAccessToken(token).id;
+    } catch {
+      userId = null;
+    }
+  }
+
+  signedInUsers.set(req, userId);
+  return userId;
+};
+
+/**
+ * One office shares one address, and settling a bank statement refreshes a dozen lists per link:
+ * counted per address, two people reconciling hit the cap within minutes. A signed-in account
+ * gets its own, larger budget; anonymous requests keep the per-address cap.
+ */
+const SIGNED_IN_LIMIT_FACTOR = 10;
+
 /** Applies to every API route. */
 export const apiRateLimiter = rateLimit({
   ...baseOptions,
   windowMs: env.rateLimitWindowMs,
-  limit: env.RATE_LIMIT_MAX_REQUESTS,
+  limit: (req) =>
+    signedInUserId(req) === null
+      ? env.RATE_LIMIT_MAX_REQUESTS
+      : env.RATE_LIMIT_MAX_REQUESTS * SIGNED_IN_LIMIT_FACTOR,
+  keyGenerator: (req) => {
+    const userId = signedInUserId(req);
+
+    return userId ? `user:${userId}` : ipKeyGenerator(req.ip ?? '');
+  },
 });
 
 /** Login is cheaper to brute-force than file uploads, so it gets a tighter cap. */

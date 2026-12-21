@@ -12,7 +12,7 @@ import type {
   SupplierSortField,
   SupplierWriteRequest,
 } from '@rental-admin/shared';
-import { defaultFinanceReportRange } from '@rental-admin/shared';
+import { AUTO_ALLOCATION_NOTE, defaultFinanceReportRange } from '@rental-admin/shared';
 
 import { openingLedgerEntries } from './opening-balance.service';
 import { prisma } from '../config/prisma';
@@ -93,12 +93,30 @@ const toIsoDate = (date: Date): string => date.toISOString().slice(0, 10);
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
 
-const supplierTextWhere = (supplier: SupplierDto) => ({
-  OR: [
-    { supplierId: supplier.id },
-    { supplier: { contains: supplier.name, mode: 'insensitive' as const } },
-  ],
-});
+/**
+ * Rows of this supplier: linked to it, or older rows that only carry a typed name. A typed name
+ * counts when it is the supplier's name or starts with it ("NIS a.d.", "OMV Lapovo") and the row
+ * is not linked to another supplier. Matching it anywhere in the text put MINISTARSTVO and DENIS
+ * on the card of a supplier called NIS.
+ */
+export const supplierTextWhere = (supplier: Pick<SupplierDto, 'id' | 'name'>) => {
+  const name = supplier.name.trim();
+
+  return {
+    OR: [
+      { supplierId: supplier.id },
+      ...[
+        { equals: name },
+        { startsWith: `${name} ` },
+        { startsWith: `${name},` },
+        { startsWith: `${name}.` },
+      ].map((match) => ({
+        supplierId: null,
+        supplier: { ...match, mode: 'insensitive' as const },
+      })),
+    ],
+  };
+};
 
 export const findSupplierIdByName = async (
   name: string | null | undefined,
@@ -246,6 +264,7 @@ const expenseSettlements = async (
       targetId: true,
       transactionId: true,
       amount: true,
+      note: true,
       transaction: { select: { occurredAt: true } },
     },
     orderBy: [{ transaction: { occurredAt: 'asc' } }, { transactionId: 'asc' }],
@@ -258,6 +277,7 @@ const expenseSettlements = async (
         transactionId: allocation.transactionId,
         occurredAt: toIsoDate(allocation.transaction.occurredAt),
         amount: roundMoney(allocation.amount),
+        automatic: allocation.note === AUTO_ALLOCATION_NOTE,
       },
     ]);
   }

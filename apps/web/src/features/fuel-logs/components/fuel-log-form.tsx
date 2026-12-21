@@ -90,7 +90,11 @@ export function FuelLogForm({ fuelLog, defaultVehicleId, onDone }: FuelLogFormPr
           litersFilled: fuelLog.litersFilled,
           odometerKm: fuelLog.odometerKm,
           cost: fuelLog.cost,
-          paymentMethod: fuelLog.paymentMethod ?? '',
+          // A driver's fuel is paid through the trip; "na račun" would owe it to the station again.
+          paymentMethod:
+            fuelLog.bookedOnTrip && fuelLog.paymentMethod === 'ACCOUNT'
+              ? ''
+              : (fuelLog.paymentMethod ?? ''),
           supplier: fuelLog.supplier,
           note: fuelLog.note ?? '',
         }
@@ -283,9 +287,14 @@ export function FuelLogForm({ fuelLog, defaultVehicleId, onDone }: FuelLogFormPr
                     id="paymentMethod"
                     value={field.value}
                     onChange={field.onChange}
-                    disabled={isPending}
+                    disabled={isPending || Boolean(fuelLog?.bookedOnTrip)}
                     allowEmpty
                   />
+                  {fuelLog?.bookedOnTrip ? (
+                    <p className="text-muted-foreground text-xs">
+                      Uneo vozač: trošak je već knjižen na vožnji, pa se ne vodi kao dug pumpi.
+                    </p>
+                  ) : null}
                 </Field>
               )}
             />

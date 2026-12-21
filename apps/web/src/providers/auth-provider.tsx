@@ -26,6 +26,12 @@ import {
 interface AuthContextValue {
   user: AuthUserDto | null;
   isReady: boolean;
+  /**
+   * Set when the session could not be checked for a reason other than an expired session (server
+   * busy, offline). The token is kept, so trying again does not mean signing in again.
+   */
+  sessionError: string | null;
+  retrySession: () => void;
   /** The organization a superadmin works in. Always null for regular users. */
   activeOrganizationId: string | null;
   /** Switches a superadmin to another organization (or none) and reloads what is on screen. */
@@ -42,6 +48,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUserDto | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [activeOrganizationId, setActiveOrganization] = useState<string | null>(null);
 
   const logout = useCallback(() => {
@@ -96,12 +104,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch((error: unknown) => {
         // Strict Mode remounts abort the first request. That is not a failed
         // session — clearing the token here logs the user out on the next call.
-        if (controller.signal.aborted || parseApiError(error).isCanceled) {
+        const parsed = parseApiError(error);
+
+        if (controller.signal.aborted || parsed.isCanceled) {
           return;
         }
 
-        clearAccessToken();
-        setUser(null);
+        // Only an expired or revoked session signs the user out. A busy server (429) or a dropped
+        // connection used to clear the token too, and the rate limit then blocked signing back in.
+        if (parsed.status === 401) {
+          clearAccessToken();
+          setUser(null);
+          return;
+        }
+
+        setSessionError(
+          parsed.status === 429
+            ? 'Previše zahteva u kratkom roku. Sačekajte minut pa pokušajte ponovo.'
+            : 'Server trenutno nije dostupan. Pokušajte ponovo za trenutak.',
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -110,6 +131,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
     return () => controller.abort();
+  }, [sessionAttempt]);
+
+  const retrySession = useCallback(() => {
+    setSessionError(null);
+    setIsReady(false);
+    setSessionAttempt((attempt) => attempt + 1);
   }, []);
 
   useEffect(() => subscribeUnauthorized(logout), [logout]);
@@ -155,13 +182,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       isReady,
+      sessionError,
+      retrySession,
       activeOrganizationId,
       selectOrganization,
       login,
       changePassword,
       logout,
     }),
-    [user, isReady, activeOrganizationId, selectOrganization, login, changePassword, logout],
+    [
+      user,
+      isReady,
+      sessionError,
+      retrySession,
+      activeOrganizationId,
+      selectOrganization,
+      login,
+      changePassword,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

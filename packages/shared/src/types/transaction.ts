@@ -295,6 +295,9 @@ export interface SettleAdvancesResult {
   settledTotal: number;
 }
 
+/** Note on a link the statement import made by itself, so the office can tell it from its own. */
+export const AUTO_ALLOCATION_NOTE = 'Automatski iz izvoda';
+
 export interface PaymentAllocationDto {
   id: string;
   transactionId: string;

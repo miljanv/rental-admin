@@ -38,6 +38,7 @@ import type {
   UnsettledAdvancesQuery,
 } from '@rental-admin/shared';
 import {
+  AUTO_ALLOCATION_NOTE,
   buildFinanceReport,
   bankStatementXmlImportSchema,
   companyExpenseFinanceCategory,
@@ -1329,7 +1330,7 @@ const reconcileStatement = async (
         targetType: allocation.targetType,
         targetId: allocation.targetId,
         amount: allocation.amount,
-        note: 'Automatski iz izvoda',
+        note: AUTO_ALLOCATION_NOTE,
       },
       update: { amount: { increment: allocation.amount } },
     });

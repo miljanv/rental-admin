@@ -30,7 +30,7 @@ vi.mock('./supplier.service', () => ({
 }));
 vi.mock('./vehicle-enabled.service', () => ({ assertVehiclesEnabled: vi.fn() }));
 
-import { createFuelLog } from './fuel-log.service';
+import { createFuelLog, updateFuelLog } from './fuel-log.service';
 
 const created = {
   id: 'fuel-new',
@@ -103,5 +103,31 @@ describe('fuel consumption sequence', () => {
       expect.objectContaining({ where: { vehicleId: 'vehicle-1', fuelType: 'DIESEL' } }),
     );
     expect(postOperationalExpenseMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe('updateFuelLog', () => {
+  it("refuses to owe a driver's fuel to the station: the trip report already booked it", async () => {
+    prismaMock.fuelLog.findFirst.mockResolvedValueOnce({
+      ...created,
+      driverReportExpense: { id: 'expense-1' },
+    });
+
+    await expect(
+      updateFuelLog('fuel-new', {
+        vehicleId: 'vehicle-1',
+        fueledAt: '2026-12-13',
+        location: 'Lapovo',
+        driverId: null,
+        fuelType: 'DIESEL',
+        litersFilled: 40,
+        odometerKm: 100_500,
+        cost: 9000,
+        paymentMethod: 'ACCOUNT',
+        supplier: 'OMV Lapovo',
+        note: null,
+      }),
+    ).rejects.toThrow('trošak je već knjižen na vožnji');
+    expect(prismaMock.fuelLog.update).not.toHaveBeenCalled();
   });
 });

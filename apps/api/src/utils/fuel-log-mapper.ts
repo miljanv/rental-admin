@@ -32,6 +32,7 @@ export interface FuelLogRecord {
   updatedAt: Date;
   driver: FuelLogDriverRecord | null;
   vehicle: FuelLogVehicleRecord;
+  driverReportExpense?: { id: string } | null;
 }
 
 const toIsoDate = (value: Date): string => value.toISOString().slice(0, 10);
@@ -57,6 +58,7 @@ export const toFuelLogDto = (record: FuelLogRecord): FuelLogDto => ({
   paymentMethod: record.paymentMethod,
   supplier: record.supplier,
   note: record.note,
+  bookedOnTrip: Boolean(record.driverReportExpense),
   kmDriven: record.kmDriven,
   consumptionPer100Km: record.consumptionPer100Km,
   createdAt: record.createdAt.toISOString(),

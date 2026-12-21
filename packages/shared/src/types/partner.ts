@@ -98,6 +98,8 @@ export interface PartnerLedgerSettlementDto {
   transactionId: string;
   occurredAt: string;
   amount: number;
+  /** Linked by the statement import, not by hand. */
+  automatic: boolean;
 }
 
 export interface PartnerLedgerEntryDto {
