@@ -84,6 +84,8 @@ export const describeAuditDetails = (event: AuditEventDto): string | null => {
     case 'SEF_INVOICE_SENT': {
       return metadata.environment === 'PRODUCTION' ? 'produkcija' : 'demo';
     }
+    case 'SEF_INVOICE_REISSUED':
+      return text(metadata.invoiceNumber);
     case 'SEF_INVOICE_CANCELLED':
     case 'SEF_INVOICE_STORNO':
     case 'SEF_PURCHASE_INVOICE_ACCEPTED':

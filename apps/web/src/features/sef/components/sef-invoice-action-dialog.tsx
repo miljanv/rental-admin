@@ -37,7 +37,7 @@ const COPY: Record<SefInvoiceAction, { title: string; description: string; submi
   storno: {
     title: 'Stornirati račun na SEF-u?',
     description:
-      'Kupac je račun prihvatio, pa se on stornira. Posle toga vožnja može da se ispravi i pošalje ponovo pod novim brojem.',
+      'Kupac je račun prihvatio, pa se on stornira. Storno se ne može poništiti. Posle toga na vožnji kliknite „Fakturiši ponovo“ za novu fakturu pod novim brojem.',
     submit: 'Storniraj račun',
   },
 };

@@ -44,11 +44,12 @@ export const assertNoActiveSefInvoice = async (targets: {
 };
 
 export const VOIDED_INVOICE_MESSAGE =
-  'Faktura ove vožnje je odbijena ili stornirana na SEF-u. Za novu fakturu napravite novu vožnju.';
+  'Faktura ove vožnje je odbijena ili stornirana na SEF-u. Storniranu fakturišite dugmetom „Fakturiši ponovo“, a za odbijenu napravite novu vožnju.';
 
 /**
  * A trip whose invoice the buyer rejected or that was stornoed keeps that invoice for the record;
- * billing it again would issue a second invoice for the same trip.
+ * billing it again by accident would issue a second invoice for the same trip. A stornoed one is
+ * replaced on purpose through `reissueStornoed`.
  */
 export const assertTripInvoiceNotVoided = (trip: { invoiceVoidStatus: string | null }): void => {
   if (trip.invoiceVoidStatus) {

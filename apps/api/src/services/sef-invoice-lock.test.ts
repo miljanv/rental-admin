@@ -48,7 +48,7 @@ describe('assertNoActiveSefInvoice', () => {
 describe('assertTripInvoiceNotVoided', () => {
   it('refuses a new invoice on a trip whose invoice was rejected or stornoed', () => {
     expect(() => assertTripInvoiceNotVoided({ invoiceVoidStatus: 'REJECTED' })).toThrow(
-      'napravite novu vožnju',
+      '„Fakturiši ponovo“',
     );
     expect(() => assertTripInvoiceNotVoided({ invoiceVoidStatus: null })).not.toThrow();
   });

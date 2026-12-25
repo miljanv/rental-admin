@@ -23,6 +23,9 @@ export interface SefInvoiceRecord {
   cancelComment: string | null;
   stornoNumber: string | null;
   stornoComment: string | null;
+  voidedAt: Date | null;
+  voidedSupplyDate: Date | null;
+  partnerId: string | null;
   contractNumber: string | null;
   orderNumber: string | null;
   createdAt: Date;

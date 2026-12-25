@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = [
   'SEF_INVOICE_SENT',
   'SEF_INVOICE_CANCELLED',
   'SEF_INVOICE_STORNO',
+  'SEF_INVOICE_REISSUED',
   'SEF_PURCHASE_INVOICE_ACCEPTED',
   'SEF_PURCHASE_INVOICE_REJECTED',
 ] as const;
@@ -103,6 +104,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SEF_INVOICE_SENT: 'Račun poslat na SEF',
   SEF_INVOICE_CANCELLED: 'Račun otkazan na SEF-u',
   SEF_INVOICE_STORNO: 'Račun storniran na SEF-u',
+  SEF_INVOICE_REISSUED: 'Stornirana faktura ponovo fakturisana',
   SEF_PURCHASE_INVOICE_ACCEPTED: 'Ulazni račun prihvaćen na SEF-u',
   SEF_PURCHASE_INVOICE_REJECTED: 'Ulazni račun odbijen na SEF-u',
 };

@@ -1242,7 +1242,7 @@ model Trip {
   /// Shared by every day of one monthly series invoice.
   invoiceGroupId             String?
   /// Set when the buyer rejected the invoice on SEF or it was stornoed: the invoice stays on the
-  /// trip for the record but leaves receivables, revenue and VAT. A new invoice needs a new trip.
+  /// trip for the record but leaves receivables, revenue and VAT. A stornoed one can be billed again.
   invoiceVoidedAt            DateTime?
   invoiceVoidStatus          SefInvoiceStatus?
   /// Invoice currency. EUR invoices keep `invoiceDomesticAmount`/`invoiceForeignAmount` as typed in
@@ -1624,13 +1624,14 @@ enum TripBillingDocumentType {
 model TripBillingDocument {
   id             String                  @id @default(cuid())
   organizationId String
-  /// Null once the trip was deleted.
+  /// Null once the trip was deleted or its stornoed invoice replaced.
   tripId         String?
   type           TripBillingDocumentType
   documentNumber String
   issuedAt       DateTime                @db.Date
   fileId         String?                 @unique
-  /// When the trip was deleted; the document then only records that its number was used.
+  /// When the trip was deleted or its stornoed invoice replaced; the document then only records
+  /// that its number was used.
   voidedAt       DateTime?
   /// Buyer as it stood when the document was voided.
   customerName   String?
@@ -1804,6 +1805,7 @@ enum AuditAction {
   SEF_INVOICE_SENT
   SEF_INVOICE_CANCELLED
   SEF_INVOICE_STORNO
+  SEF_INVOICE_REISSUED
   SEF_PURCHASE_INVOICE_ACCEPTED
   SEF_PURCHASE_INVOICE_REJECTED
 }
@@ -1866,6 +1868,10 @@ model SefInvoice {
   cancelComment        String?
   stornoNumber         String?
   stornoComment        String?
+  /// Set once the trips of this stornoed invoice were billed again: they then describe the new
+  /// invoice, so the void day and supply date (for the VAT notice) are kept here.
+  voidedAt             DateTime?
+  voidedSupplyDate     DateTime?            @db.Date
   /// Buyer the invoice went to; prefills the contract / order number of the next one.
   partnerId            String?
   /// Buyer's contract / order number (a public institution needs at least one).

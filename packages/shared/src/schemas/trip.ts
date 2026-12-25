@@ -286,6 +286,8 @@ export const tripInvoiceWriteSchema = z
     extraDescription: optionalText(200),
     /** Worker transport: both prices are per day, and every trip of this series in the departure month is one invoice. */
     billSeriesMonth: z.boolean().default(false),
+    /** "Fakturiši ponovo": replaces the trip's stornoed invoice. Refused for any other trip. */
+    reissueStornoed: z.boolean().default(false),
     paymentMethod: paymentMethodSchema,
     cashRecipient: optionalText(120),
     /** EUR invoices: both prices are typed in EUR and converted at `exchangeRate`. */

@@ -208,7 +208,9 @@ function TripRow({
             onClick={() => onInvoice(trip)}
             disabled={billingStatus === 'VOIDED'}
             title={
-              billingStatus === 'VOIDED' ? 'Faktura je odbijena ili stornirana.' : 'Fakturisanje'
+              billingStatus === 'VOIDED'
+                ? 'Faktura je odbijena ili stornirana. Otvorite vožnju za detalje.'
+                : 'Fakturisanje'
             }
           >
             {formatMoney(trip.price)}

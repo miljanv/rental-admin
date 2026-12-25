@@ -106,6 +106,8 @@ const latestSefAttempts = async (
 
   const rows = await prisma.sefInvoice.findMany({
     where: {
+      // A stornoed invoice whose trips were billed again says nothing about the new one.
+      voidedAt: null,
       OR: [
         ...(tripIds.length > 0 ? [{ targetType: 'TRIP' as const, targetId: { in: tripIds } }] : []),
         ...(groupIds.length > 0

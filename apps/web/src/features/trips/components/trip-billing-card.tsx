@@ -5,7 +5,7 @@ import {
   SEF_INVOICE_STATUS_LABELS,
   type TripDto,
 } from '@rental-admin/shared';
-import { ReceiptText } from 'lucide-react';
+import { ReceiptText, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SefInvoiceCard } from '@/features/sef/components/sef-invoice-card';
 import { SefLockNotice } from '@/features/sef/components/sef-lock-notice';
 import { useTripSefLock } from '@/features/sef/hooks/use-trip-sef';
+import { ReissueInvoiceDialog } from '@/features/trips/components/reissue-invoice-dialog';
 import { TripInvoiceSheet } from '@/features/trips/components/trip-invoice-sheet';
 import { formatDate, formatMoney } from '@/lib/format';
 
@@ -39,6 +40,8 @@ interface TripBillingCardProps {
 export function TripBillingCard({ trip, series }: TripBillingCardProps) {
   const sefLock = useTripSefLock(trip);
   const [invoiceTarget, setInvoiceTarget] = useState<TripDto | null>(null);
+  const [isConfirmingReissue, setIsConfirmingReissue] = useState(false);
+  const canReissue = trip.invoiceVoidStatus === 'STORNO';
   const billingDate = trip.paymentMethod === 'CASH' ? trip.cashRecordedAt : trip.invoicedAt;
 
   return (
@@ -56,7 +59,17 @@ export function TripBillingCard({ trip, series }: TripBillingCardProps) {
             </CardDescription>
           </div>
           {trip.invoiceVoidStatus ? (
-            <Badge variant="destructive">{SEF_INVOICE_STATUS_LABELS[trip.invoiceVoidStatus]}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="destructive">
+                {SEF_INVOICE_STATUS_LABELS[trip.invoiceVoidStatus]}
+              </Badge>
+              {canReissue ? (
+                <Button type="button" onClick={() => setIsConfirmingReissue(true)}>
+                  <RotateCcw className="size-4" aria-hidden />
+                  Fakturiši ponovo
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <Button
               type="button"
@@ -80,7 +93,10 @@ export function TripBillingCard({ trip, series }: TripBillingCardProps) {
                 {trip.invoiceVoidStatus === 'REJECTED'
                   ? 'Kupac je odbio fakturu na SEF-u.'
                   : 'Faktura je stornirana.'}{' '}
-                Ne ulazi u dug kupca, prihod ni PDV. Za novu fakturu napravite novu vožnju.
+                Ne ulazi u dug kupca, prihod ni PDV.{' '}
+                {canReissue
+                  ? 'Za novu fakturu kliknite „Fakturiši ponovo“.'
+                  : 'Za novu fakturu napravite novu vožnju.'}
               </p>
             ) : null}
             {series ? (
@@ -124,8 +140,15 @@ export function TripBillingCard({ trip, series }: TripBillingCardProps) {
 
       <SefInvoiceCard trip={trip} />
 
+      <ReissueInvoiceDialog
+        trip={trip}
+        open={isConfirmingReissue}
+        onOpenChange={setIsConfirmingReissue}
+        onConfirm={() => setInvoiceTarget(trip)}
+      />
       <TripInvoiceSheet
         trip={invoiceTarget}
+        reissue={invoiceTarget?.invoiceVoidStatus === 'STORNO'}
         onOpenChange={(isOpen) => {
           if (!isOpen) {
             setInvoiceTarget(null);

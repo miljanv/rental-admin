@@ -57,6 +57,8 @@ const CUSTOM_EXTRA_COST = 'Ostalo';
 
 interface TripInvoiceSheetProps {
   trip: TripDto | null;
+  /** Replaces the trip's stornoed invoice: new number and date, the same trips. */
+  reissue?: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -127,9 +129,21 @@ const invoiceFormValues = (trip: TripDto | null): TripInvoiceWriteInput => ({
   exchangeRate: trip?.invoiceExchangeRate ?? '',
   extraAmount: trip?.invoiceExtraAmount ?? '',
   extraDescription: trip?.invoiceExtraDescription ?? DEFAULT_EXTRA_COST,
+  reissueStornoed: false,
 });
 
-export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) {
+/** The stornoed invoice's figures to correct, but never its number, date or due date. */
+const reissueFormValues = (trip: TripDto): TripInvoiceWriteInput => ({
+  ...invoiceFormValues(trip),
+  referenceNumber: '',
+  invoicedAt: localTodayIso(),
+  dueDate: '',
+  billSeriesMonth: Boolean(trip.invoiceGroupId),
+  paymentMethod: 'ACCOUNT',
+  reissueStornoed: true,
+});
+
+export function TripInvoiceSheet({ trip, reissue = false, onOpenChange }: TripInvoiceSheetProps) {
   const invoiceMutation = useInvoiceTrip(trip?.id ?? '');
   const sefLock = useTripSefLock(trip);
   const month = trip ? invoiceMonthBounds(trip.departureDate) : null;
@@ -139,8 +153,8 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
   });
 
   useEffect(() => {
-    form.reset(invoiceFormValues(trip));
-  }, [form, trip]);
+    form.reset(trip && reissue ? reissueFormValues(trip) : invoiceFormValues(trip));
+  }, [form, reissue, trip]);
 
   const billSeriesMonth = useWatch({ control: form.control, name: 'billSeriesMonth' });
   const priceIncludesVat = useWatch({ control: form.control, name: 'priceIncludesVat' });
@@ -177,7 +191,11 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
   );
   const seriesTrips = seriesQuery.data?.trips ?? [];
   const billableSeriesTrips = seriesTrips.filter(
-    (row) => row.status !== 'CANCELLED' && row.status !== 'FREE' && !row.paidAt,
+    (row) =>
+      row.status !== 'CANCELLED' &&
+      row.status !== 'FREE' &&
+      !row.paidAt &&
+      (!row.invoiceVoidStatus || (reissue && row.invoiceGroupId === trip?.invoiceGroupId)),
   );
   const seriesDays = billableSeriesTrips.length;
   const skippedSeriesTrips = seriesTrips.filter((row) => !billableSeriesTrips.includes(row));
@@ -235,7 +253,13 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
     <Sheet open={trip != null} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-3xl">
         <SheetHeader>
-          <SheetTitle>{isCash ? 'Evidencija keš vožnje' : 'Fakturisanje'}</SheetTitle>
+          <SheetTitle>
+            {reissue
+              ? 'Nova faktura umesto stornirane'
+              : isCash
+                ? 'Evidencija keš vožnje'
+                : 'Fakturisanje'}
+          </SheetTitle>
           <SheetDescription>
             {trip ? tripRouteLabel(trip) : 'Vožnja'}.{' '}
             {isCash
@@ -265,6 +289,12 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                 disabled={invoiceMutation.isPending}
                 {...form.register('referenceNumber')}
               />
+              {reissue ? (
+                <p className="text-muted-foreground text-xs">
+                  Ostavite prazno da faktura dobije sledeći broj. Broj stornirane fakture ne može
+                  ponovo da se koristi.
+                </p>
+              ) : null}
             </Field>
             <Field
               id="invoice-date"
@@ -349,7 +379,7 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                     <Checkbox
                       checked={Boolean(field.value)}
                       onCheckedChange={(checked) => field.onChange(checked === true)}
-                      disabled={invoiceMutation.isPending}
+                      disabled={invoiceMutation.isPending || reissue}
                     />
                     <span>
                       Prevoz radnika: fakturiši ceo mesec
@@ -361,7 +391,7 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
               />
             ) : null}
 
-            {trip?.seriesId && !isCash && !billSeriesMonth && seriesDays > 1 ? (
+            {trip?.seriesId && !isCash && !reissue && !billSeriesMonth && seriesDays > 1 ? (
               <div
                 role="status"
                 className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
@@ -665,7 +695,7 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                         form.setValue('supplyDate', defaultInvoiceSupplyDate(trip));
                       }
                     }}
-                    disabled={invoiceMutation.isPending}
+                    disabled={invoiceMutation.isPending || reissue}
                   >
                     <SelectTrigger id="invoice-payment" className="w-full">
                       <SelectValue placeholder="Izaberite način" />
@@ -715,7 +745,9 @@ export function TripInvoiceSheet({ trip, onOpenChange }: TripInvoiceSheetProps) 
                               `${formatDate(row.departureDate)} (${
                                 row.paidAt
                                   ? 'plaćeno'
-                                  : TRIP_STATUS_LABELS[row.status].toLowerCase()
+                                  : row.invoiceVoidStatus && !reissue
+                                    ? 'poništena faktura'
+                                    : TRIP_STATUS_LABELS[row.status].toLowerCase()
                               })`,
                           )
                           .join(', ')}.`

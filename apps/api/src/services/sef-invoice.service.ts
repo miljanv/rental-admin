@@ -420,7 +420,9 @@ const prepareDraft = async (
   const buyer = await checkBuyer(toConnection(configuration), partner, REGISTER_WAIT_MS);
   const retryable = invoices.find((invoice) => isRetryable(invoice.status)) ?? null;
   const closedAttempts = invoices.filter(
-    (invoice) => !isRetryable(invoice.status) && !isSefInvoiceActive(invoice.status),
+    // A replaced invoice's trips got a new Račun number, so it needs no suffix because of it.
+    (invoice) =>
+      !invoice.voidedAt && !isRetryable(invoice.status) && !isSefInvoiceActive(invoice.status),
   ).length;
 
   const draft = buildSefDraft({
@@ -956,10 +958,11 @@ const loadInvoice = async (id: string): Promise<SefInvoiceRecord> => {
  * The invoice data stays on the trips for the record.
  */
 const voidTripsOfInvoice = async (
-  invoice: { targetType: SefInvoiceTargetType; targetId: string },
+  invoice: { targetType: SefInvoiceTargetType; targetId: string; voidedAt: Date | null },
   status: SefInvoiceStatus,
 ): Promise<void> => {
-  if (!isSefInvoiceVoidStatus(status)) {
+  // Already replaced: the trips carry a newer invoice, which this one must not void.
+  if (!isSefInvoiceVoidStatus(status) || invoice.voidedAt) {
     return;
   }
 
@@ -974,7 +977,12 @@ const voidTripsOfInvoice = async (
   });
 
   if (voided.count > 0) {
-    logger.info('Trip invoice voided', { ...invoice, status, trips: voided.count });
+    logger.info('Trip invoice voided', {
+      targetType: invoice.targetType,
+      targetId: invoice.targetId,
+      status,
+      trips: voided.count,
+    });
   }
 };
 
@@ -1050,6 +1058,7 @@ interface SyncableInvoice {
   sefSalesInvoiceId: string | null;
   targetType: SefInvoiceTargetType;
   targetId: string;
+  voidedAt: Date | null;
 }
 
 /**
@@ -1108,7 +1117,14 @@ export const refreshOpenSefInvoices = async (): Promise<{ checked: number; chang
       sefSalesInvoiceId: { not: null },
       status: { in: [...SEF_SALES_INVOICE_FILTER_STATUSES.WAITING, 'UNKNOWN'] },
     },
-    select: { id: true, status: true, sefSalesInvoiceId: true, targetType: true, targetId: true },
+    select: {
+      id: true,
+      status: true,
+      sefSalesInvoiceId: true,
+      targetType: true,
+      targetId: true,
+      voidedAt: true,
+    },
     orderBy: { statusCheckedAt: { sort: 'asc', nulls: 'first' } },
     take: REFRESH_OPEN_LIMIT,
   });
@@ -1180,6 +1196,7 @@ export const syncSefInvoiceStatusChanges = async (
       statusCheckedAt: true,
       targetType: true,
       targetId: true,
+      voidedAt: true,
     },
   });
   let changed = 0;
@@ -1335,13 +1352,16 @@ export const getSefVatDeductionNoticePdf = async (
     orderBy: { departureDate: 'asc' },
   });
   const first = trips[0];
-  const supplyDate = first?.invoiceSupplyDate ?? first?.invoicedAt;
+  // Once the trips were billed again they describe the new invoice; this one kept its own dates.
+  const supplyDate = invoice.voidedAt
+    ? invoice.voidedSupplyDate
+    : (first?.invoiceSupplyDate ?? first?.invoicedAt);
 
   if (!first || !supplyDate) {
     throw notFound('Vožnja ove fakture nije pronađena.');
   }
 
-  const partner = await loadPartner(first.partnerId);
+  const partner = await loadPartner(invoice.partnerId ?? first.partnerId);
 
   if (!partner) {
     throw badRequest('Faktura nema kupca iz evidencije, pa izjava ne može da se popuni.');
@@ -1365,7 +1385,9 @@ export const getSefVatDeductionNoticePdf = async (
     periodFrom: `${supplyIso.slice(0, 7)}-01`,
     periodTo: lastDayOfMonth(supplyIso),
     vatAmount: invoice.vatAmount,
-    certifiedOn: belgradeToday(first.invoiceVoidedAt ?? invoice.statusCheckedAt ?? new Date()),
+    certifiedOn: belgradeToday(
+      invoice.voidedAt ?? first.invoiceVoidedAt ?? invoice.statusCheckedAt ?? new Date(),
+    ),
   });
 
   return { fileName: `Izjava-PDV-${invoice.invoiceNumber}.pdf`, content };

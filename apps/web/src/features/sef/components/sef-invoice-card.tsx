@@ -121,7 +121,7 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
     return null;
   }
 
-  // A rejected or stornoed invoice stays the trip's last one; a new invoice needs a new trip.
+  // A rejected or stornoed invoice stays the trip's last one until "Fakturiši ponovo" replaces it.
   const canSend =
     !trip.invoiceVoidStatus &&
     (!current || !isSefInvoiceActive(current.status) || current.status === 'PENDING');
@@ -233,7 +233,21 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
                   <span className="text-muted-foreground">
                     {formatDateTime(invoice.sentAt ?? invoice.createdAt)}
                   </span>
-                  <SefInvoiceStatusBadge status={invoice.status} />
+                  <span className="flex items-center gap-2">
+                    <SefInvoiceStatusBadge status={invoice.status} />
+                    {isSefInvoiceVoidStatus(invoice.status) ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={vatNotice.isPending}
+                        onClick={() => vatNotice.mutate(invoice.id)}
+                      >
+                        <FileText className="size-4" aria-hidden />
+                        Izjava PDV
+                      </Button>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>

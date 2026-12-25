@@ -36,7 +36,13 @@ import { deleteOperationalPosting } from './finance-posting.service';
 import { getInvoicePaymentDays } from './payment-terms.service';
 import { auditVoidedDocuments, voidTripDocuments } from './trip-billing-document.service';
 import { assertVatPeriodsOpen, tripVatEffect, type VatEffect } from './vat-period-lock.service';
+import { recordAuditEvent } from './audit.service';
 import { assertNoActiveSefInvoice, assertTripInvoiceNotVoided } from './sef-invoice-lock';
+import {
+  loadStornoedInvoice,
+  releaseStornoedInvoice,
+  type StornoedInvoice,
+} from './sef-invoice-reissue';
 import { assertPermitsAvailable, syncTripPermits } from './transport-permit.service';
 import { assertVehiclesEnabled } from './vehicle-enabled.service';
 
@@ -589,6 +595,7 @@ const invoiceVatEffect = (input: TripInvoiceWriteRequest, vatAmount: number): Va
 const invoiceSeriesMonth = async (
   trip: TripDto,
   input: TripInvoiceWriteRequest,
+  stornoed: StornoedInvoice | null,
 ): Promise<TripDto> => {
   if (!trip.seriesId) {
     throw badRequest('Mesečna faktura važi samo za vožnju iz serije.');
@@ -603,9 +610,12 @@ const invoiceSeriesMonth = async (
       status: { notIn: ['CANCELLED', 'FREE'] },
       paidAt: null,
       departureDate: { gte: parseDate(bounds.from), lte: parseDate(bounds.to) },
+      // A day on another rejected or stornoed invoice is never billed again in passing.
+      OR: [{ invoiceVoidedAt: null }, ...(stornoed ? [{ id: { in: stornoed.tripIds } }] : [])],
     },
     select: {
       id: true,
+      invoiceVoidedAt: true,
       invoiceGroupId: true,
       paymentMethod: true,
       invoiceVatAmount: true,
@@ -620,7 +630,7 @@ const invoiceSeriesMonth = async (
 
   await assertVatPeriodsOpen(
     records.map((record) => ({
-      before: tripVatEffect(record),
+      before: record.invoiceVoidedAt ? null : tripVatEffect(record),
       after: invoiceVatEffect(input, dayFare.vatAmount),
     })),
   );
@@ -641,14 +651,22 @@ const invoiceSeriesMonth = async (
 
   const monthGross = Math.round(dayFare.grossAmount * records.length * 100) / 100;
 
-  await prisma.trip.updateMany({
-    where: { id: { in: records.map((row) => row.id) } },
-    data: {
-      ...invoiceColumns(input, dayFare, groupId, await resolveInvoiceDueDate(input)),
-      invoiceDescription: input.description
-        ? input.description
-        : `Prevoz radnika ${bounds.from} – ${bounds.to}, ${records.length} dana`,
-    },
+  const dueDate = await resolveInvoiceDueDate(input);
+
+  await prisma.$transaction(async (tx) => {
+    if (stornoed) {
+      await releaseStornoedInvoice(tx, stornoed);
+    }
+
+    await tx.trip.updateMany({
+      where: { id: { in: records.map((row) => row.id) } },
+      data: {
+        ...invoiceColumns(input, dayFare, groupId, dueDate),
+        invoiceDescription: input.description
+          ? input.description
+          : `Prevoz radnika ${bounds.from} – ${bounds.to}, ${records.length} dana`,
+      },
+    });
   });
 
   await syncSeriesInvoiceRevenue(groupId);
@@ -664,10 +682,23 @@ const invoiceSeriesMonth = async (
   return saved;
 };
 
+const auditReissue = (stornoed: StornoedInvoice, tripId: string): Promise<void> =>
+  recordAuditEvent({
+    action: 'SEF_INVOICE_REISSUED',
+    entityType: 'SefInvoice',
+    entityId: stornoed.sefInvoiceId,
+    metadata: { invoiceNumber: stornoed.invoiceNumber, tripId },
+  });
+
 export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): Promise<TripDto> => {
   const current = await getTrip(id);
   const previousGroupId = current.invoiceGroupId;
-  assertTripInvoiceNotVoided(current);
+  const stornoed = input.reissueStornoed ? await loadStornoedInvoice(current, input) : null;
+
+  if (!stornoed) {
+    assertTripInvoiceNotVoided(current);
+  }
+
   await assertNoActiveSefInvoice({ tripIds: [id], groupIds: [previousGroupId] });
   await assertDocumentHasNoAllocations([
     { targetType: 'TRIP_INVOICE', targetId: id },
@@ -686,7 +717,8 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
   if (!input.billSeriesMonth) {
     await assertVatPeriodsOpen([
       {
-        before: tripVatEffect(current),
+        // A stornoed invoice already left the VAT of its month.
+        before: stornoed ? null : tripVatEffect(current),
         after: invoiceVatEffect(input, fareForInvoice(input).vatAmount),
       },
     ]);
@@ -728,7 +760,11 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
   }
 
   if (input.billSeriesMonth) {
-    const saved = await invoiceSeriesMonth(current, input);
+    const saved = await invoiceSeriesMonth(current, input, stornoed);
+
+    if (stornoed) {
+      await auditReissue(stornoed, id);
+    }
 
     if (previousGroupId && previousGroupId !== saved.invoiceGroupId) {
       await syncSeriesInvoiceRevenue(previousGroupId);
@@ -747,18 +783,30 @@ export const invoiceTrip = async (id: string, input: TripInvoiceWriteRequest): P
           })
         )._sum.amount ?? 0)
       : 0;
-  const record = await prisma.trip.update({
-    where: { id },
-    data: {
-      ...invoiceColumns(input, fare, null, await resolveInvoiceDueDate(input)),
-      ...(input.paymentMethod === 'CASH'
-        ? {
-            paidAt: cashCollected + 0.005 >= fare.grossAmount ? current.paidAt : null,
-          }
-        : {}),
-    },
-    include: tripInclude,
+  const dueDate = await resolveInvoiceDueDate(input);
+  const record = await prisma.$transaction(async (tx) => {
+    if (stornoed) {
+      await releaseStornoedInvoice(tx, stornoed);
+    }
+
+    return tx.trip.update({
+      where: { id },
+      data: {
+        ...invoiceColumns(input, fare, null, dueDate),
+        ...(input.paymentMethod === 'CASH'
+          ? {
+              paidAt: cashCollected + 0.005 >= fare.grossAmount ? current.paidAt : null,
+            }
+          : {}),
+      },
+      include: tripInclude,
+    });
   });
+
+  if (stornoed) {
+    await auditReissue(stornoed, id);
+  }
+
   const trip = toTripDto(record);
   await syncTripRevenue(trip);
 

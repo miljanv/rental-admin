@@ -724,6 +724,31 @@ describe('rejected or stornoed invoices', () => {
     });
   });
 
+  it('leaves the new invoice alone when a replaced storno is read again', async () => {
+    mocks.client.listSalesInvoiceChanges
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { eventId: 1, salesInvoiceId: '1', status: 'Storno', comment: null, occurredAt: null },
+      ]);
+    mocks.prisma.sefInvoice.findMany.mockResolvedValue([
+      {
+        id: 'a',
+        status: 'STORNO',
+        sefSalesInvoiceId: '1',
+        statusCheckedAt: null,
+        targetType: 'TRIP_SERIES_MONTH',
+        targetId: 'group-1',
+        voidedAt: new Date('2026-12-25T14:46:00Z'),
+      },
+    ]);
+    mocks.client.getSalesInvoice.mockResolvedValue({ status: 'Storno', comment: null });
+
+    await asFirm(() => syncSefInvoiceStatusChanges());
+
+    expect(mocks.client.getSalesInvoice).toHaveBeenCalledTimes(1);
+    expect(mocks.prisma.trip.updateMany).not.toHaveBeenCalled();
+  });
+
   it('voids every day of a stornoed monthly series invoice', async () => {
     mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
       row({
@@ -806,6 +831,41 @@ describe('getSefVatDeductionNoticePdf', () => {
         vatAmount: 2200,
         certifiedOn: '2026-09-24',
         buyer: expect.objectContaining({ name: 'OMV Srbija doo', pib: '101987198' }),
+      }),
+    );
+  });
+
+  it('keeps its own dates and buyer after the trips were billed again', async () => {
+    mocks.prisma.sefInvoice.findUnique.mockResolvedValue(
+      row({
+        status: 'STORNO',
+        partnerId: 'partner-old',
+        sentAt: new Date('2026-12-24T11:44:00.000Z'),
+        voidedAt: new Date('2026-12-25T13:46:00.000Z'),
+        voidedSupplyDate: day('2026-11-30'),
+      }),
+    );
+    // The trip now carries the new invoice.
+    mocks.prisma.trip.findMany.mockResolvedValueOnce([
+      {
+        partnerId: 'partner-new',
+        invoicedAt: day('2026-12-28'),
+        invoiceSupplyDate: day('2026-12-28'),
+        invoiceVoidedAt: null,
+      },
+    ]);
+    mocks.buildVatDeductionNoticePdf.mockResolvedValue(Buffer.from('%PDF'));
+
+    await asFirm(() => getSefVatDeductionNoticePdf('sef-1'));
+
+    expect(mocks.prisma.partner.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'partner-old' } }),
+    );
+    expect(mocks.buildVatDeductionNoticePdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        periodFrom: '2026-11-01',
+        periodTo: '2026-11-30',
+        certifiedOn: '2026-12-25',
       }),
     );
   });
