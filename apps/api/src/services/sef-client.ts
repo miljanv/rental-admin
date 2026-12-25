@@ -324,6 +324,21 @@ export const getSalesInvoice = async (
     ),
   );
 
+/**
+ * GET /api/publicApi/sales-invoice/xml — SEF's envelope of a sent invoice: the UBL document plus
+ * the PDF SEF made of it (base64). `invoiceId` is the SalesInvoiceId.
+ */
+export const getSalesInvoiceXml = async (
+  connection: SefConnection,
+  salesInvoiceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> =>
+  sefRequest<string>(
+    connection,
+    { method: 'GET', path: 'sales-invoice/xml', query: { invoiceId: salesInvoiceId }, text: true },
+    fetchImpl,
+  );
+
 export interface SefSalesInvoiceChange {
   eventId: number;
   salesInvoiceId: string;

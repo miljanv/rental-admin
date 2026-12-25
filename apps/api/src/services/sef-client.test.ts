@@ -8,6 +8,7 @@ import {
   fetchSefBudgetUsers,
   getPurchaseInvoiceXml,
   getSalesInvoice,
+  getSalesInvoiceXml,
   listPurchaseInvoices,
   listSalesInvoiceChanges,
   pingSef,
@@ -370,6 +371,21 @@ describe('purchase invoice calls', () => {
       accepted: true,
       comment: null,
     });
+  });
+});
+
+describe('getSalesInvoiceXml', () => {
+  it("asks for the sent invoice's envelope by its SalesInvoiceId and returns it as text", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('<env:DocumentEnvelope/>', { status: 200 }));
+
+    expect(
+      await getSalesInvoiceXml({ environment: 'DEMO', apiKey: 'key-1' }, '5896433', fetchMock),
+    ).toBe('<env:DocumentEnvelope/>');
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      'https://demoefaktura.mfin.gov.rs/api/publicApi/sales-invoice/xml?invoiceId=5896433',
+    );
   });
 });
 

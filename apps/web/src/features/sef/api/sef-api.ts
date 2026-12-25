@@ -154,6 +154,28 @@ export const fetchSefPurchaseInvoices = async (
   return unwrap(response.data);
 };
 
+/** The PDF SEF made of a sent invoice, the same file its portal offers. */
+export const downloadSefSalesInvoicePdf = async (
+  invoiceId: string,
+): Promise<{ blob: Blob; fileName: string }> => {
+  try {
+    const response = await apiClient.get<Blob>(`/sef/invoices/${invoiceId}/pdf`, {
+      responseType: 'blob',
+      timeout: 60_000,
+    });
+
+    return {
+      blob: response.data,
+      fileName: fileNameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        `SEF-${invoiceId}.pdf`,
+      ),
+    };
+  } catch (error) {
+    throw await readBlobError(error);
+  }
+};
+
 /** "Izjava o nekorišćenju PDV-a" for a rejected or stornoed invoice, filled for its buyer. */
 export const downloadSefVatNoticePdf = async (
   invoiceId: string,

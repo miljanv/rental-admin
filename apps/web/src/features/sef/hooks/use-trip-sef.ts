@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import {
   cancelSefInvoice,
+  downloadSefSalesInvoicePdf,
   downloadSefVatNoticePdf,
   fetchSefInvoicePreview,
   fetchTripSefState,
@@ -139,6 +140,16 @@ export const useSefInvoiceAction = () => {
     },
   });
 };
+
+/** Downloads the PDF SEF made of a sent invoice. */
+export const useDownloadSefSalesInvoicePdf = () =>
+  useMutation({
+    mutationFn: (invoiceId: string) => downloadSefSalesInvoicePdf(invoiceId),
+    onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName),
+    onError: (error) => {
+      toast.error('PDF računa nije preuzet.', { description: getApiErrorMessage(error) });
+    },
+  });
 
 /** Downloads the buyer's VAT notice ("Izjava o nekorišćenju PDV-a") of a rejected/stornoed invoice. */
 export const useDownloadSefVatNotice = () =>

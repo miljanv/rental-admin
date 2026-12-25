@@ -76,6 +76,12 @@ sefRouter.post(
 );
 
 sefRouter.get(
+  '/invoices/:id/pdf',
+  validateRequest({ params: sefInvoiceIdParamsSchema }),
+  asyncHandler(sefController.getSefSalesInvoicePdf),
+);
+
+sefRouter.get(
   '/invoices/:id/vat-notice',
   validateRequest({ params: sefInvoiceIdParamsSchema }),
   asyncHandler(sefController.getSefVatDeductionNoticePdf),

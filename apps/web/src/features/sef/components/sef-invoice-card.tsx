@@ -9,7 +9,7 @@ import {
   type SefInvoiceStatus,
   type TripDto,
 } from '@rental-admin/shared';
-import { Ban, FileText, RefreshCw, Send, Undo2 } from 'lucide-react';
+import { Ban, FileDown, FileText, RefreshCw, Send, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErrorState } from '@/components/common/error-state';
@@ -23,6 +23,7 @@ import { SefInvoiceStatusBadge } from '@/features/sef/components/sef-invoice-sta
 import { SefSendDialog } from '@/features/sef/components/sef-send-dialog';
 import {
   useRefreshSefInvoiceStatus,
+  useDownloadSefSalesInvoicePdf,
   useDownloadSefVatNotice,
   useTripSefState,
   type SefInvoiceAction,
@@ -101,6 +102,7 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
   const state = useTripSefState(trip.id, enabled);
   const refresh = useRefreshSefInvoiceStatus();
   const vatNotice = useDownloadSefVatNotice();
+  const pdf = useDownloadSefSalesInvoicePdf();
   const [isSending, setIsSending] = useState(false);
   const [action, setAction] = useState<SefInvoiceAction | null>(null);
   const refreshedFor = useRef<string | null>(null);
@@ -149,6 +151,17 @@ export function SefInvoiceCard({ trip }: { trip: TripDto }) {
               >
                 <RefreshCw className="size-4" aria-hidden />
                 {refresh.isPending ? 'Osvežavam…' : 'Osveži status'}
+              </Button>
+            ) : null}
+            {current?.sefSalesInvoiceId ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pdf.isPending}
+                onClick={() => pdf.mutate(current.id)}
+              >
+                <FileDown className="size-4" aria-hidden />
+                {pdf.isPending ? 'Preuzimam…' : 'Preuzmi PDF'}
               </Button>
             ) : null}
             {current && SEF_INVOICE_CANCELLABLE_STATUSES.includes(current.status) ? (
