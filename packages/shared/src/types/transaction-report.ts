@@ -341,6 +341,8 @@ export const buildFinanceReport = (
 
 /** A run of bank statement numbers that never made it into the app, between two that did. */
 export interface MissingBankStatementGap {
+  /** The firm's account the statements are for, digits only; null when no row says it. */
+  account: string | null;
   /** First and last missing number, as the bank prints them (equal when one statement is missing). */
   firstMissing: string;
   lastMissing: string;

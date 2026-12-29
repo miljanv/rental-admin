@@ -11,6 +11,8 @@ import type {
 import { Button } from '@/components/ui/button';
 import { useImportBankStatementXml } from '@/features/transactions/hooks/use-import-bank-statement-xml';
 import { usePreviewBankStatementXml } from '@/features/transactions/hooks/use-preview-bank-statement-xml';
+import { readStatementFile } from '@/features/transactions/lib/read-statement-file';
+import { StatementFileError } from '@/features/transactions/lib/unicredit-statement';
 import { BankStatementPreviewSheet } from '@/features/transactions/components/bank-statement-preview-sheet';
 
 interface PendingImport {
@@ -19,26 +21,23 @@ interface PendingImport {
   preview: BankStatementPreviewResult;
 }
 
-/** "Uvezi XML izvod": reads a statement, shows the preview, and imports what was confirmed. */
+/** "Uvezi izvod": reads an XML or UniCredit PDF statement, previews it, imports what was confirmed. */
 export function BankStatementImportButton() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [isReading, setIsReading] = useState(false);
   const previewMutation = usePreviewBankStatementXml();
   const importMutation = useImportBankStatementXml();
-  const isPending = previewMutation.isPending || importMutation.isPending;
+  const isPending = isReading || importMutation.isPending;
 
   const onFileChange = async (file: File | undefined) => {
     if (!file) {
       return;
     }
 
-    if (!file.name.toLowerCase().endsWith('.xml')) {
-      toast.error('Izaberite XML fajl izvoda.');
-      return;
-    }
-
+    setIsReading(true);
     try {
-      const xml = await file.text();
+      const xml = await readStatementFile(file);
       const body: BankStatementXmlImportRequest = {
         xml,
         rememberMatchedAccounts: false,
@@ -46,9 +45,13 @@ export function BankStatementImportButton() {
       };
       const preview = await previewMutation.mutateAsync(body);
       setPendingImport({ fileName: file.name, body, preview });
-    } catch {
-      // The preview mutation reports failures.
+    } catch (error) {
+      // The preview mutation reports its own failures.
+      if (error instanceof StatementFileError) {
+        toast.error('Izvod nije pročitan.', { description: error.message });
+      }
     } finally {
+      setIsReading(false);
       if (inputRef.current) inputRef.current.value = '';
     }
   };
@@ -66,16 +69,16 @@ export function BankStatementImportButton() {
 
   return (
     <>
+      {/* No `accept`: UniCredit saves its PDF statements without an extension. */}
       <input
         ref={inputRef}
         type="file"
-        accept=".xml,text/xml,application/xml"
         className="hidden"
         onChange={(event) => void onFileChange(event.target.files?.[0])}
       />
       <Button type="button" disabled={isPending} onClick={() => inputRef.current?.click()}>
         <Upload className="size-4" aria-hidden />
-        {previewMutation.isPending ? 'Analiza izvoda…' : 'Uvezi XML izvod'}
+        {isReading ? 'Analiza izvoda…' : 'Uvezi izvod'}
       </Button>
       <BankStatementPreviewSheet
         fileName={pendingImport?.fileName ?? null}

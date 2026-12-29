@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { findStatementGaps } from './statement-gaps';
 
-const row = (statementNumber: string, date: string) => ({
+const row = (statementNumber: string, date: string, account: string | null = null) => ({
+  account,
   statementNumber,
   firstDate: date,
   lastDate: date,
@@ -18,6 +19,7 @@ describe('findStatementGaps', () => {
       ]),
     ).toEqual([
       {
+        account: null,
         firstMissing: '167',
         lastMissing: '167',
         missingCount: 1,
@@ -40,6 +42,32 @@ describe('findStatementGaps', () => {
         row('6', '2026-01-12'),
         row('7', '2026-01-13'),
         row('bez broja', '2026-01-14'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('numbers every account on its own', () => {
+    const gaps = findStatementGaps([
+      row('22', '2026-10-16', 'unicredit'),
+      row('24', '2026-11-30', 'unicredit'),
+      row('23', '2026-02-03', 'intesa'),
+      row('167', '2026-09-14', 'intesa'),
+      row('166', '2026-09-12', 'intesa'),
+    ]);
+
+    expect(gaps.map((gap) => [gap.account, gap.firstMissing, gap.lastMissing])).toEqual([
+      ['unicredit', '23', '23'],
+      ['intesa', '24', '165'],
+    ]);
+  });
+
+  it('lets a statement typed in by hand fill the gap of the closest account', () => {
+    expect(
+      findStatementGaps([
+        row('22', '2026-10-16', 'unicredit'),
+        row('23', '2026-10-30'),
+        row('24', '2026-11-30', 'unicredit'),
+        row('167', '2026-09-14', 'intesa'),
       ]),
     ).toEqual([]);
   });

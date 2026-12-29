@@ -41,6 +41,7 @@ vi.mock('../config/prisma', () => {
       trip: model(),
       tripBillingDocument: model(),
       vatReturn: model(),
+      organization: model(),
     },
   };
 });
@@ -406,6 +407,43 @@ describe('bank statement posting', () => {
     expect(rows[0]?.sourceId).toContain(':xml:');
     expect((await importBankStatementXml(input)).duplicateSkipped).toBe(1);
     expect(rows).toHaveLength(1);
+  });
+  it.each(['debit', 'credit'])('books a %s with an own account as a transfer', async (benefit) => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValue({
+      sefBankAccount: '160-12345-67',
+    } as never);
+    const input = { xml: xml({ benefit, reference: '123/26' }), rememberMatchedAccounts: false };
+
+    const preview = await previewBankStatementXml(input);
+    expect(preview.rows[0]).toMatchObject({
+      status: 'READY',
+      category: 'TRANSFER',
+      counterpartyId: null,
+      allocations: [],
+      unallocatedAmount: 0,
+    });
+
+    const result = await importBankStatementXml(input);
+    expect(result).toMatchObject({ imported: 1, allocated: 0, unallocated: 0 });
+    expect(rows[0]).toMatchObject({ category: 'TRANSFER', partnerId: null, supplierId: null });
+    expect(allocations).toHaveLength(0);
+  });
+  it('recognizes an own account by the statements imported for it', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ account: '160000000001234567' }]);
+    const preview = await previewBankStatementXml({ xml: xml(), rememberMatchedAccounts: false });
+    expect(preview.rows[0]).toMatchObject({ status: 'READY', category: 'TRANSFER' });
+  });
+  it('lets a party picked by hand win over the own account', async () => {
+    vi.mocked(prisma.organization.findUnique).mockResolvedValue({
+      sefBankAccount: '160-12345-67',
+    } as never);
+    const { rows: previewRows } = await previewBankStatementXml({ xml: xml() });
+    await importBankStatementXml({
+      xml: xml(),
+      decisions: [{ rowId: previewRows[0]!.id, counterpartyId: supplier.id }],
+    });
+    expect(rows[0]).toMatchObject({ category: 'OTHER', supplierId: supplier.id });
+    expect(allocations).toHaveLength(1);
   });
   it('does not confuse equal bank references from different own accounts', async () => {
     await importBankStatementXml({ xml: xml(), rememberMatchedAccounts: false });

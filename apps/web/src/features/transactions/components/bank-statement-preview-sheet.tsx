@@ -96,7 +96,7 @@ export function BankStatementPreviewSheet({
         <SheetHeader className="border-b px-6 py-4">
           <SheetTitle>Pregled izvoda pre uvoza</SheetTitle>
           <SheetDescription>
-            {fileName ?? 'XML izvod'}
+            {fileName ?? 'Izvod'}
             {preview?.statementNumber ? ` · izvod ${preview.statementNumber}` : ''}.{' '}
             {isImporting
               ? 'Uvoz i knjiženje su u toku. Sačekajte potvrdu; veći izvodi mogu potrajati nekoliko minuta.'
@@ -299,7 +299,9 @@ export function BankStatementPreviewSheet({
                           </ul>
                         ) : (
                           <p className="text-muted-foreground text-xs">
-                            Nema pronađenog otvorenog računa.
+                            {row.category === 'TRANSFER'
+                              ? 'Prenos se ne povezuje sa računima.'
+                              : 'Nema pronađenog otvorenog računa.'}
                           </p>
                         )}
                         {allocate && row.unallocatedAmount > 0.005 ? (

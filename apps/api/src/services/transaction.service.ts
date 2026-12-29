@@ -881,6 +881,44 @@ export const createBankStatementEntry = async (
   return toTransactionDto(record);
 };
 
+/**
+ * The firm's own accounts, canonical: the one printed on its SEF invoices and every account a
+ * statement was imported for (an imported row keeps it as `bank:<account>:<reference>`).
+ */
+const listOwnBankAccounts = async (): Promise<Set<string>> => {
+  const organizationId = requireOrganizationId();
+  const [organization, imported] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { sefBankAccount: true },
+    }),
+    prisma.$queryRaw<Array<{ account: string }>>`
+      SELECT DISTINCT split_part("sourceId", ':', 2) AS account
+      FROM transactions
+      WHERE "organizationId" = ${organizationId}
+        AND "sourceType" = 'BANK_STATEMENT'
+        AND "sourceId" LIKE 'bank:%'
+    `,
+  ]);
+
+  return new Set(
+    [
+      canonicalBankAccount(organization?.sefBankAccount),
+      ...imported.map((row) => row.account),
+    ].filter(Boolean),
+  );
+};
+
+/** Whether a statement row only moves money to or from another account of the same firm. */
+const ownTransferCheck = async (
+  statementAccount: string | null,
+): Promise<(counterpartyAccount: string | null) => boolean> => {
+  const own = await listOwnBankAccounts();
+  own.delete(canonicalBankAccount(statementAccount));
+
+  return (counterpartyAccount) => own.has(canonicalBankAccount(counterpartyAccount));
+};
+
 /** One statement row may settle many invoices; see financeWrite. */
 const STATEMENT_ROW_WRITE_OPTIONS = { timeout: 120_000 };
 
@@ -905,6 +943,7 @@ export const importBankStatementXml = async (
   let allocated = 0;
   let unallocated = 0;
 
+  const isOwnTransfer = await ownTransferCheck(parsed.accountNumber);
   const occurrences = new Map<string, number>();
   for (const entry of parsed.entries) {
     if (!isValidStatementEntry(entry)) {
@@ -933,8 +972,12 @@ export const importBankStatementXml = async (
     let conflictReason: string | null = null;
     const hasCounterpartyOverride = decision?.counterpartyId !== undefined;
     const manuallySelected = typeof decision?.counterpartyId === 'string';
+    // A party the office picked by hand wins over the account.
+    const ownTransfer = !manuallySelected && isOwnTransfer(accountNumber);
 
-    if (isIncome) {
+    if (ownTransfer) {
+      // Nobody owes or is owed anything, so there is no party and no bill to look for.
+    } else if (isIncome) {
       if (manuallySelected) {
         matchedPartner = await prisma.partner.findUnique({
           where: { id: decision.counterpartyId! },
@@ -1029,7 +1072,7 @@ export const importBankStatementXml = async (
           where: { id: existing.id },
           include: transactionInclude,
         });
-        await reconcileStatement(tx, record, entry.payeeReferenceNumber);
+        if (!ownTransfer) await reconcileStatement(tx, record, entry.payeeReferenceNumber);
         return {
           duplicate: true,
           record: await tx.financeTransaction.findUniqueOrThrow({
@@ -1043,7 +1086,9 @@ export const importBankStatementXml = async (
         data: {
           organizationId: requireOrganizationId(),
           type: entry.type,
-          category: inferStatementCategory(entry.type, entry.payeeName, entry.purpose),
+          category: ownTransfer
+            ? 'TRANSFER'
+            : inferStatementCategory(entry.type, entry.payeeName, entry.purpose),
           amount: entry.amount,
           occurredAt: parseDate(entry.occurredAt),
           paymentMethod: 'ACCOUNT',
@@ -1069,7 +1114,7 @@ export const importBankStatementXml = async (
       });
 
       // The office may keep a row off the proposed invoices and link it by hand later.
-      if (decision?.allocate !== false) {
+      if (decision?.allocate !== false && !ownTransfer) {
         await reconcileStatement(tx, record, entry.payeeReferenceNumber);
       }
       return {
@@ -1101,7 +1146,9 @@ export const importBankStatementXml = async (
     }
     const dto = toTransactionDto(outcome.record);
     if (dto.allocatedAmount > MONEY_EPSILON) allocated += 1;
-    if (dto.unallocatedAmount > MONEY_EPSILON) unallocated += 1;
+    if (dto.unallocatedAmount > MONEY_EPSILON && !isUnallocatableCategory(dto.category)) {
+      unallocated += 1;
+    }
     if (outcome.duplicate) duplicateSkipped += 1;
     else imported.push(outcome.record);
   }
@@ -1384,9 +1431,14 @@ export const previewBankStatementXml = async (
   // Earliest date of a row in this statement left not fully linked, per customer or supplier.
   const leftUnallocatedSince = new Map<string, number>();
 
+  const isOwnTransfer = await ownTransferCheck(parsed.accountNumber);
+
   for (const [index, entry] of parsed.entries.entries()) {
     const accountNumber = normalizeBankAccount(entry.payeeAccountNumber);
-    const category = inferStatementCategory(entry.type, entry.payeeName, entry.purpose);
+    const ownTransfer = isOwnTransfer(accountNumber);
+    const category = ownTransfer
+      ? 'TRANSFER'
+      : inferStatementCategory(entry.type, entry.payeeName, entry.purpose);
 
     if (!isValidStatementEntry(entry)) {
       rows.push({
@@ -1435,7 +1487,9 @@ export const previewBankStatementXml = async (
     let matchMethod: BankStatementPreviewResult['rows'][number]['matchMethod'] = 'NONE';
     let conflictReason: string | null = null;
 
-    if (entry.type === 'INCOME') {
+    if (ownTransfer) {
+      // Left without a party, as the import leaves it.
+    } else if (entry.type === 'INCOME') {
       const resolution = await resolvePartnerForStatementEntry(entry.payeeName, accountNumber);
       const partner = resolution.counterparty;
       conflictReason = resolution.conflictReason;
@@ -1471,6 +1525,30 @@ export const previewBankStatementXml = async (
         allocatedAmount: 0,
         unallocatedAmount: 0,
         status: 'DUPLICATE',
+      });
+      continue;
+    }
+
+    if (ownTransfer) {
+      rows.push({
+        id: sourceId,
+        type: entry.type,
+        category,
+        amount: entry.amount,
+        occurredAt: entry.occurredAt,
+        payeeName: entry.payeeName,
+        accountNumber,
+        reference: entry.payeeReferenceNumber,
+        purpose: entry.purpose,
+        counterpartyId,
+        counterpartyName,
+        matchMethod,
+        matchReason: 'Prenos između sopstvenih računa: ne ulazi u prihode i troškove.',
+        willRememberAccount: false,
+        allocations: [],
+        allocatedAmount: 0,
+        unallocatedAmount: 0,
+        status: 'READY',
       });
       continue;
     }
@@ -2274,26 +2352,29 @@ export const listAllSettlementTargets = async (
 /** Bills and account invoices that have no supply date yet, oldest first. */
 /** Statement numbers skipped between two imported statements: a statement nobody imported. */
 export const getMissingBankStatements = async (): Promise<MissingBankStatementsDto> => {
-  const rows = await prisma.financeTransaction.groupBy({
-    by: ['statementNumber'],
-    where: { sourceType: 'BANK_STATEMENT', statementNumber: { not: null } },
-    _min: { occurredAt: true },
-    _max: { occurredAt: true },
-  });
+  const rows = await prisma.$queryRaw<
+    Array<{ account: string | null; statementNumber: string; firstDate: Date; lastDate: Date }>
+  >`
+    SELECT
+      CASE WHEN "sourceId" LIKE 'bank:%' THEN NULLIF(split_part("sourceId", ':', 2), '') END AS account,
+      "statementNumber",
+      MIN("occurredAt") AS "firstDate",
+      MAX("occurredAt") AS "lastDate"
+    FROM transactions
+    WHERE "organizationId" = ${requireOrganizationId()}
+      AND "sourceType" = 'BANK_STATEMENT'
+      AND "statementNumber" IS NOT NULL
+    GROUP BY 1, 2, EXTRACT(YEAR FROM "occurredAt")
+  `;
 
   return {
     gaps: findStatementGaps(
-      rows.flatMap((row) =>
-        row.statementNumber && row._min.occurredAt && row._max.occurredAt
-          ? [
-              {
-                statementNumber: row.statementNumber,
-                firstDate: toIsoDate(row._min.occurredAt),
-                lastDate: toIsoDate(row._max.occurredAt),
-              },
-            ]
-          : [],
-      ),
+      rows.map((row) => ({
+        account: row.account,
+        statementNumber: row.statementNumber,
+        firstDate: toIsoDate(row.firstDate),
+        lastDate: toIsoDate(row.lastDate),
+      })),
     ),
   };
 };

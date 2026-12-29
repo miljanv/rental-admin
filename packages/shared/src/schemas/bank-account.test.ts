@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bankAccountNumberSchema,
   canonicalBankAccountNumber,
+  formatBankAccountNumber,
   isBankAccountNumber,
   isSharedTreasuryAccountNumber,
   normalizeBankAccountInput,
@@ -49,5 +50,14 @@ describe('statement account identity', () => {
     expect(isSharedTreasuryAccountNumber('840-0000000001620-21')).toBe(true);
     expect(isSharedTreasuryAccountNumber('840-1620-21')).toBe(true);
     expect(isSharedTreasuryAccountNumber('160-12345-67')).toBe(false);
+  });
+});
+
+describe('formatBankAccountNumber', () => {
+  it('prints a canonical domestic account the way banks do', () => {
+    expect(formatBankAccountNumber(canonicalBankAccountNumber('170-30069370002-60'))).toBe(
+      '170-30069370002-60',
+    );
+    expect(formatBankAccountNumber('SI56040010048371076')).toBe('SI56040010048371076');
   });
 });

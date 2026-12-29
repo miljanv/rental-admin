@@ -1,6 +1,6 @@
 'use client';
 
-import type { MissingBankStatementGap } from '@rental-admin/shared';
+import { formatBankAccountNumber, type MissingBankStatementGap } from '@rental-admin/shared';
 
 import { Button } from '@/components/ui/button';
 import { useMissingBankStatements } from '@/features/transactions/hooks/use-missing-bank-statements';
@@ -48,12 +48,13 @@ export function MissingStatementsAlert({
       <ul className="mt-2 space-y-1.5">
         {gaps.slice(0, VISIBLE_GAPS).map((gap) => (
           <li
-            key={`${gap.previous.statementNumber}:${gap.next.statementNumber}`}
+            key={`${gap.account}:${gap.previous.statementNumber}:${gap.next.statementNumber}`}
             className="flex flex-wrap items-center gap-x-3 gap-y-1"
           >
             <span>
-              <span className="font-semibold">{gapLabel(gap)}</span> — između izvoda{' '}
-              {gap.previous.statementNumber} ({formatDate(gap.previous.date)}) i{' '}
+              <span className="font-semibold">{gapLabel(gap)}</span>
+              {gap.account ? ` · račun ${formatBankAccountNumber(gap.account)}` : ''} — između
+              izvoda {gap.previous.statementNumber} ({formatDate(gap.previous.date)}) i{' '}
               {gap.next.statementNumber} ({formatDate(gap.next.date)})
             </span>
             <Button

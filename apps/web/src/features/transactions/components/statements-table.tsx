@@ -171,7 +171,7 @@ export function StatementsTable({
           hasFilters
             ? 'Promenite pretragu ili period.'
             : isStatements
-              ? 'Uvezite XML izvod ili dodajte stavku ručno.'
+              ? 'Uvezite izvod ili dodajte stavku ručno.'
               : 'Dodajte prvu transakciju.'
         }
         action={hasFilters ? undefined : emptyAction}

@@ -18,6 +18,12 @@ export const canonicalBankAccountNumber = (value: string | null | undefined): st
     : text.replace(/-/g, '').toUpperCase();
 };
 
+/** "170003006937000260" → "170-30069370002-60"; anything else is returned as it is. */
+export const formatBankAccountNumber = (canonical: string): string => {
+  const match = /^(\d{3})0*(\d+)(\d{2})$/.exec(canonical);
+  return match && canonical.length === 18 ? `${match[1]}-${match[2]}-${match[3]}` : canonical;
+};
+
 export const SHARED_TREASURY_ACCOUNT_NUMBER = '840-0000000001620-21';
 
 export const isSharedTreasuryAccountNumber = (value: string | null | undefined): boolean =>
