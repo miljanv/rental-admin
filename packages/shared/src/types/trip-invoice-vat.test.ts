@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   computeCurrencyTransportFare,
+  computeSeriesMonthFare,
   computeSplitTransportFare,
   invoiceMonthBounds,
-  scaleTransportFare,
   seriesInvoiceGroupId,
 } from './trip-invoice-vat';
 
@@ -73,18 +73,93 @@ describe('computeSplitTransportFare', () => {
       grossAmount: 237_160,
     });
   });
+});
 
-  it('scales a daily fare across the days of a worker-transport month', () => {
-    const day = computeSplitTransportFare({
-      domesticAmount: 20_000,
-      domesticIncludesVat: false,
-      foreignAmount: 0,
+describe('computeSeriesMonthFare', () => {
+  const sum = (values: number[]): number =>
+    Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100;
+
+  it('multiplies a round daily fare by the days of the month', () => {
+    const month = computeSeriesMonthFare(
+      { domesticAmount: 20_000, domesticIncludesVat: false, foreignAmount: 0 },
+      30,
+    );
+
+    expect(month.total).toMatchObject({
+      netAmount: 600_000,
+      vatAmount: 60_000,
+      grossAmount: 660_000,
     });
-    const month = scaleTransportFare(day, 30);
+    expect(month.days).toHaveLength(30);
+    expect(month.days[0]).toMatchObject({
+      netAmount: 20_000,
+      vatAmount: 2_000,
+      grossAmount: 22_000,
+    });
+  });
 
-    expect(month.netAmount).toBe(600_000);
-    expect(month.vatAmount).toBe(60_000);
-    expect(month.grossAmount).toBe(660_000);
+  it('gets the agreed month total back from a daily price with four decimals', () => {
+    // 30 days x 19,200 + 2 shifts x 12,800 = 601,600, typed as 601,600 / 31 a day.
+    const month = computeSeriesMonthFare(
+      { domesticAmount: 19_406.4516, domesticIncludesVat: false, foreignAmount: 0 },
+      31,
+    );
+
+    expect(month.total).toMatchObject({
+      netAmount: 601_600,
+      vatAmount: 60_160,
+      grossAmount: 661_760,
+    });
+    expect(sum(month.days.map((day) => day.netAmount))).toBe(601_600);
+    expect(sum(month.days.map((day) => day.vatAmount))).toBe(60_160);
+    expect(sum(month.days.map((day) => day.grossAmount))).toBe(661_760);
+    expect(new Set(month.days.map((day) => day.netAmount))).toEqual(
+      new Set([19_406.45, 19_406.46]),
+    );
+  });
+
+  it('charges VAT on the month base, not day by day', () => {
+    const month = computeSeriesMonthFare(
+      { domesticAmount: 19_406.45, domesticIncludesVat: false, foreignAmount: 0 },
+      31,
+    );
+
+    expect(month.total).toMatchObject({
+      netAmount: 601_599.95,
+      vatAmount: 60_160,
+      grossAmount: 661_759.95,
+    });
+    expect(sum(month.days.map((day) => day.vatAmount))).toBe(60_160);
+  });
+
+  it('backs VAT out of a month typed with VAT and keeps the foreign fare untaxed', () => {
+    const month = computeSeriesMonthFare(
+      { domesticAmount: 11_000, domesticIncludesVat: true, foreignAmount: 500 },
+      3,
+    );
+
+    expect(month.total).toMatchObject({
+      domesticNet: 30_000,
+      vatAmount: 3_000,
+      foreignNet: 1_500,
+      netAmount: 31_500,
+      grossAmount: 34_500,
+    });
+    expect(month.days[2]).toMatchObject({
+      domesticNet: 10_000,
+      foreignNet: 500,
+      grossAmount: 11_500,
+    });
+  });
+
+  it('has no days to bill without a day count', () => {
+    const month = computeSeriesMonthFare(
+      { domesticAmount: 20_000, domesticIncludesVat: false, foreignAmount: 0 },
+      0,
+    );
+
+    expect(month.days).toEqual([]);
+    expect(month.total.grossAmount).toBe(0);
   });
 });
 

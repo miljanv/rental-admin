@@ -97,20 +97,64 @@ export const computeCurrencyTransportFare = (
   };
 };
 
-export const scaleTransportFare = (fare: TransportVatResult, days: number): TransportVatResult => {
-  const count = Number.isFinite(days) && days > 0 ? days : 0;
-  const scale = (value: number): number => roundMoney(value * count);
+export interface SeriesMonthFare {
+  /** The whole month: what the invoice states. */
+  total: TransportVatResult;
+  /** One entry per billed day, in whole paras, adding up to `total`. */
+  days: TransportVatResult[];
+}
+
+/** A daily price of a monthly series invoice keeps four decimals. */
+const roundDailyPrice = (value: number): number => Math.round(value * 10_000) / 10_000;
+
+const toParas = (value: number): number => Math.round(value * 100);
+
+/** Splits whole paras over the days so they add up exactly; the odd paras are spread evenly. */
+const splitParas = (total: number, parts: number): number[] =>
+  Array.from(
+    { length: parts },
+    (_, index) => Math.floor((total * (index + 1)) / parts) - Math.floor((total * index) / parts),
+  );
+
+/**
+ * Monthly worker-transport invoice: a daily domestic price with up to four decimals, times the
+ * billed days. The month is rounded once (601,600 / 31 = 19,406.4516 a day gives 601,600.00 back)
+ * and VAT is computed on the month's base, the way SEF does. Each day then gets its share in whole
+ * paras, so the per-day figures the rest of finance reads add up to the invoice. The foreign fare
+ * and extra costs stay at two decimals a day.
+ */
+export const computeSeriesMonthFare = (
+  input: SplitTransportFareInput,
+  dayCount: number,
+): SeriesMonthFare => {
+  const count = Number.isInteger(dayCount) && dayCount > 0 ? dayCount : 0;
+  const typed = toParas(roundDailyPrice(Math.max(0, input.domesticAmount)) * count);
+  const foreign = toParas(Math.max(0, input.foreignAmount));
+  const extra = toParas(Math.max(0, input.extraAmount ?? 0));
+  const net = input.domesticIncludesVat
+    ? Math.round((typed * 100) / (100 + TRANSPORT_VAT_RATE))
+    : typed;
+  const vat = input.domesticIncludesVat
+    ? typed - net
+    : Math.round((net * TRANSPORT_VAT_RATE) / 100);
+
+  const fare = (netParas: number, vatParas: number, days: number): TransportVatResult => ({
+    netAmount: (netParas + (foreign + extra) * days) / 100,
+    domesticNet: netParas / 100,
+    foreignNet: (foreign * days) / 100,
+    domesticGross: (netParas + vatParas) / 100,
+    vatBase: netParas / 100,
+    vatRate: TRANSPORT_VAT_RATE,
+    vatAmount: vatParas / 100,
+    extraAmount: (extra * days) / 100,
+    grossAmount: (netParas + vatParas + (foreign + extra) * days) / 100,
+  });
+
+  const vatShares = splitParas(vat, count);
 
   return {
-    ...fare,
-    netAmount: scale(fare.netAmount),
-    domesticNet: scale(fare.domesticNet),
-    foreignNet: scale(fare.foreignNet),
-    domesticGross: scale(fare.domesticGross),
-    vatBase: scale(fare.vatBase),
-    vatAmount: scale(fare.vatAmount),
-    extraAmount: scale(fare.extraAmount),
-    grossAmount: scale(fare.grossAmount),
+    total: fare(net, vat, count),
+    days: splitParas(net, count).map((share, index) => fare(share, vatShares[index] ?? 0, 1)),
   };
 };
 

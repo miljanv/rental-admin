@@ -159,6 +159,31 @@ describe('buildSefDraft', () => {
     expect(draft.appTotals.grossAmount).toBe(3300);
   });
 
+  it('bills each series day its share of a month typed with a four-decimal daily price', () => {
+    // 100 / 3 = 33.3333 a day: the days carry 33.33, 33.33 and 33.34, VAT 3.33, 3.33 and 3.34.
+    const shares = [
+      { net: 33.33, vat: 3.33 },
+      { net: 33.33, vat: 3.33 },
+      { net: 33.34, vat: 3.34 },
+    ];
+    const days = shares.map((share, index) =>
+      trip({
+        id: `trip-${index}`,
+        departureDate: day(`2026-12-0${index + 1}`),
+        returnDate: null,
+        invoiceSupplyDate: null,
+        invoiceDomesticAmount: 33.3333,
+        invoiceNetAmount: share.net,
+        invoiceVatAmount: share.vat,
+        invoiceGrossAmount: share.net + share.vat,
+      }),
+    );
+    const draft = buildSefDraft(input({ trips: days, isSeriesMonth: true }));
+
+    expect(draft.ubl.lines.map((line) => line.unitPrice)).toEqual([33.33, 33.33, 33.34]);
+    expect(draft.appTotals).toEqual({ netAmount: 100, vatAmount: 10, grossAmount: 110 });
+  });
+
   it('lists every reason at once', () => {
     const draft = buildSefDraft(
       input({
