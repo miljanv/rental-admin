@@ -143,15 +143,21 @@ export const sefLinesForTrip = (trip: SefDraftTrip, isSeriesDay: boolean): SefUb
     foreignAmount: trip.invoiceForeignAmount ?? 0,
     extraAmount: trip.invoiceExtraAmount ?? 0,
   });
+  // A day of a series month carries its share of the month, which a daily price with four
+  // decimals does not give back when rounded on its own.
+  const domesticNet =
+    isSeriesDay && trip.invoiceNetAmount !== null
+      ? roundMoney(Math.max(0, trip.invoiceNetAmount - fare.foreignNet - fare.extraAmount))
+      : fare.domesticNet;
   const base = `${isSeriesDay ? 'Prevoz' : 'Prevoz putnika'} ${trip.origin} – ${trip.destination}, ${tripPeriod(trip)}`;
-  const split = fare.domesticNet > 0 && fare.foreignNet > 0;
+  const split = domesticNet > 0 && fare.foreignNet > 0;
   const lines: SefUblLineInput[] = [];
 
-  if (fare.domesticNet > 0) {
+  if (domesticNet > 0) {
     lines.push({
       name: split ? `${base} (deo u Srbiji)` : base,
       quantity: 1,
-      unitPrice: fare.domesticNet,
+      unitPrice: domesticNet,
       taxCategory: 'S',
       vatRate: TRANSPORT_VAT_RATE,
       exemptionCode: null,

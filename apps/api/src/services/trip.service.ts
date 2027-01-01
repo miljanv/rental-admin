@@ -2,6 +2,7 @@ import {
   addIsoDays,
   buildTripStats,
   computeCurrencyTransportFare,
+  computeSeriesMonthFare,
   defaultTripStatsRange,
   invoiceMonthBounds,
   partnerDisplayName,
@@ -603,7 +604,6 @@ const invoiceSeriesMonth = async (
 
   const bounds = invoiceMonthBounds(trip.departureDate);
   const groupId = seriesInvoiceGroupId(trip.seriesId, trip.departureDate);
-  const dayFare = fareForInvoice(input);
   const records = await prisma.trip.findMany({
     where: {
       seriesId: trip.seriesId,
@@ -622,16 +622,42 @@ const invoiceSeriesMonth = async (
       invoiceSupplyDate: true,
       invoicedAt: true,
     },
+    orderBy: [{ departureDate: 'asc' }, { id: 'asc' }],
   });
 
   if (records.length === 0) {
     throw badRequest('U tom mesecu nema neplaćenih vožnji ove serije.');
   }
 
+  // The month is rounded once; each day carries its share of it in whole paras.
+  const month = computeSeriesMonthFare(
+    {
+      domesticAmount: input.domesticPrice ?? 0,
+      domesticIncludesVat: input.paymentMethod === 'CASH' ? false : input.priceIncludesVat,
+      foreignAmount: input.foreignPrice ?? 0,
+      extraAmount: input.extraAmount ?? 0,
+    },
+    records.length,
+  );
+  const sharedFares = new Map<string, { fare: TransportVatResult; tripIds: string[] }>();
+
+  records.forEach((record, index) => {
+    const fare = month.days[index];
+
+    if (!fare) {
+      return;
+    }
+
+    const key = `${fare.netAmount}|${fare.vatAmount}`;
+    const shared = sharedFares.get(key) ?? { fare, tripIds: [] };
+    shared.tripIds.push(record.id);
+    sharedFares.set(key, shared);
+  });
+
   await assertVatPeriodsOpen(
-    records.map((record) => ({
+    records.map((record, index) => ({
       before: record.invoiceVoidedAt ? null : tripVatEffect(record),
-      after: invoiceVatEffect(input, dayFare.vatAmount),
+      after: invoiceVatEffect(input, month.days[index]?.vatAmount ?? 0),
     })),
   );
 
@@ -649,8 +675,6 @@ const invoiceSeriesMonth = async (
     ]),
   );
 
-  const monthGross = Math.round(dayFare.grossAmount * records.length * 100) / 100;
-
   const dueDate = await resolveInvoiceDueDate(input);
 
   await prisma.$transaction(async (tx) => {
@@ -658,15 +682,17 @@ const invoiceSeriesMonth = async (
       await releaseStornoedInvoice(tx, stornoed);
     }
 
-    await tx.trip.updateMany({
-      where: { id: { in: records.map((row) => row.id) } },
-      data: {
-        ...invoiceColumns(input, dayFare, groupId, dueDate),
-        invoiceDescription: input.description
-          ? input.description
-          : `Prevoz radnika ${bounds.from} – ${bounds.to}, ${records.length} dana`,
-      },
-    });
+    for (const { fare, tripIds } of sharedFares.values()) {
+      await tx.trip.updateMany({
+        where: { id: { in: tripIds } },
+        data: {
+          ...invoiceColumns(input, fare, groupId, dueDate),
+          invoiceDescription: input.description
+            ? input.description
+            : `Prevoz radnika ${bounds.from} – ${bounds.to}, ${records.length} dana`,
+        },
+      });
+    }
   });
 
   await syncSeriesInvoiceRevenue(groupId);
@@ -676,7 +702,7 @@ const invoiceSeriesMonth = async (
     seriesId: trip.seriesId,
     groupId,
     days: records.length,
-    gross: monthGross,
+    gross: month.total.grossAmount,
   });
 
   return saved;

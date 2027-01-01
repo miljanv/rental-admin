@@ -9,9 +9,9 @@ import {
   TRANSPORT_VAT_RATE,
   TRIP_STATUS_LABELS,
   computeCurrencyTransportFare,
+  computeSeriesMonthFare,
   computeSplitTransportFare,
   invoiceMonthBounds,
-  scaleTransportFare,
   tripInvoiceWriteSchema,
   tripRouteLabel,
   type TripDto,
@@ -219,7 +219,17 @@ export function TripInvoiceSheet({ trip, reissue = false, onOpenChange }: TripIn
           extraAmount: typedExtra,
         })
       : null;
-  const preview = unitFare && dayCount > 0 ? scaleTransportFare(unitFare, dayCount) : null;
+  const monthFare =
+    billSeriesMonth && unitFare && dayCount > 0
+      ? computeSeriesMonthFare(
+          {
+            domesticAmount: Number.isFinite(typedDomestic) ? typedDomestic : 0,
+            domesticIncludesVat: Boolean(priceIncludesVat),
+            foreignAmount: Number.isFinite(typedForeign) ? typedForeign : 0,
+          },
+          dayCount,
+        ).total
+      : null;
   // Dinar figures of an EUR invoice: each line converted at the invoice rate, VAT in dinars.
   const dinarFare =
     isForeign && unitFare && exchangeRate
@@ -557,7 +567,7 @@ export function TripInvoiceSheet({ trip, reissue = false, onOpenChange }: TripIn
                   id="invoice-domestic-price"
                   type="number"
                   inputMode="decimal"
-                  step="0.01"
+                  step={billSeriesMonth ? '0.0001' : '0.01'}
                   className="min-w-0"
                   disabled={invoiceMutation.isPending}
                   aria-invalid={Boolean(errors.domesticPrice)}
@@ -647,7 +657,9 @@ export function TripInvoiceSheet({ trip, reissue = false, onOpenChange }: TripIn
                       : 'Zbir te dve cene'}
                 </p>
                 {billSeriesMonth && dayCount > 0 ? (
-                  <p className="text-muted-foreground text-xs">{dayCount} dana</p>
+                  <p className="text-muted-foreground text-xs">
+                    Po danu, {dayCount} dana. Cena u zemlji može do 4 decimale.
+                  </p>
                 ) : null}
               </div>
             </div>
@@ -667,8 +679,8 @@ export function TripInvoiceSheet({ trip, reissue = false, onOpenChange }: TripIn
                   ? ` + dodatni troškovi (${formatMoney(unitFare.extraAmount)}, bez PDV-a)`
                   : ''}
                 .
-                {billSeriesMonth && preview && dayCount > 1
-                  ? ` Za ${dayCount} dana: ${formatMoney(preview.grossAmount)}.`
+                {monthFare
+                  ? ` Za ${dayCount} dana: osnovica ${formatMoney(monthFare.netAmount)}, PDV ${formatMoney(monthFare.vatAmount)}, ukupno ${formatMoney(monthFare.grossAmount)}.`
                   : ''}
               </p>
             ) : null}
