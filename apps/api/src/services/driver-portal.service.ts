@@ -442,14 +442,19 @@ export const lastKnownOdometerKm = async (
   inclusive = true,
 ): Promise<number | null> => {
   const dates = inclusive ? { lte: upTo } : { lt: upTo };
-  const [trips, fuel, maintenance, vehicle] = await Promise.all([
+  const otherTrips = { vehicleId, ...(tripId ? { tripId: { not: tripId } } : {}) };
+  const [tripStarts, tripEnds, fuel, maintenance, vehicle] = await Promise.all([
+    prisma.tripVehicle.aggregate({
+      where: { ...otherTrips, trip: { departureDate: dates } },
+      _max: { startKm: true, garageStartKm: true },
+    }),
+    // The end of a multi-day trip is read on its return day, not on departure.
     prisma.tripVehicle.aggregate({
       where: {
-        vehicleId,
-        ...(tripId ? { tripId: { not: tripId } } : {}),
-        trip: { departureDate: dates },
+        ...otherTrips,
+        trip: { OR: [{ returnDate: dates }, { returnDate: null, departureDate: dates }] },
       },
-      _max: { startKm: true, endKm: true, garageStartKm: true, garageEndKm: true },
+      _max: { endKm: true, garageEndKm: true },
     }),
     prisma.fuelLog.aggregate({
       where: { vehicleId, fueledAt: dates },
@@ -463,10 +468,10 @@ export const lastKnownOdometerKm = async (
   ]);
 
   return maxOf([
-    trips._max.startKm,
-    trips._max.endKm,
-    trips._max.garageStartKm,
-    trips._max.garageEndKm,
+    tripStarts._max.startKm,
+    tripStarts._max.garageStartKm,
+    tripEnds._max.endKm,
+    tripEnds._max.garageEndKm,
     fuel._max.odometerKm,
     maintenance._max.odometerKm,
     vehicle?.initialMileageKm,

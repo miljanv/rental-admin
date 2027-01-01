@@ -247,10 +247,9 @@ export function DriverFuelEntriesPanel() {
       ) : (
         <div className="space-y-3">
           {query.data.map((entry) => (
-            <FuelEntryCard
-              key={`${entry.id}:${entry.status}:${entry.officeEditedAt ?? ''}`}
-              entry={entry}
-            />
+            // Not keyed on officeEditedAt: "Sačuvaj i prihvati" edits first, and a remount would
+            // close the dialog and offer "Prihvati" again while the accept is still running.
+            <FuelEntryCard key={`${entry.id}:${entry.status}`} entry={entry} />
           ))}
         </div>
       )}

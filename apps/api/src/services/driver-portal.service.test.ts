@@ -30,6 +30,7 @@ vi.mock('../utils/tenant-context', () => ({ requireOrganizationId: () => 'org_1'
 import {
   acceptDriverAdvance,
   confirmDriverTrip,
+  lastKnownOdometerKm,
   mergeDriverReadings,
   odometerFloorIssues,
   odometerWarnings,
@@ -648,5 +649,27 @@ describe('assignment confirmation and advance', () => {
 
     prismaMock.trip.findFirst.mockResolvedValue(tripRecord());
     await expect(acceptDriverAdvance('drv_1', 'trip_1', NOW)).rejects.toThrow('nema akontacije');
+  });
+});
+
+describe('lastKnownOdometerKm', () => {
+  it('counts the end of a multi-day trip from its return day, not its departure', async () => {
+    const day = new Date('2026-12-30T00:00:00.000Z');
+
+    await lastKnownOdometerKm('veh_1', null, day, false);
+
+    expect(prismaMock.tripVehicle.aggregate).toHaveBeenCalledWith({
+      where: { vehicleId: 'veh_1', trip: { departureDate: { lt: day } } },
+      _max: { startKm: true, garageStartKm: true },
+    });
+    expect(prismaMock.tripVehicle.aggregate).toHaveBeenCalledWith({
+      where: {
+        vehicleId: 'veh_1',
+        trip: {
+          OR: [{ returnDate: { lt: day } }, { returnDate: null, departureDate: { lt: day } }],
+        },
+      },
+      _max: { endKm: true, garageEndKm: true },
+    });
   });
 });

@@ -19,7 +19,7 @@ const {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
-    driverFuelEntry: { findUnique: vi.fn(), update: vi.fn() },
+    driverFuelEntry: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     driver: { findUnique: vi.fn() },
     paymentCard: { findUnique: vi.fn() },
   },
@@ -125,6 +125,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.vehicle.findUnique.mockResolvedValue({ isEnabled: true });
   prismaMock.driverTool.findMany.mockResolvedValue([]);
+  prismaMock.driverFuelEntry.updateMany.mockResolvedValue({ count: 1 });
   lastKnownMock.mockResolvedValue(null);
 });
 
@@ -328,9 +329,42 @@ describe('reviewDriverFuelEntry', () => {
         cost: null,
       }),
     );
-    expect(prismaMock.driverFuelEntry.update.mock.calls[0]?.[0].data).toMatchObject({
-      status: 'ACCEPTED',
+    expect(prismaMock.driverFuelEntry.updateMany).toHaveBeenCalledWith({
+      where: { id: 'fuel_1', status: 'PENDING' },
+      data: { status: 'ACCEPTED', rejectionReason: null, reviewedAt: NOW },
+    });
+    expect(prismaMock.driverFuelEntry.update.mock.calls[0]?.[0].data).toEqual({
       fuelLogId: 'log_1',
+    });
+  });
+
+  it('records one fill-up when two accepts read the entry as pending', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord());
+    prismaMock.driverFuelEntry.update.mockResolvedValue(fuelRecord({ status: 'ACCEPTED' }));
+    prismaMock.driverFuelEntry.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    createFuelLogMock.mockResolvedValue({ id: 'log_1' });
+
+    const accept = () =>
+      reviewDriverFuelEntry('fuel_1', { action: 'ACCEPT', rejectionReason: null }, NOW);
+    const results = await Promise.allSettled([accept(), accept()]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(createFuelLogMock).toHaveBeenCalledOnce();
+  });
+
+  it('puts the entry back on the waiting list when the fuel log is not written', async () => {
+    prismaMock.driverFuelEntry.findUnique.mockResolvedValue(fuelRecord());
+    prismaMock.driverFuelEntry.update.mockResolvedValue(fuelRecord());
+    createFuelLogMock.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      reviewDriverFuelEntry('fuel_1', { action: 'ACCEPT', rejectionReason: null }, NOW),
+    ).rejects.toThrow('db down');
+    expect(prismaMock.driverFuelEntry.update).toHaveBeenCalledWith({
+      where: { id: 'fuel_1' },
+      data: { status: 'PENDING', reviewedAt: null },
     });
   });
 
@@ -421,7 +455,7 @@ describe('editDriverFuelEntry', () => {
 
     await expect(
       editDriverFuelEntry('fuel_1', { ...input, odometerKm: 95890 }, NOW),
-    ).rejects.toThrow('Kilometraža');
+    ).rejects.toThrow('izaberite datum kada je gorivo zaista sipano');
   });
 });
 

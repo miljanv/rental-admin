@@ -72,15 +72,20 @@ export const assertOdometerNotBelowKnown = async (
   vehicleId: string,
   isoDate: string,
   odometerKm: number,
+  /** Extra sentence telling the user how to get past the refusal. */
+  hint = '',
 ): Promise<void> => {
   const floor = await lastKnownOdometerKm(vehicleId, null, parseDate(isoDate), false);
 
   if (floor !== null && odometerKm < floor) {
     throw badRequest(
-      `Kilometraža ne može biti manja od trenutne (${kmFormatter.format(floor)} km).`,
+      `Kilometraža ne može biti manja od trenutne (${kmFormatter.format(floor)} km).${hint && ` ${hint}`}`,
     );
   }
 };
+
+const LATE_FUEL_ENTRY_HINT =
+  'Ako naknadno unosite ranije sipanje, izaberite datum kada je gorivo zaista sipano.';
 
 /** Enabled vehicles of the firm, for the portal's pickers. */
 export const listPortalVehicles = async (): Promise<DriverPortalVehicleChoiceDto[]> =>
@@ -714,7 +719,12 @@ export const submitPortalFuelEntry = async (
   }
 
   await assertVehicle(input.vehicleId);
-  await assertOdometerNotBelowKnown(input.vehicleId, input.fueledAt.slice(0, 10), input.odometerKm);
+  await assertOdometerNotBelowKnown(
+    input.vehicleId,
+    input.fueledAt.slice(0, 10),
+    input.odometerKm,
+    LATE_FUEL_ENTRY_HINT,
+  );
 
   if (input.paymentCardId) {
     const card = await prisma.paymentCard.findUnique({
@@ -830,6 +840,7 @@ export const editDriverFuelEntry = async (
       input.vehicleId,
       input.fueledAt.slice(0, 10),
       input.odometerKm,
+      LATE_FUEL_ENTRY_HINT,
     );
   }
 
@@ -923,6 +934,21 @@ export const reviewDriverFuelEntry = async (
     throw conflict('Ovaj unos je već obrađen.');
   }
 
+  // Claimed before the fuel log is written: two accepts at once would both see a pending entry and
+  // record the same fill-up twice.
+  const claimed = await prisma.driverFuelEntry.updateMany({
+    where: { id, status: 'PENDING' },
+    data: {
+      status: input.action === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED',
+      rejectionReason: input.action === 'REJECT' ? input.rejectionReason : null,
+      reviewedAt: now,
+    },
+  });
+
+  if (claimed.count === 0) {
+    throw conflict('Ovaj unos je već obrađen.');
+  }
+
   let fuelLogId: string | null = null;
 
   if (input.action === 'ACCEPT') {
@@ -938,18 +964,18 @@ export const reviewDriverFuelEntry = async (
       paymentMethod: null,
       supplier: 'Pumpa (unos vozača)',
       note: `Slobodan unos vozača: ${entry.amount} RSD, ${paymentLabel(entry)}.`,
+    }).catch(async (error: unknown) => {
+      await prisma.driverFuelEntry
+        .update({ where: { id }, data: { status: 'PENDING', reviewedAt: null } })
+        .catch(() => undefined);
+      throw error;
     });
     fuelLogId = fuelLog.id;
   }
 
   const record = await prisma.driverFuelEntry.update({
     where: { id },
-    data: {
-      status: input.action === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED',
-      rejectionReason: input.action === 'REJECT' ? input.rejectionReason : null,
-      reviewedAt: now,
-      fuelLogId,
-    },
+    data: { fuelLogId },
     include: fuelInclude,
   });
 
